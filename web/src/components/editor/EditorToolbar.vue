@@ -296,7 +296,7 @@ function closeToolMenus(event: MouseEvent) {
 .editor-tools{min-height:36px;padding:0 3px;gap:0;background:#f8f8f8;border:0;color:#292929}
 .tool-group,.tool-zoom{gap:0}.tool-zoom{margin-left:0}.history-tools{margin-left:auto}
 .editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{display:grid;place-items:center;color:#292929;width:28px;height:30px;padding:0;border:0}
-.editor-tools .tool-group button.active,.editor-tools .tool-zoom button.active{color:#409eff;background:transparent}
+.editor-tools .tool-group button.active,.editor-tools .tool-zoom button.active{color:var(--c-primary);background:transparent}
 .tool-group[aria-label="工具模式"] button:nth-child(3){margin:0}
 .tool-icon{stroke-width:1.22;width:18px;height:18px}.tool-sep{margin:0 2px;height:18px}
 .zoom-readout{background:transparent;border:0;width:68px}
@@ -311,7 +311,7 @@ function closeToolMenus(event: MouseEvent) {
 .editor-tools .zoom-readout:hover{background:#e8e8e8}
 .editor-tools .tool-sep{margin:0 4px;background:#dedede}
 .editor-tools .history-tools{margin-left:0}
-.editor-tools .tool-group[aria-label="工具模式"] button.active{background:none;color:#409eff}
+.editor-tools .tool-group[aria-label="工具模式"] button.active{background:none;color:var(--c-primary)}
 @media(max-width:1080px){.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{width:25px}.editor-tools .tool-sep{margin:0 2px}}
 
 .view-tools{display:flex;align-items:center;margin-left:auto;width:max-content;max-width:100%;flex:none}
@@ -326,7 +326,7 @@ function closeToolMenus(event: MouseEvent) {
 .zoom-drag:hover{background:#e6e6e6}
 .view-tools :slotted(button){display:grid;place-items:center;width:28px;height:28px;padding:0;background:none;border:0;color:inherit}
 .view-tools :slotted(button:hover:enabled){background:#e7e7e7}
-.view-tools :slotted(button[aria-pressed=true]){color:#409eff}
+.view-tools :slotted(button[aria-pressed=true]){color:var(--c-primary)}
 @media(max-width:1300px){.view-tools{width:auto}.supplementary-tools{margin-left:0;padding-left:0}.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{width:24px}.editor-tools .tool-sep{margin:0 1px}}
 @media(max-width:1190px){
  .editor-tools{flex-wrap:wrap;gap:0}
@@ -340,9 +340,9 @@ function closeToolMenus(event: MouseEvent) {
 }
 
 .tool-menu-body :slotted(button){border:0;text-align:left;background:none;padding:5px 8px;font:inherit}
-.tool-menu-body :slotted(button:hover){background:#409eff;color:white}
+.tool-menu-body :slotted(button:hover){background:var(--c-primary);color:white}
 .tool-menu-body button{font-size:12px;min-height:22px;padding:3px 8px}
-.tool-menu-body button:hover:enabled{background:#409eff;color:white}
+.tool-menu-body button:hover:enabled{background:var(--c-primary);color:white}
 @media(min-width:1301px) and (max-width:1430px){
  .editor-tools>.tool-group>button,.editor-tools>.tool-menu>summary,
  .editor-tools .supplementary-tools button,.editor-tools .supplementary-tools summary{width:24px}

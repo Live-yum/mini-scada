@@ -551,15 +551,15 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .catalog-actions{display:grid;grid-template-columns:1fr auto;align-items:center;border-top:1px solid var(--c-line);flex:none;max-height:50%;overflow:auto}
 .catalog-actions:has(details[open]){display:block}
 .catalog-actions :deep(summary){line-height:20px}
-.catalog-actions .catalog-parameters{border:0;color:#327bc2;margin:2px}
+.catalog-actions .catalog-parameters{border:0;color:var(--c-primary);margin:2px}
 .catalog-directory span:last-child{font-size:11px}
 .catalog-folders button{border-radius:0}
 
-.preset-card[aria-pressed=true],.catalog-tile[aria-pressed=true]{border-color:#409eff;background:#e8f3ff}
+.preset-card[aria-pressed=true],.catalog-tile[aria-pressed=true]{border-color:var(--c-primary);background:var(--c-primary-soft)}
 .catalog-parent{display:flex;align-items:center}
 .catalog-parent .catalog-root{flex:1}
 .left-search .view-mode,.catalog-parent .view-mode{display:grid;place-items:center;padding:0;width:22px;min-width:22px;height:26px;flex:none;border:0;color:inherit;background:transparent}
-.view-mode:hover,.view-mode[aria-pressed=true]{color:#409eff;background:#e8f3ff}
+.view-mode:hover,.view-mode[aria-pressed=true]{color:var(--c-primary);background:var(--c-primary-soft)}
 .preset-list.tiles{display:grid;grid-template-columns:repeat(auto-fill,var(--tile-size));gap:3px}
 .tiles .preset-card{flex-direction:column;justify-content:center;height:var(--tile-size);padding:2px;gap:3px;overflow:hidden;border-radius:0}
 .tiles .component-text{max-width:100%;font-size:11px}
@@ -572,7 +572,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .tiles .preset-card{height:calc(var(--tile-size) + 16px);border:0;background:transparent}
 .tiles .preset-icon{border:0;background:none;font-size:26px;width:36px;height:36px}
 .tiles .component-text strong{font-size:12px;font-weight:400}
-.tiles .preset-card:hover:enabled,.tiles .preset-card[aria-pressed=true]{background:#e7f3ff}
+.tiles .preset-card:hover:enabled,.tiles .preset-card[aria-pressed=true]{background:var(--c-primary-soft)}
 .left-body:has(.library-directories) .kv{margin:6px}
 .preset-card .preset-preview{width:32px;height:32px;flex:none;pointer-events:none}
 .tiles .preset-preview{width:calc(var(--tile-size)*.7);height:calc(var(--tile-size)*.7)}

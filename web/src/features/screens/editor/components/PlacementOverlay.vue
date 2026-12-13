@@ -69,12 +69,12 @@ function cancel(){clearFrame();active=undefined;emit('cancel')}
     <!-- Keep the SVG origin at the document origin while accepting drops in the whole workspace. -->
     <rect :x="-marginX" :y="-marginY" :width="width+2*marginX" :height="height+2*marginY" fill="transparent"/>
     <g v-for="item in preview" :key="item.id" :transform="'translate('+(item.transform[4]-(startX??0))+' '+(item.transform[5]-(startY??0))+')'"
-      :stroke="item.style?.stroke||'#1688e8'" :stroke-width="1.5/zoom" :fill="item.style?.fill||'none'">
+      :stroke="item.style?.stroke||'#1890ff'" :stroke-width="1.5/zoom" :fill="item.style?.fill||'none'">
       <ellipse v-if="item.type==='ellipse'" :cx="item.geometry.width/2" :cy="item.geometry.height/2" :rx="item.geometry.width/2" :ry="item.geometry.height/2"/>
       <component v-else-if="item.geometry.points" :is="item.geometry.closed?'polygon':'polyline'"
         :points="item.geometry.points.map((p:Position)=>p.x+','+p.y).join(' ')"/>
       <rect v-else :width="item.geometry.width" :height="item.geometry.height"
-        :fill="item.type==='rect' ? item.style?.fill||'#409eff22' : '#409eff22'"/>
+        :fill="item.type==='rect' ? item.style?.fill||'#1890ff22' : '#1890ff22'"/>
       <text v-if="item.type==='text'" stroke="none" :y="item.style?.fontSize||14" :font-size="item.style?.fontSize||14">{{item.geometry.text}}</text>
     </g>
   </svg>

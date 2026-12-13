@@ -329,9 +329,9 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
 </style>
 
 <style scoped>
-.graph-action{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;background:none;color:#222}
+.graph-action{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;background:none;color:var(--c-text)}
 .graph-action svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.08;stroke-linejoin:round}
-.graph-action[aria-pressed=true]{color:#409eff}
-.graph-action:hover:enabled{background:#e7e7e7}
-.graph-divider{width:1px;height:18px;background:#dedede;margin:0 4px}
+.graph-action[aria-pressed=true]{color:var(--c-primary)}
+.graph-action:hover:enabled{background:var(--c-panel-2)}
+.graph-divider{width:1px;height:18px;background:var(--c-line);margin:0 4px}
 </style>

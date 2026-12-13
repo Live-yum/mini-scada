@@ -1080,7 +1080,7 @@ function renderSelectionOverlays(){
   return {
    boxes:sceneSelectionBoxes(document,ids),
    selectionEditable:flags.length>0&&flags.every(o=>objectEditable(document,o)&&o.visible!==false&&o.locked!==true),
-   selectionStroke:flags.some(o=>objectReadonly(document,o))?'#b26a00':'#1674ca',
+   selectionStroke:flags.some(o=>objectReadonly(document,o))?'#b26a00':'#1373cc',
   }
  })
  for(const box of boxes){
@@ -1105,7 +1105,7 @@ function renderSelectionOverlays(){
    const angle=Math.atan2(fy-.5,fx-.5)+point.rotation*Math.PI/180
    const cursor=['ew-resize','nwse-resize','ns-resize','nesw-resize'][(Math.round(angle*4/Math.PI)%4+4)%4]
    const handle=new Rect({x:point.x-half,y:point.y-half,width:2*half,height:2*half,cursor,
-    fill:'#ffffff',stroke:'#409eff',strokeWidth:1/zoom.value,hittable:true,draggable:true})
+    fill:'#ffffff',stroke:'#1890ff',strokeWidth:1/zoom.value,hittable:true,draggable:true})
    grips.push({fx,fy,handle})
    const resized=()=>resizeRotatedObject(object,num(handle.x)+half,num(handle.y)+half,fx,fy)
    handle.on(LeaferDragEvent.DRAG,()=>{
@@ -1127,7 +1127,7 @@ function renderSelectionOverlays(){
  if(boxes.length>1&&selectionEditable){
   const bounds=selectionBounds(document.objects,ids)
   if(bounds){
-   const multiHandle=new Rect({x:bounds.x+bounds.width-4,y:bounds.y+bounds.height-4,width:8,height:8,fill:'#2f6fed',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+   const multiHandle=new Rect({x:bounds.x+bounds.width-4,y:bounds.y+bounds.height-4,width:8,height:8,fill:'#1890ff',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
    const outlines=new Map(boxes.map((box,i)=>[box.id,selectionOverlayShapes[i]]))
    multiHandle.on(LeaferDragEvent.DRAG,()=>readScene(document,()=>{
     const x=(num(multiHandle.x)+4-bounds.x)/Math.max(1,bounds.width)
@@ -1159,7 +1159,7 @@ function renderSelectionOverlays(){
   if(bezierPositions){
    for(const point of bezierPositions){
     const control=point.key==='control1'||point.key==='control2'
-    const handle=new Ellipse({x:point.x-4,y:point.y-4,width:8,height:8,fill:control?'#2f6fed':'#1674ca',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+    const handle=new Ellipse({x:point.x-4,y:point.y-4,width:8,height:8,fill:control?'#1890ff':'#1373cc',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
     const moved=()=>moveBezierPoint(object,point.key,num(handle.x)+4,num(handle.y)+4)
     handle.on(LeaferDragEvent.DRAG,()=>readScene(document,()=>{
      const next=moved()
@@ -1171,13 +1171,13 @@ function renderSelectionOverlays(){
   }
   const handlePosition=object?rotationHandlePosition(object):null
   if(handlePosition){
-   const rotator=new Ellipse({x:handlePosition.x-4,y:handlePosition.y-4,width:8,height:8,fill:'#2f6fed',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+   const rotator=new Ellipse({x:handlePosition.x-4,y:handlePosition.y-4,width:8,height:8,fill:'#1890ff',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
    rotator.on(LeaferDragEvent.END,()=>commitGeometryHandle(document,boxes[0].id,current=>pointerRotation(current,num(rotator.x)+4,num(rotator.y)+4)))
    addOverlay(rotator,true)
   }
   const pivotPoint=object?objectPivotPoint(object):null
   if(pivotPoint){
-   const marker=new Ellipse({x:pivotPoint.x-5,y:pivotPoint.y-5,width:10,height:10,fill:'#1674ca',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+   const marker=new Ellipse({x:pivotPoint.x-5,y:pivotPoint.y-5,width:10,height:10,fill:'#1373cc',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
    // The rotation pivot can cover the exact center of a selected text box.
    // Double-click there edits the text; dragging still repositions the pivot.
    if(object?.type==='text')marker.on(LeaferPointerEvent.DOUBLE_TAP,()=>startInlineText(object))
@@ -1216,7 +1216,7 @@ function finishPipe(waypoints:AnchoredPipeWaypoint[]){
  if(topology&&direct)topology.routing='direct'
  const style=pipeMode.value==='orthogonal'?{stroke:'#476b86',strokeWidth:3}
   :pipeMode.value==='edge'?{stroke:'#888888',strokeWidth:1}
-  :{stroke:'#56aaf7',strokeWidth:10,pipeBand:true,dashPattern:[20,30]}
+  :{stroke:'#40a9ff',strokeWidth:10,pipeBand:true,dashPattern:[20,30]}
  const object={id,type:'polyline',layerId:layer.id,z:index,...path,...(topology?{pipeTopology:topology}:{}),style,bindings:[],actions:[]}
  pipeArmed.value=false
  commitAppendedObjects([object],true,true)
@@ -1928,7 +1928,7 @@ onBeforeUnmount(()=>{
 .ruler-h{grid-column:2;grid-row:1}
 .ruler-v{grid-column:1;grid-row:2}
 .canvas-scroll{grid-column:2;grid-row:2;position:relative;overflow:auto;min-width:0;min-height:0;background:#fff;overscroll-behavior:contain}
-.canvas-scroll:focus-visible{outline:2px solid var(--c-accent, #1990ff);outline-offset:-2px}
+.canvas-scroll:focus-visible{outline:2px solid var(--c-accent, #1890ff);outline-offset:-2px}
 .canvas-scroll.pan-cursor{cursor:grab}
 .canvas-scroll.pan-cursor:active{cursor:grabbing}
 .canvas-stage{width:max-content;min-width:100%;overflow:clip}

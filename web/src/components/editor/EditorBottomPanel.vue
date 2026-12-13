@@ -607,13 +607,13 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
  .layer-columns,.layer-head{grid-template-columns:minmax(68px,1fr) repeat(4,minmax(36px,50px));gap:0;padding:0 4px;height:30px;text-align:center}
 .layer-columns span:last-child{grid-column:auto}
 .layer-columns span,.layer-head>*{justify-self:center}
-.layer-head input{width:14px;height:14px;margin:0;accent-color:#409eff;cursor:pointer}
-.layer-head.focused{background:#e9f4ff}
+.layer-head input{width:14px;height:14px;margin:0;accent-color:var(--c-primary);cursor:pointer}
+.layer-head.focused{background:var(--c-primary-soft)}
 .layer-title{display:flex;align-items:center;gap:2px;min-width:0;max-width:100%;justify-self:stretch}
 .layer-head .layer-name{border:0;background:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;font:inherit}
 .layer-actions{order:4;display:flex;align-items:center;padding:2px 4px;border-top:1px solid var(--c-line)}
 .layer-actions button,.find-tool{display:grid;place-items:center;width:24px;height:26px;padding:0;background:none;border:0;color:#333}
-.layer-actions button:enabled:hover,.find-tool:hover{background:#e8f3ff;color:#409eff}
+.layer-actions button:enabled:hover,.find-tool:hover{background:var(--c-primary-soft);color:var(--c-primary)}
 .layer-actions button:disabled{opacity:.35}
 .layer-actions svg,.find-tool svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.2}
 </style>
