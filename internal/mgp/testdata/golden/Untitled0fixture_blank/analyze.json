@@ -1,0 +1,37 @@
+{
+ "background": {
+  "brush_type": 0,
+  "center_x": 0.5,
+  "center_y": 0.5,
+  "end_color": [
+   236,
+   233,
+   216,
+   255
+  ],
+  "filled": 1,
+  "gradient_mode": 0,
+  "hatch_style": 0,
+  "start_color": [
+   236,
+   233,
+   216,
+   255
+  ],
+  "style": 0,
+  "to_center": 0
+ },
+ "errors": [],
+ "expected": 0,
+ "height": 980,
+ "objects": [],
+ "parsed": 0,
+ "source_issues": [
+  "页面其余配置和模板继承尚未完全校验"
+ ],
+ "template_name": {
+  "$b64": ""
+ },
+ "types": {},
+ "width": 1916
+}

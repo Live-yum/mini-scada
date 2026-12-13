@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import {computed} from 'vue'
+import {useRoute} from 'vue-router'
+import PointImport from '../components/PointImport.vue'
+import {channelReturn,channelReturnLink} from '../../connections/connectionWorkspace'
+
+const route=useRoute()
+const context=computed(()=>channelReturn(route.query))
+const returnTo=computed(()=>context.value?.id?channelReturnLink(context.value):{path:'/points'})
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h1>点表导入</h1>
+        <p class="sub">预检不创建测点。只有确认提交才会写入配置，不向设备写数据。</p>
+      </div>
+      <div class="page-head-actions">
+        <router-link class="outline link-button" :to="returnTo">{{ context?.id?'返回通道点位':'返回测点管理' }}</router-link>
+      </div>
+    </div>
+    <PointImport />
+    <details class="panel">
+      <summary>查看格式与安全限制</summary>
+      <ul class="sub">
+        <li>标准模板无需设置周期单位或寄存器基准。只有兼容模板使用这些选项。</li>
+        <li>XLSX 中的公式、宏与外部链接会被拒绝；公式防护前缀不会自动去除。</li>
+        <li>未提交的预检不会进入测点列表；当前没有历史导入记录列表。</li>
+      </ul>
+    </details>
+  </div>
+</template>

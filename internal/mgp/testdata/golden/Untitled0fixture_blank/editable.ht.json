@@ -1,0 +1,27 @@
+{
+ "d": [
+  {
+   "c": "ht.Node",
+   "i": 1,
+   "p": {
+    "height": 980,
+    "name": "MGP 页面背景",
+    "position": {
+     "x": 958.0,
+     "y": 490.0
+    },
+    "width": 1916
+   },
+   "s": {
+    "shape": "rect",
+    "shape.background": "#ece9d8",
+    "shape.border.width": 0
+   }
+  }
+ ],
+ "p": {
+  "autoAdjustIndex": true,
+  "hierarchicalRendering": false
+ },
+ "v": "8.1.3"
+}

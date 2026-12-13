@@ -1,0 +1,550 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Live-yum/mini-scada/schemas/scene-document.v1.schema.json",
+  "title": "MiniSCADA SceneDocument V1",
+  "description": "Persisted scene payload, not a screen revision or a render/runtime projection. The Go SCADA API remains authoritative; see docs/scene-document.md for semantic checks, decoder edge cases and compatibility.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "mode",
+    "canvas"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Use the literal JSON integer token 1 on the wire; Go intentionally does not accept 1.0 or 1e0."
+    },
+    "mode": {
+      "enum": [
+        "editable",
+        "appearance",
+        "hybrid"
+      ]
+    },
+    "canvas": {
+      "$ref": "#/$defs/canvas"
+    },
+    "layers": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/layer"
+      }
+    },
+    "assets": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    },
+    "objects": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/object"
+      },
+      "maxItems": 100000
+    },
+    "compat": {
+      "description": "Inert compatibility metadata, not executable or a source of runtime bindings."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "id32": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "minLength": 32,
+      "maxLength": 32
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "canvas": {
+      "type": "object",
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fit": {
+          "enum": [
+            "none",
+            "contain",
+            "cover",
+            "width",
+            "height"
+          ]
+        },
+        "align": {
+          "enum": [
+            "top-left",
+            "center"
+          ]
+        },
+        "overflow": {
+          "enum": [
+            "auto",
+            "hidden"
+          ]
+        },
+        "background": {
+          "description": "Native renderer color is an optional extension; not validated by Go canvas dimensions checks."
+        }
+      },
+      "additionalProperties": true
+    },
+    "layer": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "visible": {
+          "description": "False hides the layer; omitted leaves it visible. The compiler conservatively treats other values as untrusted."
+        },
+        "name": {},
+        "locked": {}
+      },
+      "additionalProperties": true
+    },
+    "asset": {
+      "type": "object",
+      "required": [
+        "hash",
+        "mime",
+        "kind"
+      ],
+      "properties": {
+        "hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "mime": {
+          "enum": [
+            "image/png",
+            "image/jpeg"
+          ]
+        },
+        "kind": {
+          "const": "image"
+        }
+      },
+      "additionalProperties": true
+    },
+    "object": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "layerId",
+        "transform",
+        "geometry",
+        "style"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Go also enforces a 256-byte UTF-8 limit."
+        },
+        "type": {
+          "enum": [
+            "rect",
+            "ellipse",
+            "path",
+            "polyline",
+            "text",
+            "image",
+            "group",
+            "edge",
+            "symbol",
+            "placeholder"
+          ]
+        },
+        "layerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transform": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "number"
+          }
+        },
+        "pivot": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "geometry": {
+          "description": "Type-specific raw JSON. Non-image geometry is interpreted conservatively by the compiler."
+        },
+        "style": {
+          "description": "Raw JSON style; renderer consumes only known keys."
+        },
+        "bindings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/binding"
+          }
+        },
+        "actions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/action"
+          },
+          "maxItems": 2
+        },
+        "z": {},
+        "sourceRef": {
+          "description": "Inert origin metadata, not a live binding."
+        },
+        "compat": {
+          "description": "Inert import metadata, not a live binding."
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "image"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "geometry": {
+                "$ref": "#/$defs/imageGeometry"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["bindings"],
+            "properties": {
+              "bindings": {
+                "type": "array",
+                "contains": { "type": "object", "required": ["property"], "properties": { "property": { "const": "spin" } } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "type": { "const": "polyline" },
+              "geometry": { "type": "object", "required": ["closed"], "properties": { "closed": { "const": true } } }
+            }
+          }
+        }
+      ]
+    },
+    "imageGeometry": {
+      "type": "object",
+      "required": [
+        "assetHash",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "assetHash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": true
+    },
+    "binding": {
+      "type": "object",
+      "required": [
+        "property",
+        "pointIds",
+        "op"
+      ],
+      "properties": {
+        "property": {
+          "enum": [
+            "text",
+            "value",
+            "fill",
+            "stroke",
+            "visible",
+            "opacity",
+            "rotation",
+            "position",
+            "level",
+            "blink",
+            "flow",
+            "spin"
+          ]
+        },
+        "pointIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/id32"
+          }
+        },
+        "op": {
+          "enum": [
+            "identity",
+            "formatNumber",
+            "enumText",
+            "enumColor",
+            "rangeColor",
+            "bool",
+            "compare",
+            "mapRange",
+            "signedFlow",
+            "all",
+            "any",
+            "sum",
+            "min",
+            "max"
+          ]
+        },
+        "params": {
+          "description": "Operation-specific parameters; except where constrained below, individual operator behavior and diagnostics are out of scope for this structural schema."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "op": { "const": "signedFlow" } }, "required": ["op"] },
+          "then": {
+            "properties": {
+              "property": { "const": "flow" },
+              "pointIds": { "maxItems": 1 },
+              "params": { "type": "object", "maxProperties": 0 },
+              "badPolicy": { "const": "placeholder" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "property": { "const": "spin" } }, "required": ["property"] },
+          "then": {
+            "properties": {
+              "op": { "const": "bool" },
+              "pointIds": { "maxItems": 1 },
+              "params": { "type": "object", "maxProperties": 0 },
+              "badPolicy": { "const": "placeholder" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "property": { "const": "position" } }, "required": ["property"] },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "op": { "const": "mapRange" },
+              "pointIds": { "maxItems": 1 },
+              "badPolicy": { "const": "placeholder" },
+              "params": {
+                "type": "object", "required": ["ranges"], "additionalProperties": false,
+                "properties": {
+                  "ranges": {
+                    "type": "array", "minItems": 1, "maxItems": 64,
+                    "items": {
+                      "type": "object", "required": ["min","max","dx","dy"], "additionalProperties": false,
+                      "properties": {
+                        "min": { "type": "number", "minimum": -1000000000000, "maximum": 1000000000000 },
+                        "max": { "type": "number", "minimum": -1000000000000, "maximum": 1000000000000 },
+                        "dx": { "type": "number", "minimum": -4096, "maximum": 4096 },
+                        "dy": { "type": "number", "minimum": -4096, "maximum": 4096 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": true
+    },
+    "action": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "history",
+            "navigate",
+            "popup",
+            "back"
+          ]
+        },
+        "trigger": {
+          "enum": [
+            "",
+            "click",
+            "dblclick",
+            null
+          ]
+        },
+        "pointId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id32"
+            },
+            {
+              "const": ""
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targetScreenId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id32"
+            },
+            {
+              "const": ""
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "history",
+                  "popup"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "pointId"
+            ],
+            "properties": {
+              "pointId": {
+                "$ref": "#/$defs/id32"
+              },
+              "targetScreenId": {
+                "enum": [
+                  "",
+                  null
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "navigate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "targetScreenId"
+            ],
+            "properties": {
+              "targetScreenId": {
+                "$ref": "#/$defs/id32"
+              },
+              "pointId": {
+                "enum": [
+                  "",
+                  null
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "back"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "pointId": {
+                "enum": [
+                  "",
+                  null
+                ]
+              },
+              "targetScreenId": {
+                "enum": [
+                  "",
+                  null
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

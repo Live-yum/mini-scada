@@ -1,0 +1,51 @@
+{
+ "d": [
+  {
+   "c": "ht.Node",
+   "i": 1,
+   "p": {
+    "height": 980,
+    "name": "MGP 页面背景",
+    "position": {
+     "x": 958.0,
+     "y": 490.0
+    },
+    "width": 1916
+   },
+   "s": {
+    "shape": "rect",
+    "shape.background": "#ece9d8",
+    "shape.border.width": 0
+   }
+  },
+  {
+   "a": {
+    "mgp.id": 2,
+    "mgp.type": 31
+   },
+   "c": "ht.Text",
+   "i": 2,
+   "p": {
+    "height": 20.25,
+    "position": {
+     "x": 201.0,
+     "y": 110.125
+    },
+    "rotation": 0.0,
+    "width": 95.9765625
+   },
+   "s": {
+    "text": "Test中文123",
+    "text.align": "center",
+    "text.color": "#000000",
+    "text.font": "16.000px \"宋体\"",
+    "text.vAlign": "top"
+   }
+  }
+ ],
+ "p": {
+  "autoAdjustIndex": true,
+  "hierarchicalRendering": false
+ },
+ "v": "8.1.3"
+}

@@ -1,0 +1,315 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import ActiveAlarmsOverview from './ActiveAlarmsOverview.vue'
+import type {ActiveAlarmRow} from './activeAlarmOverview'
+import {alarmSeverityLabel,type AlarmSeverity} from '../../../shared/presentation/alarmSeverity'
+import { ApiError, request, type Page, type Point } from '../../../shared/api/client'
+
+type Comparator = 'high' | 'low' | 'boolean' | 'stale' | 'mqtt_link' | 'modbus_tcp_link' | 'opcua_link'
+type Kind = 'activated' | 'recovered' | 'acknowledged'
+type Rule = { id: string; enabled: boolean; configurationVersion: string; pointId: string; pointArchived: boolean; severity: AlarmSeverity; comparator: Comparator; threshold?: number; target?: boolean; deadband?: number; durationMs: number; maxGapMs: number }
+type AlarmEvent = { sequence: string; kind: Kind; occurredAt: string; activationSequence?: string; actor?: string }
+
+const labels: Record<Comparator, string> = { high: '高限', low: '低限', boolean: '布尔', stale: '点位过期', mqtt_link: 'MQTT 通信中断', modbus_tcp_link: 'Modbus TCP 通信中断', opcua_link: 'OPC UA 会话中断' }
+const states: Record<Kind, string> = { activated: '触发', recovered: '恢复', acknowledged: '已确认' }
+const selected = ref<Rule>()
+const rules = ref<Rule[]>([])
+const events = ref<AlarmEvent[]>([])
+const points = ref<Point[]>([])
+const nextRule = ref('')
+const nextEvent = ref('')
+const search = ref('')
+const pointId = ref('')
+const comparator = ref<Comparator>('high')
+const severity=ref<AlarmSeverity>('warning')
+const threshold = ref<number | string>('')
+const deadband = ref<number | string>(0)
+const duration = ref<number | string>(0)
+const maxGap = ref<number | string>(0)
+const target = ref(true)
+const editing = ref(false)
+const writing = ref(false)
+const loadingRules = ref(false)
+const loadingEvents = ref(false)
+const loadingPoints = ref(false)
+const error = ref('')
+const status = ref('')
+const acking = ref('')
+let mounted = true
+let ruleRequest: AbortController | undefined
+let eventRequest: AbortController | undefined
+let pointRequest: AbortController | undefined
+let ruleNavigation: AbortController | undefined
+
+const eventKind = ref<Kind | ''>('')
+const activationID = ref('')
+const activationTime = ref('')
+const activePanel = ref<HTMLElement>()
+const eventPanel = ref<HTMLElement>()
+const recovered = computed(() => new Set(events.value.filter(e => e.kind === 'recovered').map(e => e.activationSequence)))
+const activation = computed(() => events.value.find(e => e.kind === 'activated' && (activationID.value ? e.sequence===activationID.value : e.occurredAt === activationTime.value))?.sequence)
+const shownEvents = computed(() => events.value.filter(e =>
+  (!eventKind.value || e.kind === eventKind.value) &&
+  (!activationTime.value || (activation.value && (e.sequence === activation.value || e.activationSequence === activation.value)))))
+const acknowledged = computed(() => new Set(events.value.filter(e => e.kind === 'acknowledged').map(e => e.activationSequence)))
+const pointNames = computed(() => new Map(points.value.map(p => [p.id, p.code + ' · ' + p.name])))
+const path = (id: string) => '/alarms/rules/' + encodeURIComponent(id)
+const errorMessage = (err: unknown) => err instanceof Error ? err.message : '请求失败'
+const health = (c: Comparator) => c === 'stale' || c === 'mqtt_link' || c === 'modbus_tcp_link' || c === 'opcua_link'
+const allowed = (point: Point) => !point.archived && (health(comparator.value) || (comparator.value === 'boolean' ? point.type === 'bool' : ['int32', 'float32', 'float64'].includes(point.type)))
+const rowText = (r: Rule) => health(r.comparator) ? labels[r.comparator] : labels[r.comparator] + ' ' + (r.comparator === 'boolean' ? (r.target ? '真' : '假') : String(r.threshold))
+const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' })
+const bySequence = (a: AlarmEvent, b: AlarmEvent) => a.sequence.length - b.sequence.length || a.sequence.localeCompare(b.sequence)
+const eventDate = (iso: string) => { const v = new Date(iso); return Number.isFinite(v.valueOf()) ? dateFormat.format(v) : '—' }
+
+async function loadRules(append = false) {
+  ruleRequest?.abort()
+  const c = ruleRequest = new AbortController()
+  const cursor = append ? '&afterId=' + encodeURIComponent(nextRule.value) : ''
+  loadingRules.value = true
+  try {
+    const r = await request<{ rules: Rule[]; nextAfterId: string }>('/alarms/rules?limit=50' + cursor, 'GET', undefined, c.signal)
+    if (c.signal.aborted) return
+    rules.value = append ? [...rules.value, ...r.rules] : r.rules
+    nextRule.value = r.nextAfterId
+  } catch (e) { if (!c.signal.aborted) error.value = errorMessage(e) }
+  finally { if (ruleRequest === c) loadingRules.value = false }
+}
+
+async function loadPoints() {
+  pointRequest?.abort()
+  const c = pointRequest = new AbortController()
+  loadingPoints.value = true
+  try {
+    const found = await request<Page<Point>>('/points?pageSize=50&q=' + encodeURIComponent(search.value.trim()), 'GET', undefined, c.signal)
+    if (!c.signal.aborted) points.value = found.items
+  } catch (e) { if (!c.signal.aborted) error.value = errorMessage(e) }
+  finally { if (pointRequest === c) loadingPoints.value = false }
+}
+
+async function loadEvents(ruleId: string, append = false) {
+  eventRequest?.abort()
+  const c = eventRequest = new AbortController()
+  const anchor = activationTime.value && activationID.value ? BigInt(activationID.value)-1n : 0n
+  const after = append ? nextEvent.value : anchor>0n ? String(anchor) : ''
+  const cursor = after ? '&afterSequence='+encodeURIComponent(after) : ''
+  loadingEvents.value = true
+  try {
+    const r = await request<{ items: AlarmEvent[]; nextAfterSequence?: string }>(path(ruleId) + '/events?limit=50' + cursor, 'GET', undefined, c.signal)
+    if (c.signal.aborted || selected.value?.id !== ruleId) return
+    const all = new Map((append ? events.value : []).map(item => [item.sequence, item]))
+    for (const item of r.items) all.set(item.sequence, item)
+    events.value = [...all.values()].sort(bySequence)
+    nextEvent.value = r.nextAfterSequence || ''
+  } catch (e) { if (!c.signal.aborted) error.value = errorMessage(e) }
+  finally { if (eventRequest === c) loadingEvents.value = false }
+}
+
+function select(rule: Rule, active?:ActiveAlarmRow) {
+  ruleNavigation?.abort()
+  selected.value = rule
+  activationTime.value = active?.activatedAt ?? ''
+  activationID.value = active?.activationSequence ?? ''
+  eventKind.value = ''
+  events.value = []
+  nextEvent.value = ''
+  error.value = ''
+  status.value = ''
+  void loadEvents(rule.id)
+}
+
+async function inspectActive(row:ActiveAlarmRow){
+  ruleNavigation?.abort()
+  const c=ruleNavigation=new AbortController()
+  error.value='';status.value=''
+  try{
+    const page=await request<{rules:Rule[]}>('/alarms/rules?limit=100&pointId='+encodeURIComponent(row.pointId),'GET',undefined,c.signal)
+    if(!mounted||c.signal.aborted)return
+    const rule=page.rules.find(r=>r.id===row.ruleId)
+    if(!rule){error.value='报警规则已变化，请刷新当前报警';return}
+    select(rule,row)
+    eventPanel.value?.scrollIntoView({block:'center'})
+  }catch(e){if(mounted&&!c.signal.aborted)error.value=errorMessage(e)}
+}
+
+async function create() {
+  if (writing.value) return
+  error.value = ''
+  status.value = ''
+  const point = points.value.find(item => item.id === pointId.value)
+  const positiveGap = typeof maxGap.value === 'number' && Number.isInteger(maxGap.value) && maxGap.value >= 0
+  const durationValid = typeof duration.value === 'number' && Number.isInteger(duration.value) && duration.value >= 0
+  const isHealth = health(comparator.value)
+  const numeric = comparator.value === 'high' || comparator.value === 'low'
+  if (!point || !allowed(point) || (!isHealth && (!durationValid || !positiveGap || (Number(duration.value) > 0 && Number(maxGap.value) === 0))) ||
+      (numeric && (typeof threshold.value !== 'number' || !Number.isFinite(threshold.value) || typeof deadband.value !== 'number' || !Number.isFinite(deadband.value) || deadband.value < 0))) {
+    error.value = '请选择类型匹配的点位，并填写有效的阈值及延时参数。'
+    return
+  }
+  writing.value = true
+  try {
+    const r = await request<Rule>('/alarms/rules', 'POST', {
+      pointId: point.id, comparator: comparator.value, severity:severity.value, durationMs: isHealth ? 0 : duration.value, maxGapMs: isHealth ? 0 : maxGap.value,
+      ...(comparator.value === 'boolean' ? { target: target.value } : numeric ? { threshold: threshold.value, deadband: deadband.value } : {}),
+    })
+    if (!mounted) return
+    editing.value = false
+    select(r)
+    status.value = '规则已保存'
+    void loadRules()
+  } catch (e) { if (mounted) error.value = errorMessage(e) }
+  finally { writing.value = false }
+}
+
+async function changeRuleEnabled() {
+  const r = selected.value
+  if (!r || writing.value || !r.configurationVersion || (r.pointArchived && !r.enabled)) return
+  writing.value = true
+  error.value = ''
+  status.value = ''
+  try {
+    const next = await request<Pick<Rule, 'enabled' | 'configurationVersion'>>(path(r.id) + '/enabled', 'PUT', {
+      enabled: !r.enabled, expectedVersion: r.configurationVersion,
+    })
+    if (!mounted) return
+    const current = {...r, ...next}
+    rules.value = rules.value.map(rule => rule.id === r.id ? current : rule)
+    if (selected.value?.id === r.id) {
+      selected.value = current
+      status.value = next.enabled ? '规则已重新启用，等待新的观测' : '规则已停用，历史事件保留'
+    }
+  } catch(e) {
+    if (!mounted || selected.value?.id !== r.id) return
+    error.value = errorMessage(e)
+    if (e instanceof ApiError && e.code === 'CONFLICT') {
+      // Fetch this point's definitions rather than dropping the selected rule
+      // from a later global page. Never automatically replay the write.
+      try {
+        const result = await request<{rules: Rule[]}>('/alarms/rules?limit=100&pointId='+encodeURIComponent(r.pointId))
+        const current = result.rules.find(rule => rule.id === r.id)
+        if (mounted && current) {
+          rules.value = rules.value.map(rule => rule.id === r.id ? current : rule)
+          if (selected.value?.id === r.id) selected.value = current
+        }
+      } catch { /* leave the original error visible; reloading is safe */ }
+    }
+  } finally { writing.value = false }
+}
+
+async function ack(item: AlarmEvent) {
+  const r = selected.value
+  if (!r || item.kind !== 'activated' || acking.value || acknowledged.value.has(item.sequence)) return
+  acking.value = item.sequence
+  error.value = ''
+  try {
+    const result = await request<{ event: AlarmEvent; created: boolean }>(path(r.id) + '/activations/' + encodeURIComponent(item.sequence) + '/ack', 'POST')
+    if (!mounted || selected.value?.id !== r.id) return
+    if (!events.value.some(e => e.sequence === result.event.sequence)) events.value = [...events.value, result.event].sort(bySequence)
+    status.value = '报警已确认，不改变报警条件'
+  } catch (e) { if (mounted && selected.value?.id === r.id) error.value = errorMessage(e) }
+  finally { acking.value = '' }
+}
+
+onMounted(() => { void loadRules(); void loadPoints() })
+onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort(); eventRequest?.abort(); pointRequest?.abort() })
+</script>
+
+<template>
+  <section class="alarm-page" aria-label="报警管理">
+    <header><h2>报警管理</h2><button type="button" :disabled="writing" @click="editing = !editing">{{ editing ? '收起' : '新建规则' }}</button></header>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="status" role="status">{{ status }}</p>
+    <div ref="activePanel"><ActiveAlarmsOverview @inspect="inspectActive"/></div>
+    <section v-if="editing" class="alarm-box" aria-label="新建规则">
+      <form class="controls" @submit.prevent="loadPoints()">
+        <label>搜索点位 <input v-model="search" maxlength="60" /></label>
+        <button type="submit" :disabled="loadingPoints">搜索</button>
+      </form>
+      <form class="controls" @submit.prevent="create">
+        <label>规则类型 <select v-model="comparator" @change="pointId = ''; threshold = ''; target = true; duration = deadband = maxGap = 0; error = ''"><option value="high">高限</option><option value="low">低限</option><option value="boolean">布尔</option><option value="stale">点位过期</option><option value="mqtt_link">MQTT 通信中断</option><option value="modbus_tcp_link">Modbus TCP 通信中断</option><option value="opcua_link">OPC UA 会话中断</option></select></label>
+        <label>报警等级 <select v-model="severity"><option value="info">提示</option><option value="warning">预警</option><option value="critical">严重</option></select></label>
+        <label>点位 <select v-model="pointId" required><option value="">请选择</option><option v-for="p in points.filter(allowed)" :key="p.id" :value="p.id">{{ p.code }} · {{ p.name }}</option></select></label>
+        <label v-if="comparator === 'boolean'">目标值 <select v-model="target"><option :value="true">真</option><option :value="false">假</option></select></label>
+        <template v-else-if="!health(comparator)">
+          <label>阈值 <input v-model.number="threshold" type="number" step="any" required /></label>
+          <label>回差 <input v-model.number="deadband" type="number" min="0" step="any" required /></label>
+        </template>
+        <p v-if="comparator === 'stale'" class="sub">沿用采集器的点位过期设置；新鲜正常样本才能恢复。</p>
+        <p v-else-if="comparator === 'mqtt_link'" class="sub">仅 MQTT 点位；Broker 重新接受订阅后恢复。</p>
+        <p v-else-if="comparator === 'modbus_tcp_link'" class="sub">仅 Modbus TCP 点位。报警监测配置的 TCP 端点，不代表网关下游每台设备。</p>
+        <p v-else-if="comparator === 'opcua_link'" class="sub">仅 OPC UA 点位；监测 UA 会话，不把单点坏质量或无权限当作断线。</p>
+        <template v-else>
+        <label>持续时间（ms） <input v-model.number="duration" type="number" min="0" max="86400000" required /></label>
+        <label>最大采样间隔（ms） <input v-model.number="maxGap" type="number" min="0" max="86400000" required /></label>
+        </template>
+        <button type="submit" :disabled="writing">保存规则</button>
+      </form>
+    </section>
+    <div class="alarm-grid">
+      <section class="alarm-box" aria-label="报警规则">
+        <h3>规则</h3>
+        <p v-if="!rules.length && !loadingRules">暂无规则</p>
+        <ul>
+          <li v-for="rule in rules" :key="rule.id">
+            <button :aria-pressed="selected?.id === rule.id" type="button" @click="select(rule)">
+              {{ pointNames.get(rule.pointId) || rule.pointId.slice(0, 8) }} · {{ rowText(rule) }} <span class="severity-tag" :data-severity="rule.severity">{{alarmSeverityLabel(rule.severity)}}</span>{{ rule.pointArchived ? '（已归档）' : '' }}
+            </button>
+          </li>
+        </ul>
+        <button v-if="nextRule" type="button" :disabled="loadingRules" @click="loadRules(true)">更多规则</button>
+      </section>
+      <section class="alarm-box events-box" aria-label="报警事件">
+        <header ref="eventPanel"><h3>事件 <span v-if="selected" class="severity-tag" :data-severity="selected.severity">{{alarmSeverityLabel(selected.severity)}}</span></h3><button v-if="selected" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id)">刷新</button></header>
+        <div v-if="selected?.configurationVersion" class="rule-configuration">
+          <span>{{ selected.enabled ? '规则已启用' : '规则已停用' }}</span>
+          <button type="button" :disabled="writing || (selected.pointArchived && !selected.enabled)" @click="changeRuleEnabled">
+            {{ selected.enabled ? '停用规则' : '启用规则' }}
+          </button>
+        </div>
+        <div v-if="selected" class="controls">
+          <select v-model="eventKind" aria-label="历史状态"><option value="">全部状态</option><option v-for="(label,key) in states" :key="key" :value="key">{{label}}</option></select>
+          <template v-if="activationTime">
+            <span>{{ activation ? '关联触发 #'+activation : '尚未加载对应触发记录' }}</span>
+            <button @click="select(selected)">全部事件</button>
+            <button @click="activePanel?.scrollIntoView({block:'start'})">返回当前报警</button>
+          </template>
+        </div>
+        <p v-if="!selected">请选择规则</p>
+        <p v-else-if="!shownEvents.length && !loadingEvents">暂无事件（当前已加载范围）</p>
+        <table v-else aria-label="事件历史">
+          <thead><tr><th scope="col">序号</th><th scope="col">状态</th><th scope="col">时间</th><th scope="col">关联激活</th><th scope="col">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="item in shownEvents" :key="item.sequence">
+              <td>{{ item.sequence }}</td><td>{{ states[item.kind] }}<span v-if="item.kind==='activated' && recovered.has(item.sequence)"> · 已恢复</span></td><td>{{ eventDate(item.occurredAt) }}</td><td>{{ item.activationSequence || '—' }}</td>
+              <td><button v-if="item.kind === 'activated' && !acknowledged.has(item.sequence)" type="button" :disabled="!!acking || loadingEvents" @click="ack(item)">确认 #{{ item.sequence }}</button><span v-else-if="item.kind === 'activated'">已确认</span><span v-else>{{ item.actor || '—' }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <button v-if="nextEvent && selected" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id, true)">更多事件</button>
+      </section>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.rule-configuration{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.severity-tag{font-size:11px;padding:1px 5px;border:1px solid var(--c-line);border-radius:var(--radius);color:var(--c-text-2);background:var(--c-panel-2)}
+.severity-tag[data-severity="warning"]{color:var(--status-warning-ink,#724b10);background:var(--status-warning-surface,#fff4df)}
+.severity-tag[data-severity="critical"]{color:var(--status-invalid-ink,#992529);background:var(--status-invalid-surface,#fff0f0)}
+.alarm-page { display: grid; gap: 12px; min-width: 0; }
+header, .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header { justify-content: space-between; }
+h2, h3, p { margin: 0; }
+.controls label { display: grid; gap: 4px; }
+.controls + .controls { margin-top: 12px; }
+.alarm-grid { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); gap: 12px; }
+.alarm-box { display: grid; align-content: start; gap: 10px; border: 1px solid var(--border, #dce3eb); border-radius: 6px; padding: 12px; min-width: 0; }
+.alarm-box ul { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
+.alarm-box li button { width: 100%; text-align: left; }
+.alarm-box li button[aria-pressed="true"] { font-weight: 700; }
+.events-box { overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td, th { text-align: left; padding: 6px; }
+tr + tr { border-top: 1px solid var(--border, #dce3eb); }
+@media (max-width: 700px) { .alarm-grid { grid-template-columns: 1fr; } }
+</style>

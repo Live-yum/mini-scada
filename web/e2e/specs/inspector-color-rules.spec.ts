@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test'
+import { loadRuntime } from '../helpers/runtime'
+
+test('检查器用区间表单配置颜色，重开后发布并随仿真质量切换', async ({page}) => {
+  const runtime = loadRuntime()
+  const base = runtime.baseURL
+  const api = async (path: string, method = 'GET', body?: unknown) => {
+    const response = await fetch(base + '/api/v1' + path, {
+      method,
+      headers: {Cookie:`session=${runtime.session}`,Origin:base,
+        ...(body === undefined ? {} : {'Content-Type':'application/json','X-CSRF-Token':runtime.csrf})},
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const payload = await response.json()
+    expect(response.ok, `${method} ${path}: ${response.status} ${JSON.stringify(payload)}`).toBeTruthy()
+    return payload.data ?? payload
+  }
+  const slug = 'inspector-color-rules'
+  const screen = await api('/screens','POST',{name:'颜色阈值验收',slug,mode:'editable'})
+  const endpoint = '/screens/' + screen.id
+  const connector = await api('/connections','POST',{name:'颜色规则仿真',protocol:'simulator',options:{}})
+  const point = await api('/points','POST',{connectionId:connector.id,code:'COLOR.ANIM.VALUE',name:'颜色阈值输入',type:'float64',
+    scanMs:250,historyMode:'off',historyMs:1000,source:{kind:'constant',value:42}})
+  await api(`/connections/${connector.id}/start`,'POST',{})
+  await api(endpoint + '/draft','PUT',{expectedVersion:screen.version,
+    scene:{schemaVersion:1,mode:'editable',canvas:{width:240,height:140,background:'#ffffff',fit:'none',align:'top-left'},layers:[{id:'main'}],assets:[],objects:[{
+      id:'rule-shape',type:'rect',layerId:'main',transform:[1,0,0,1,10,10],geometry:{width:100,height:80},
+      style:{fill:'#ff0000'},bindings:[],actions:[],
+    }]},
+  })
+  await page.context().addCookies([{name:'session',value:runtime.session,domain:'127.0.0.1',path:'/'}])
+  page.on('dialog', dialog => dialog.accept())
+  const edit = base + '/#' + endpoint + '/edit'
+  const selectTarget = async () => {
+    const canvas = page.locator('.editor-center canvas').first()
+    await expect(canvas).toBeVisible()
+    const box = (await canvas.boundingBox())!
+    await page.mouse.click(box.x+box.width*40/240,box.y+box.height*45/140)
+    await page.getByRole('tab',{name:'数据绑定',exact:true}).click()
+  }
+  await page.goto(edit)
+  await selectTarget()
+  const panel = page.locator('.inspector-body')
+  const form = panel.getByRole('group',{name:'阈值颜色',exact:true})
+  await expect(form).toBeVisible()
+  await expect(panel.getByRole('textbox',{name:'规则参数（JSON）'})).toHaveCount(0)
+  await form.getByRole('button',{name:'添加区间'}).click()
+  await form.getByLabel('区间 2 下限',{exact:true}).fill('100')
+  await form.getByLabel('区间 2 上限',{exact:true}).fill('120')
+  await form.getByLabel('未知质量颜色',{exact:true}).fill('#ff00ff')
+  await panel.getByRole('combobox',{name:'测点',exact:true}).selectOption(point.id)
+  const persisted = {property:'fill',op:'rangeColor',pointIds:[point.id],
+    params:{ranges:[{min:0,max:100,color:'#008060'},{min:100,max:120,color:'#b42318'}],defaultColor:'#dbe5ea',unknownColor:'#ff00ff'}}
+  await panel.getByRole('button',{name:'确认添加绑定',exact:true}).click()
+  await expect.poll(async () => (await api(endpoint+'/draft')).scene.objects[0].bindings).toEqual([persisted])
+
+  await page.reload()
+  await selectTarget()
+  await expect(panel.getByText('rangeColor',{exact:true})).toBeVisible()
+  await panel.getByRole('button',{name:/rangeColor/}).click()
+  await expect(panel.locator('.binding-card')).toContainText('#ff00ff')
+  await page.getByRole('button',{name:'发布草稿',exact:true}).click()
+  await expect.poll(async () => (await api(endpoint)).publishedVersionId).toMatch(/^[0-9a-f]{32}$/)
+
+  await page.goto(base+'/view/'+slug)
+  const canvas = page.getByRole('img',{name:'组态画面'}).locator('canvas').first()
+  await expect(canvas).toBeVisible()
+  const pixel = () => canvas.evaluate((el: HTMLCanvasElement)=>Array.from(el.getContext('2d')!.getImageData(35,35,1,1).data))
+  await expect.poll(pixel).toEqual([0,128,96,255]) // Good: 42 is inside the first non-overlapping interval
+  await api(`/connections/${connector.id}/stop`,'POST',{})
+  await expect.poll(pixel).toEqual([255,0,255,255]) // live bad/missing data must never keep showing Good green
+})

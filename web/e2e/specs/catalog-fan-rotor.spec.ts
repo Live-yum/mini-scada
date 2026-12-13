@@ -1,0 +1,76 @@
+import {expect,test} from '@playwright/test'
+import {loadRuntime} from '../helpers/runtime'
+
+test('风机叶轮可单独绑定旋转角度，外壳和轮毂不会跟转',async({page})=>{
+ const rt=loadRuntime()
+ const api=async(path:string,method='GET',body?:unknown)=>{
+  const r=await fetch(rt.baseURL+'/api/v1'+path,{method,headers:{Origin:rt.baseURL,Cookie:'session='+rt.session,
+   ...(method==='GET'?{}:{'X-CSRF-Token':rt.csrf}),...(body===undefined?{}:{'Content-Type':'application/json'})},
+   body:body===undefined?undefined:JSON.stringify(body)})
+  const data=await r.json();expect(r.ok,JSON.stringify(data)).toBe(true);return data.data
+ }
+ const slug='fan-rotor-'+Date.now().toString(36)
+ const s=await api('/screens','POST',{name:'风机叶轮验收',slug,mode:'editable'})
+ const root='/screens/'+s.id
+ await api(root+'/draft','PUT',{expectedVersion:s.version,scene:{schemaVersion:1,mode:'editable',
+  canvas:{width:300,height:245,fit:'none'},layers:[{id:'main',visible:true}],objects:[],assets:[]}})
+ const c=await api('/connections','POST',{name:slug,protocol:'simulator'})
+ const point=await api('/points','POST',{connectionId:c.id,name:'叶轮角度仿真',code:slug,historyMode:'off',scanMs:100,type:'float64',source:{kind:'constant',value:25}})
+ await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
+ page.on('dialog',dialog=>dialog.accept())
+ await page.goto(rt.baseURL+'/#'+root+'/edit')
+ await page.getByRole('tab',{name:'组件',exact:true}).click()
+ await page.getByRole('button',{name:'暖通设备',exact:true}).click()
+ await page.locator('[data-catalog-key="fan"]').click()
+ await page.locator('.zoom-readout').selectOption('100')
+ await page.locator('.placement-overlay').click({position:{x:80,y:91}})
+ const button=(name:string)=>page.getByRole('button',{name,exact:true})
+ await button('保存草稿').click()
+ await expect.poll(async()=>(await api(root+'/draft')).scene.objects.length).toBe(6)
+ const current=(await api(root+'/draft')).scene.objects
+ const rotor=current.find((o:any)=>o.name==='风机叶轮')
+ expect(rotor).toBeTruthy()
+ expect(rotor.geometry.points).toHaveLength(28)
+ const row=page.locator('.object-row[title="'+rotor.id+'"]')
+ const filter=page.getByRole('searchbox',{name:'查找图元'})
+ await filter.fill('风机叶轮')
+ await expect(row).toBeVisible()
+ await row.click()
+ await page.getByRole('tab',{name:'动画',exact:true}).click()
+ const header=page.getByRole('button',{name:'旋转 未绑定',exact:true})
+ await header.click()
+ const panel=page.locator('.inspector-group').filter({has:header})
+ await panel.getByLabel('角度（°）',{exact:true}).fill('25')
+ await panel.getByRole('combobox',{name:'测点',exact:true}).selectOption(point.id)
+ await panel.getByRole('button',{name:'确认添加绑定',exact:true}).click()
+ await expect.poll(async()=>(await api(root+'/draft')).scene.objects.find((o:any)=>o.id===rotor.id)?.bindings[0]?.params?.ranges?.[0]?.degrees).toBe(25)
+ const persisted=(await api(root+'/draft')).scene.objects
+ expect(persisted.filter((o:any)=>o.id!==rotor.id)).toEqual(current.filter((o:any)=>o.id!==rotor.id))
+ await api(root+'/publish','POST',{expectedVersion:(await api(root)).version,confirmWarnings:true})
+ await page.goto(rt.baseURL+'/view/'+slug)
+ const canvas=page.getByRole('img',{name:'组态画面'}).locator('canvas').first()
+ await expect(canvas).toBeVisible()
+ const rotorInk=()=>canvas.evaluate((el:HTMLCanvasElement)=>{
+  const d=el.getContext('2d')!.getImageData(118,98,55,54).data
+  return Array.from(d)
+ })
+ const quietInk=()=>canvas.evaluate((el:HTMLCanvasElement)=>Array.from(el.getContext('2d')!.getImageData(78,100,32,24).data))
+ await expect.poll(async()=> (await quietInk()).some((v,i,data)=>i%4===3&&v>100&&data[i-3]<150)).toBe(true)
+ const quiet=await quietInk()
+ const unknown=await rotorInk()
+ // A partial redraw can change antialiasing along the blade edges in Edge.
+ // Limit the average error to <1% of a channel's range. Require 4x that
+ // difference for motion and compare stationary frames and housing exactly.
+ const difference=async(reference:number[])=>{
+  const pixels=await rotorInk()
+  return pixels.reduce((sum,v,i)=>sum+Math.abs(v-reference[i]),0)/pixels.length
+ }
+ await api('/connections/'+c.id+'/start','POST')
+ await expect.poll(()=>difference(unknown)).toBeGreaterThan(10)
+ expect(await quietInk()).toEqual(quiet)
+ await api('/connections/'+c.id+'/stop','POST')
+ await expect.poll(()=>difference(unknown)).toBeLessThan(2.5)
+ const stopped=await rotorInk()
+ await page.waitForTimeout(200)
+ expect(await rotorInk()).toEqual(stopped)
+})

@@ -1,0 +1,22 @@
+<service>
+  <id>MiniSCADA</id>
+  <name>Mini SCADA (development build)</name>
+  <description>Local-only development SCADA service.</description>
+  <executable>%BASE%\mini-scada.exe</executable>
+  <workingdirectory>C:\ProgramData\MiniSCADA\data</workingdirectory>
+  <envFile>C:\ProgramData\MiniSCADA\config\service.env</envFile>
+  <env name="MINISCADA_DATA" value="C:\ProgramData\MiniSCADA\data" />
+  <env name="MINISCADA_LISTEN" value="127.0.0.1:8080" />
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <startmode>Manual</startmode>
+  <stoptimeout>60 sec</stoptimeout>
+  <stopparentprocessfirst>true</stopparentprocessfirst>
+  <logpath>C:\ProgramData\MiniSCADA\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

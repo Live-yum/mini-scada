@@ -1,0 +1,37 @@
+{
+  "name": "mini-scada-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "build:prod": "vue-tsc --noEmit && node scripts/build-prod.mjs",
+    "boundaries": "node scripts/check_frontend_boundaries.mjs",
+    "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit",
+    "test:watch": "vitest",
+    "e2e": "playwright test -c e2e/playwright.config.ts"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@element-plus/icons-vue": "2.3.2",
+    "echarts": "^5.6.0",
+    "element-plus": "2.9.3",
+    "leafer-ui": "2.3.4",
+    "pinia": "2.3.0",
+    "vue": "3.5.13",
+    "vue-router": "4.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@vitejs/plugin-vue": "5.2.1",
+    "typescript": "5.7.3",
+    "vite": "6.0.7",
+    "vitest": "^3.2.7",
+    "vue-tsc": "2.2.0"
+  }
+}

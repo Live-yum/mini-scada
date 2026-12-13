@@ -1,0 +1,3491 @@
+openapi: 3.0.3
+info:
+  title: Mini SCADA API
+  version: "1.0.0"
+  description: |
+    Mini SCADA 只读采集与组态系统的管理/运行 API（实现契约，非 mock）。
+    与《重建技术契约》§1–§3 的差异与缺口逐条见 docs/api-contract.md；
+    既有路由保留原路径不重命名。ID 为 32 位小写 hex；时间为 RFC3339 UTC；
+    int64 为十进制字符串；列表 page/pageSize（默认 1/20，最大 200）。
+    会话认证：Cookie `session`（HttpOnly）+ 修改类请求携带 `X-CSRF-Token`
+    （GET /api/v1/auth/csrf 获取）且同源。开发版仅监听回环地址。
+servers:
+  - url: http://127.0.0.1:8080
+    description: 本机开发服务
+security:
+  - sessionCookie: []
+tags:
+  - name: auth
+  - name: system
+  - name: connections
+  - name: points
+  - name: values
+  - name: screens
+  - name: imports
+  - name: runtime
+  - name: alarms
+  - name: component-templates
+paths:
+  /api/v1/health/live:
+    get:
+      tags: [system]
+      summary: 存活探针
+      security: []
+      responses:
+        "200":
+          description: 存活
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          status: { type: string, example: live }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /api/v1/health/ready:
+    get:
+      tags: [system]
+      summary: 就绪探针（数据库可达）
+      security: []
+      responses:
+        "200":
+          description: 就绪或降级
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: 初始化与登录状态（未登录可探测）
+      security: []
+      responses:
+        "200":
+          description: 状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          initialized: { type: boolean }
+                          authenticated: { type: boolean }
+                          username: { type: string }
+  /api/v1/auth/setup:
+    post:
+      tags: [auth]
+      summary: 首次初始化管理员（仅本机，成功后永久关闭）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, minLength: 1, maxLength: 64 }
+                password: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        "200":
+          description: 已初始化
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: 登录（每 IP/账号 5 次/分钟限流）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: 会话建立；返回用户名与 CSRF 令牌
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          username: { type: string }
+                          csrfToken: { type: string }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: 退出并失效会话
+      responses:
+        "200":
+          description: 已退出
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/auth/password:
+    post:
+      tags: [auth]
+      summary: 修改密码（旧会话失效）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword: { type: string }
+                newPassword: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        "200":
+          description: 已修改
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/auth/csrf:
+    get:
+      tags: [auth]
+      summary: 获取会话 CSRF 令牌（多标签页稳定）
+      responses:
+        "200":
+          description: CSRF 令牌
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          csrfToken: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/overview:
+    get:
+      tags: [system]
+      summary: 运行总览（点数、质量分布、积压、磁盘等）
+      responses:
+        "200":
+          description: 总览
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/settings:
+    get:
+      tags: [system]
+      summary: 系统状态与设置（密码类字段不回显）
+      description: >
+        history 为队列/事件计数与最近写入失败类别；disk 为数据目录容量；
+        ttl 为 IoTDB 保留期只读诊断（未配置历史库时为 null；status 为
+        matching/custom/unconfigured/unavailable，expectedTTLms 取自 system.settings；只报告不修改）；
+        mqtt 为 MQTT 速率丢弃与超限点数计数；system 为已持久化设置与版本。
+        所有错误只返回类别，不含地址或凭据。
+      responses:
+        "200":
+          description: history、disk、ttl、mqtt、system 五部分
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      tags: [system]
+      summary: 修改持久化设置（时区、历史保留、IoTDB 连接；带版本校验）
+      description: >
+        每次写入都必须带 expectedVersion（首次写入声明 0）；缺失 400，版本不符 409。
+        时区必须为 IANA 名称，保留天数 1–36500。设置只影响报告与判定，
+        不会自动修改 IoTDB TTL。iotdb 保存 host/port/username 与密码（密码用主密钥
+        密封后持久化，响应与 GET 均不回显密码或密文，只返回 hasPassword）；首次保存
+        必须带密码，更新可省略以保留；空 host 与 username 清除已保存连接。IoTDB 连接
+        保存后立即对运行中的历史写入与查询生效（动态切换 store，旧连接在进程关闭时释放），
+        清除已保存连接需重启回落环境变量；解密失败/主密钥不可用时 503 且不保存。
+        importLimits 只允许调低并立即对新的导入请求生效（重启后保留）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 0 }
+                timezone: { type: string, maxLength: 64 }
+                historyRetentionDays: { type: integer, minimum: 1, maximum: 36500 }
+                iotdb:
+                  type: object
+                  description: 省略以保留连接；host 与 username 均为空时清除
+                  properties:
+                    host: { type: string, maxLength: 255 }
+                    port: { type: integer, minimum: 1, maximum: 65535 }
+                    username: { type: string, maxLength: 128 }
+                    password: { type: string, minLength: 1, maxLength: 1024, writeOnly: true }
+                importLimits:
+                  type: object
+                  description: 只可调低；保存后立即对新的导入请求生效，重启后保留
+                  properties:
+                    maxArchiveMB: { type: integer, minimum: 1, maximum: 50 }
+                    maxJsonMB: { type: integer, minimum: 1, maximum: 16 }
+                    maxEntries: { type: integer, minimum: 100, maximum: 10000 }
+      responses:
+        "200":
+          description: settings 与新的 version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/settings/certificate/inspect:
+    post:
+      tags: [system]
+      summary: 检查单个证书或 CRL 的 PEM（用于 OPC UA 固定指纹/吊销配置）
+      description: >
+        接受单个 CERTIFICATE 或 X509 CRL 的 PEM，返回 SHA-256 指纹与元数据；
+        证书返回 subject/issuer/serial/有效期/是否过期/CA/DNS/IP，CRL 返回 issuer/
+        thisUpdate/nextUpdate/是否过期/吊销序列号（最多前 100 条）。
+        含 PRIVATE KEY、多个 PEM 块、超过 96 KiB 或无法解析一律 400，且不回显输入内容。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pem]
+              properties:
+                pem: { type: string, maxLength: 98304 }
+      responses:
+        "200":
+          description: kind 与证书/CRL 元数据
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/settings/test:
+    post:
+      tags: [system]
+      summary: 只读探测已配置依赖（当前仅 iotdb）
+      description: 返回 available/unavailable，不含地址或原始错误；未配置 503，已有探测进行中 429。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [iotdb] }
+      responses:
+        "200":
+          description: kind 与 status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/system/collector/resync:
+    post:
+      tags: [system]
+      summary: 重新应用已保存的采集器配置（不重写配置）
+      description: |
+        B13：用于“配置已保存但采集器应用失败”后的重试。只读取已保存配置并调用
+        collector.Sync 重新应用，不写配置表、不改变 version，因此不会产生版本冲突。
+        成功返回 data.applied=true；嵌入/无采集器模式返回 503 UNAVAILABLE；应用失败
+        仍为 500 COLLECTOR_ERROR，details 含 {field:"collector",reason:"sync_failed"}。
+        需管理员会话 + 同源 + X-CSRF-Token；操作以 collector_resync 记入审计。
+      responses:
+        "200":
+          description: 已重新应用（data.applied=true）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: 应用失败（配置已保存；details 含 field=collector/reason=sync_failed）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/audit:
+    get:
+      tags: [system]
+      summary: 操作记录（脱敏，固定词表，1 万行轮转）
+      parameters:
+        - {name: before, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: objectId, in: query, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+        - {name: outcome, in: query, schema: {type: string, enum: [success, failed]}}
+      responses:
+        "200":
+          description: 记录列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - $ref: "#/components/schemas/PageEnvelope"
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/audit/export:
+    post:
+      tags: [system]
+      summary: 操作记录 CSV 导出（脱敏）
+      responses:
+        "200":
+          description: CSV（text/csv）
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/logs:
+    get:
+      tags: [system]
+      summary: 连接状态日志（时间/连接/状态筛选，固定词表脱敏，1 万行轮转）
+      parameters:
+        - name: connectionId
+          in: query
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+        - name: state
+          in: query
+          schema: { type: string, enum: [disabled, disconnected, connecting, connected, reconnecting, error] }
+        - name: from
+          in: query
+          description: 毫秒时间戳或 RFC3339
+          schema: { type: string }
+        - name: to
+          in: query
+          description: 毫秒时间戳或 RFC3339
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: before
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: 状态迁移列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/connections:
+    get:
+      tags: [connections]
+      summary: 连接列表（支持搜索）
+      description: q 在名称/分组/备注中做大小写折叠的字面子串匹配（%、_ 不作通配符），长度不超过 120 字节；过滤后的 total 用于分页。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: 分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - $ref: "#/components/schemas/PageEnvelope"
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [connections]
+      summary: 新建连接（凭据只写入不回显）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectionCreate" }
+      responses:
+        "200":
+          description: 已创建（默认停用）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/connections/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [connections]
+      summary: 连接详情
+      responses:
+        "200":
+          description: 详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [connections]
+      summary: 修改连接（expectedVersion 乐观锁）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ConnectionCreate"
+                - type: object
+                  required: [expectedVersion]
+                  properties:
+                    expectedVersion: { type: integer }
+      responses:
+        "200":
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [connections]
+      summary: 删除连接（expectedVersion 乐观锁；被测点引用时拒绝）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/connections/{id}/start:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: 启动采集
+      responses:
+        "200":
+          description: 已启动
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/connections/{id}/stop:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: 停止采集
+      responses:
+        "200":
+          description: 已停止
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/connections/{id}/credentials:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [connections]
+      summary: MQTT 凭据设置/清除（仅写入，加密保存）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, action]
+              properties:
+                expectedVersion: { type: integer }
+                action: { type: string, enum: [replace, clear] }
+                mode: { type: string, enum: [bearer, basic], description: "HTTP 连接使用；MQTT 忽略" }
+                username: { type: string }
+                password: { type: string }
+                token: { type: string, description: "HTTP Bearer 令牌，仅写入" }
+      responses:
+        "200":
+          description: 已保存
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/connections/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [connections]
+      summary: 连接运行状态（采集器当前状态与最近一次状态迁移）
+      responses:
+        "200":
+          description: 状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/connections/{id}/restart:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: 重启采集（仅已启用连接；旧代际回调被丢弃）
+      responses:
+        "200":
+          description: 已重启
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/connections/{id}/test:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: 只读连通性测试（不写设备、不自动建点；失败以 ok=false 返回）
+      responses:
+        "200":
+          description: 测试结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/connections/{id}/duplicate:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: 复制连接配置（不复制已保存密钥，副本默认停用）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: 副本已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/connections/{id}/points:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [connections]
+      summary: 连接级测点列表
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - $ref: "#/components/schemas/PageEnvelope"
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/connections/{id}/logs:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [connections]
+      summary: 连接状态日志（与 GET /logs 相同的筛选与脱敏）
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: before
+          in: query
+          schema: { type: integer }
+        - name: state
+          in: query
+          schema: { type: string, enum: [disabled, disconnected, connecting, connected, reconnecting, error] }
+        - name: from
+          in: query
+          schema: { type: string }
+        - name: to
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: 状态迁移列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/connections/{id}/browse:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: OPC UA 浏览（Objects 层级只读遍历，限深/限量，可取消）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nodeId: { type: string, maxLength: 4096, description: "默认 i=85（Objects）" }
+                depth: { type: integer, minimum: 1, maximum: 5, default: 2 }
+                limit: { type: integer, minimum: 1, maximum: 500, default: 200 }
+      responses:
+        "200":
+          description: 节点列表与 truncated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/connections/{id}/discover-cancel:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: 取消该连接进行中的 OPC UA 浏览
+      responses:
+        "200":
+          description: cancelled 布尔值
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/connections/{id}/mqtt-preview:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [connections]
+      summary: MQTT 消息候选预览（短暂订阅真实报文，提取 JSON 候选字段）
+      description: >
+        只读：不创建测点、不写设备、不执行报文内容。未提供 topics 时使用该连接已配置的
+        topic；连接没有测点时要求显式 topics。返回报文前缀（≤512 字节）与候选字段路径/类型，
+        请求/响应均不进入日志。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                topics:
+                  type: array
+                  maxItems: 100
+                  items: { type: string, maxLength: 1024 }
+                  description: 覆盖订阅主题；须符合受限通配规则
+                maxMessages: { type: integer, minimum: 1, maximum: 50, default: 10 }
+                windowMs: { type: integer, minimum: 500, maximum: 15000, default: 5000 }
+      responses:
+        "200":
+          description: 订阅主题与带候选字段的真实报文样本
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/project-images:
+    get:
+      tags: [screens]
+      summary: 管理端项目图片索引（按当前草稿引用分页）
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 256 }
+      responses:
+        "200":
+          description: data.items 为 hash、mime、screenId、name 构成的引用列表，data.more 表示是否还有下一页
+  /api/v1/points:
+    get:
+      tags: [points]
+      summary: 测点列表（搜索 q、includeArchived、设备标签精确过滤）
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: includeArchived
+          in: query
+          schema: { type: string, enum: ["0", "1"] }
+        - name: connectionId
+          in: query
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+        - name: type
+          in: query
+          schema: { type: string, enum: [bool, int32, int64, float32, float64, text] }
+        - name: enabled
+          in: query
+          schema: { type: string, enum: ["0", "1"] }
+        - name: deviceLabel
+          in: query
+          description: |
+            设备标签精确匹配（区分大小写，≤120 UTF-8 字节、不含 NUL）。
+            空字符串表示只匹配未设置设备标签的测点；重复或非法参数返回 400 VALIDATION_ERROR（field=deviceLabel）。
+          schema: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: 分页列表（items 每项新增 deviceLabel，未设置时为空字符串）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - $ref: "#/components/schemas/PageEnvelope"
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [points]
+      summary: 新建测点
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PointCreate" }
+      responses:
+        "200":
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/points/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [points]
+      summary: 测点详情
+      responses:
+        "200":
+          description: 详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [points]
+      summary: 修改测点（expectedVersion 乐观锁；改名/地址保留 pointId 与历史）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer }
+                name: { type: string }
+                code: { type: string }
+                unit: { type: string }
+                description: { type: string }
+                deviceLabel: { type: string }
+                precision: { type: integer, minimum: 0, maximum: 12 }
+                type:
+                  type: string
+                  description: 就地改类型返回 400（type_change_requires_new_point）；请新建测点保留旧时序
+                enabled: { type: boolean }
+                scanMs: { type: integer }
+                historyMode: { type: string, enum: [off, interval, change, all] }
+                historyMs: { type: integer }
+                deadband: { type: number, minimum: 0 }
+                invert: { type: boolean }
+                scale: { type: string, description: 十进制字符串 }
+                offset: { type: string, description: 十进制字符串 }
+                limits: { type: object, additionalProperties: true, description: '{"min":N,"max":N} 可选边界' }
+                source: { type: object, additionalProperties: true }
+                aliases: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [points]
+      summary: 归档测点（expectedVersion 乐观锁；保留历史；被引用时返回引用清单）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer }
+      responses:
+        "200":
+          description: 已归档
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/points/{id}/references:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [points]
+      summary: 测点引用清单（画面、绑定、转发）
+      responses:
+        "200":
+          description: 引用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/points/batch:
+    post:
+      tags: [points]
+      summary: 批量修改（显式 IDs/版本；enabled/historyMode/historyMs/deadband/scanMs/deviceLabel；冲突整体回滚）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [points]
+              properties:
+                points:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [id, version]
+                    properties:
+                      id: { type: string, maxLength: 128 }
+                      version: { type: integer, minimum: 1 }
+                enabled: { type: boolean }
+                historyMode: { type: string, enum: [off, interval, change, all] }
+                historyMs: { type: integer, minimum: 100, maximum: 86400000 }
+                deadband: { type: number, minimum: 0 }
+                scanMs: { type: integer, minimum: 100, maximum: 3600000 }
+                deviceLabel:
+                  type: string
+                  description: |
+                    可选设备标签（≤120 UTF-8 字节、不含 NUL）。空字符串表示清空标签；
+                    未提供（含 null）表示保持原值。与其它字段至少提供一项。
+              additionalProperties: false
+      responses:
+        "200":
+          description: 批量结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/points/device-labels:
+    get:
+      tags: [points]
+      summary: 设备标签聚合列表（archived=0 且 device_label 非空的测点，按 label 字典序）
+      description: |
+        设备视图的只读聚合：同一 device_label 的测点数、涉及连接数与最近更新时间。
+        不新增设备实体，也不改动数据库 schema。所有筛选条件均参数化。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - name: pageSize
+          in: query
+          description: 每页标签数，默认 50，上限 200
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: q
+          in: query
+          description: 标签子串过滤（≤120 UTF-8 字节、不含 NUL；ASCII 大小写不敏感，%/_ 按字面量）
+          schema: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: 分页的标签聚合结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - $ref: "#/components/schemas/DeviceLabelPage"
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/points/template:
+    get:
+      tags: [points]
+      summary: 点表 CSV 模板
+      responses:
+        "200":
+          description: CSV
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/points/template.xlsx:
+    get:
+      tags: [points]
+      summary: 点表 XLSX 模板
+      responses:
+        "200":
+          description: XLSX
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/points/export:
+    get:
+      tags: [points]
+      summary: 点表 CSV 导出（防公式注入，不含凭据）
+      responses:
+        "200":
+          description: CSV
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/points/export.xlsx:
+    get:
+      tags: [points]
+      summary: 点表 XLSX 导出
+      responses:
+        "200":
+          description: XLSX
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/point-imports/preview:
+    post:
+      tags: [points]
+      summary: 点表导入预览（CSV/XLSX，逐行诊断，不创建测点）
+      description: >-
+        生成限时暂存报告，只有确认提交才创建正式测点。标准模板的错误行在
+        data.rows 中返回 line、status、message，能确定字段时还返回模板列名 column。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 预览报告
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/v1/point-imports/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [points]
+      summary: 导入预览详情
+      responses:
+        "200":
+          description: 预览
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/point-imports/{id}/commit:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [points]
+      summary: 原子提交导入（expectedVersion；可选 Idempotency-Key 幂等重放）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer }
+      responses:
+        "200":
+          description: 已提交
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/values/latest:
+    post:
+      tags: [values]
+      summary: 最新值（≤1000 点/次；未采集返回 unknown）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pointIds]
+              properties:
+                pointIds:
+                  type: array
+                  maxItems: 1000
+                  items: { type: string, pattern: "^[0-9a-f]{32}$" }
+      responses:
+        "200":
+          description: 样本数组（items，顺序与请求一致，缺失为 null/unknown）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/Sample"
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/values/history:
+    post:
+      tags: [values]
+      summary: 历史查询（≤20 点、≤10000 结果、[start,end)、游标分页）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pointIds, start, end, limit]
+              properties:
+                pointIds:
+                  type: array
+                  maxItems: 20
+                  items: { type: string }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+                mode: { type: string, enum: [raw, aggregate] }
+                bucketMs: { type: integer, format: int64 }
+                aggregation: { type: string, enum: [avg, min, max, first, last, count] }
+                limit: { type: integer, minimum: 1, maximum: 10000 }
+                cursor: { type: string }
+      responses:
+        "200":
+          description: 每点 samples、nextCursor、truncated；aggregate 桶含 count/goodCount/badCount，仅 good 参与聚合，全坏桶 value 为 null
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/values/history/export:
+    post:
+      tags: [values]
+      summary: 历史 CSV 导出（UTF-8，防公式注入，超限拒绝）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: CSV
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/value-stream:
+    get:
+      tags: [values]
+      summary: WebSocket 实时流（快照/增量含 seq 与 watermark，支持 resync、removed、心跳；画面专用流属 E5）
+      responses:
+        "101":
+          description: 协议升级（WebSocket）
+  /api/v1/screens:
+    get:
+      tags: [screens]
+      summary: 画面列表
+      description: |
+        稳定排序（name 大小写不敏感、同名按 id），返回真实 total。
+        兼容两种续页方式：page/pageSize（历史行为）与 cursor（keyset 游标，优先；
+        cursor 为上一页最后一项的 opaque 令牌，非法 cursor 返回 400）。
+        响应恒含 nextCursor（取满一页时为最后一项游标，否则为空串）。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Cursor"
+        - name: search
+          in: query
+          required: false
+          description: 名称/访问标识模糊搜索（≤120 字符）
+          schema: { type: string, maxLength: 120 }
+        - name: folderId
+          in: query
+          required: false
+          description: 目录过滤（含子目录）
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+        - name: publication
+          in: query
+          required: false
+          description: 按是否存在已发布版本过滤；draft 包含没有发布版本的全部画面。
+          schema: { type: string, enum: [published, draft] }
+      responses:
+        "200":
+          description: 分页列表（items/total/page/pageSize/nextCursor）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [screens]
+      summary: 新建画面
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, mode]
+              properties:
+                name: { type: string }
+                mode: { type: string }
+                width: { type: integer }
+                height: { type: integer }
+      responses:
+        "200":
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/folders:
+    get:
+      tags: [screens]
+      summary: 文件夹列表（parentId 可还原树）
+      responses:
+        "200":
+          description: items/total
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [screens]
+      summary: 新建文件夹（同父目录重名 409，缺失父目录 404，层级上限 8）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                parentId: { type: string, pattern: "^[0-9a-f]{32}$" }
+      responses:
+        "200":
+          description: 新文件夹
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/folders/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [screens]
+      summary: 重命名/移动文件夹（防环，expectedVersion 冲突 409）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                name: { type: string, minLength: 1, maxLength: 120 }
+                parentId: { type: string, pattern: "^[0-9a-f]{32}$", description: "空字符串表示移到根目录" }
+      responses:
+        "200":
+          description: 更新后的文件夹
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [screens]
+      summary: 删除空文件夹（含子目录或画面时 409）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [screens]
+      summary: 重命名/移动画面（发布后不可改标识）
+      description: >
+        需要 expectedVersion；名称在同一目录内唯一。slug 或 folderId 可单独提供。
+        画面已发布时拒绝修改 slug（409），因为已发布 URL 必须保持稳定。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                name: { type: string, minLength: 1, maxLength: 120 }
+                slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,79}$" }
+                folderId: { type: string, pattern: "^[0-9a-f]{32}$", description: "空字符串表示移到根目录" }
+      responses:
+        "200":
+          description: 更新后的画面
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [screens]
+      summary: 删除未发布且无跳转引用的画面
+      description: 需要 expectedVersion；已发布画面须先取消发布，被其他画面跳转引用时拒绝。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/{id}/import-diagnostics:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [screens]
+      summary: 按游标读取画面的持久化导入诊断
+      description: >-
+        按诊断插入 ID 降序读取，独立于导入暂存批次生命周期。新增记录不会推移后续页面；
+        刷新第一页才能读取之后插入的新记录。id 和 nextCursor 是传输游标字符串，
+        不是 MGP 源对象 ID 或 Scene 对象 ID。details 仅作惰性诊断数据，不能执行其中的脚本。
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 200 }
+        - name: before
+          in: query
+          description: 前次响应的 nextCursor；客户端按不透明字符串传回，服务端校验正的 int64。
+          schema: { type: string, pattern: "^[0-9]+$" }
+      responses:
+        "200":
+          description: 本页诊断及下一页游标；hasMore 为 false 时 nextCursor 为空字符串。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, requestId]
+                properties:
+                  requestId: { type: string }
+                  data:
+                    type: object
+                    required: [items, count, hasMore, nextCursor]
+                    properties:
+                      count: { type: integer, minimum: 0, maximum: 200 }
+                      hasMore: { type: boolean }
+                      nextCursor: { type: string }
+                      items:
+                        type: array
+                        maxItems: 200
+                        items:
+                          type: object
+                          required: [id, batchId, severity, code, message, details]
+                          properties:
+                            id: { type: string }
+                            batchId: { type: string }
+                            sourceObjectId: { type: string }
+                            severity: { type: string }
+                            code: { type: string }
+                            message: { type: string }
+                            details: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { description: 读取导入诊断失败 }
+  /api/v1/screens/{id}/duplicate:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 复制当前草稿为新的未发布画面
+      description: 复制场景、资源引用、绑定与跳转；源画面不变，新画面未发布。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,79}$" }
+                folderId: { type: string, pattern: "^[0-9a-f]{32}$" }
+      responses:
+        "200":
+          description: 新画面
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/{id}/versions/{versionId}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: versionId
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+    get:
+      tags: [screens]
+      summary: 单个历史版本详情
+      responses:
+        "200":
+          description: scene 与该版本元数据（revision/createdMs/note/sha256/draft/published）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/screens/{id}/draft:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [screens]
+      summary: 读取草稿
+      responses:
+        "200":
+          description: 草稿（Scene JSON）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [screens]
+      summary: 保存草稿（expectedVersion；发布快照不受影响）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, scene]
+              properties:
+                expectedVersion: { type: integer }
+                scene: { $ref: "#/components/schemas/SceneDocument" }
+      responses:
+        "200":
+          description: 新 revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/{id}/versions:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [screens]
+      summary: 版本列表
+      description: 每条修订可附带最近一次发布的 publishedMs、publisher 和 publishNote。旧记录不回填。
+      responses:
+        "200":
+          description: 版本
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/screens/{id}/versions/{versionId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: versionId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [screens]
+      summary: 由旧版本恢复草稿（不动旧发布）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expectedVersion: { type: integer }
+      responses:
+        "200":
+          description: 新草稿
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/{id}/preview:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [screens]
+      summary: 静态预览
+      responses:
+        "200":
+          description: 预览
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/screens/{id}/publish-check:
+    get:
+      tags: [screens]
+      summary: 检查保存的草稿，不发布
+      description: 校验指定版本的草稿、引用和资源文件；不修改发布版本、令牌或运行流。后续发布仍重新校验并检查版本。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: expectedVersion
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: 确切草稿的检查结果（draftVersionId、screenVersion、warnings）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { description: 参数错误或有阻止发布的问题 }
+        "409": { description: 草稿已变化或版本不一致 }
+  /api/v1/screens/{id}/publish:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 发布（先校验草稿，警告需显式确认后原子切换快照）
+      description: >
+        发布前检查：跳转目标不存在、草稿引用的画面资源缺失为致命错误（400）且不发布；
+        占位图元、未绑定图元、跳转目标尚未发布为警告，未带 confirmWarnings 时返回
+        409 PUBLISH_WARNINGS 与 warnings 明细；带 confirmWarnings=true 后发布并在响应中回传警告。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expectedVersion: { type: integer }
+                confirmWarnings: { type: boolean, default: false, description: "显式确认警告后继续发布" }
+                note: { type: string, maxLength: 200, description: "可选发布备注，按发布时的管理员身份记录" }
+      responses:
+        "200":
+          description: 已发布
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/{id}/unpublish:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 取消发布
+      responses:
+        "200":
+          description: 已取消
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/screens/{id}/assets:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 画面图片上传（PNG/JPEG，内容摘要寻址）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 资源摘要引用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+  /api/v1/screens/{id}/assets/{hash}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: hash
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [screens]
+      summary: 按摘要读取画面资源
+      responses:
+        "200":
+          description: 图片字节
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/screens/{id}/export:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 单版本 Scene+资源 ZIP 导出（可能含敏感内容）
+      responses:
+        "200":
+          description: ZIP
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/screens/{id}/import-zip:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens, imports]
+      summary: HT/ZIP 包导入暂存（诊断后需确认提交）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 暂存结果与诊断
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+  /api/v1/screens/{id}/bindings:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 为选定图元添加手动绑定（创建新草稿）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: 新草稿
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/screens/{id}/bindings/remove:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 移除手动绑定（创建新草稿）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: 新草稿
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/imports/stage:
+    post:
+      tags: [imports]
+      summary: 上传 MGP/HT/ZIP 并暂存（multipart）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                kind: { type: string, enum: [MGP, HT, ZIP] }
+      responses:
+        "200":
+          description: 暂存任务/结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+  /api/v1/screens/{id}/thumbnail:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [screens]
+      summary: 草稿画面 SVG 缩略图
+      description: 仅管理员会话；返回近似、无脚本的 SVG 预览（图片以占位框显示，不是像素级验收结果）。
+      responses:
+        "200":
+          description: SVG 缩略图
+          content:
+            image/svg+xml:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/originals/usage:
+    get:
+      tags: [imports]
+      summary: 查询原始导入文件用量与配额
+      responses:
+        "200":
+          description: 文件数、字节数、配额字节与文件数上限
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      files: { type: integer }
+                      bytes: { type: integer, format: int64 }
+                      quotaBytes: { type: integer, format: int64 }
+                      maxFiles: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/imports/{id}/original:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [imports]
+      summary: 下载批次原始导入文件（不可变保留）
+      description: 暂存时按批次保存原始上传字节；仅管理员会话可读取，响应带附件文件名（已清洗）。
+      responses:
+        "200":
+          description: 原始文件字节
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/version:
+    post:
+      tags: [imports]
+      summary: 回导画面版本导出 ZIP（生成暂存批次，不直接创建画面）
+      description: >
+        接受单画面版本导出 ZIP（manifest 标记 mini-scada-screen-version-v1）：校验 manifest、scene.json
+        摘要、场景校验、资源数量/大小/摘要/MIME 与条目白名单（仅 manifest.json、scene.json、assets/<sha256>），
+        拒绝路径穿越/目录/未登记或未声明资源；仅 editable 且画布 ≤4096。成功后创建 ZIP 类型暂存批次，
+        后续沿用诊断与提交流程（提交仍只创建草稿）。超过 64 MiB/格式不符/摘要不符 400，并发导入 429。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: batchId/version/mode/kind/screens（staged）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/imports/preview:
+    post:
+      tags: [imports]
+      summary: 导入预览（不写正式画面）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: 预览
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/v1/imports:
+    get:
+      tags: [imports]
+      summary: 导入任务列表
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 分页列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [imports]
+      summary: 异步导入兼容入口（202 + task id；内部复用同步暂存处理）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+                mode: { type: string, enum: [editable, appearance, hybrid] }
+      responses:
+        "202":
+          description: 已接受导入任务
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/imports/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [imports]
+      summary: 导入状态、逐画面结果与诊断
+      responses:
+        "200":
+          description: 状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/{id}/mappings:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [imports]
+      summary: 候选映射确认/拒绝（CAS；不执行原表达式）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer }
+                candidateId: { type: string }
+                pointId: { type: string }
+                objectId: { type: string }
+                property: { type: string }
+                action: { type: string, enum: [confirm, reject] }
+      responses:
+        "200":
+          description: 映射结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/imports/{id}/mappings/batch:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [imports]
+      summary: 批量确认/撤销候选映射（单事务、一次版本推进）
+      description: >
+        1–100 个动作，候选不得重复；任一动作无效则整批不写入（400/409）。
+        仅 MGP editable 暂存批次；成功后批次版本 +1。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, actions]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                actions:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [candidateId, action]
+                    properties:
+                      candidateId: { type: string, pattern: "^[0-9a-f]{32}$" }
+                      action: { type: string, enum: [confirm, revoke] }
+                      objectId: { type: string, maxLength: 256 }
+                      property: { type: string, enum: [text, visible] }
+                      pointId: { type: string, pattern: "^[0-9a-f]{32}$" }
+      responses:
+        "200":
+          description: 新版本与逐动作结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/imports/{id}/screens/{screen}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: screen
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+    post:
+      tags: [imports]
+      summary: 取消单个暂存画面（批次其余画面仍可处理）
+      description: 仅 staged 批次与 staged 画面；expectedVersion CAS，成功批次版本 +1，画面状态改为 cancelled。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: 新版本与 status=cancelled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/imports/{id}/screens/{screen}/retry:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: screen
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+    post:
+      tags: [imports]
+      summary: 重试逐画面提交中失败的画面（生成新的暂存批次）
+      description: >
+        仅已提交批次中的 failed 画面；服务端保留其暂存文件，校验摘要后复制为新的
+        staged 批次（原画面状态改为 retried，防止重复重试），返回 batchId/screenId 供重新检查与提交。
+      responses:
+        "200":
+          description: 新暂存批次与画面
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/imports/{id}/report:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [imports]
+      summary: 导入暂存报告（候选状态、诊断聚合、未解析候选）
+      description: 只读；未解析列表最多 500 条并带 truncated 标记。
+      responses:
+        "200":
+          description: batch、screens、candidates、mappings、diagnostics、unresolved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/{id}/commit:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [imports]
+      summary: 确认提交暂存画面为草稿（事务；发布另操作；可选 Idempotency-Key 幂等重放）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expectedVersion: { type: integer }
+                folderId: { type: string, description: "可选；目标目录 ID，省略为根目录" }
+                screens:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+      responses:
+        "200":
+          description: 已提交
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/imports/{id}/commit/per-screen:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [imports]
+      summary: 逐画面提交（部分成功；单画面事务隔离）
+      description: >
+        与 /commit 的整批事务不同：每张画面独立事务，失败画面回滚并记为 failed，
+        其余已成功画面保留；批次最终标记 committed 并只推进一次版本。
+        响应含 version/committed/failed/skipped 与逐画面 status（committed/failed/skipped，失败带 message）。
+        同名或同访问标识冲突时每张画面可选 nameConflict：fail（默认，记失败）、skip（跳过并在响应标记 skipped）、
+        rename（仅对冲突的名称或 slug 追加序号，成功后返回实际 name/slug）、
+        overwrite（按相同 slug 覆盖既有根画面草稿；旧草稿留在版本列表，已发布指针不变；目标不存在记失败）。
+        支持 Idempotency-Key，相同请求重试返回同一结果且不重复建画面。
+        超过 100 个画面时可按每批 ≤100 分片：传 partIndex（1 起）与 partTotal；
+        非末批只处理本批并推进批次版本且保留 staged 状态（响应 final=false），末批标记 committed 并把未提交画面置 skipped（final=true）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, screens]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                folderId: { type: string, description: "可选；目标目录 ID，省略为根目录；overwrite 只匹配该目录内相同 slug 的画面" }
+                partIndex: { type: integer, minimum: 1, maximum: 1000, description: "可选；分片序号（需与 partTotal 同时提供）" }
+                partTotal: { type: integer, minimum: 1, maximum: 1000, description: "可选；分片总数" }
+                screens:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [id, name, slug]
+                    properties:
+                      id: { type: string, pattern: "^[0-9a-f]{32}$" }
+                      name: { type: string, minLength: 1, maxLength: 120 }
+                      slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,79}$" }
+                      nameConflict: { type: string, enum: [fail, skip, rename, overwrite], default: fail, description: "名称/访问标识已存在（或按 slug 覆盖既有草稿）时的处理" }
+      responses:
+        "200":
+          description: 逐画面结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/imports/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [imports]
+      summary: 取消导入（expectedVersion；暂存清理，可能留待人工核查的资源）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { type: integer }
+      responses:
+        "200":
+          description: 已取消
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/{id}/screens/{screen}/scene:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: screen
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [imports]
+      summary: 暂存画面 Scene 预览
+      responses:
+        "200":
+          description: Scene
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/{id}/screens/{screen}/candidates:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: screen
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [imports]
+      summary: 候选绑定列表（MGP editable 人工映射）
+      responses:
+        "200":
+          description: 候选
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/{id}/screens/{screen}/assets/{hash}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: screen
+        in: path
+        required: true
+        schema: { type: string }
+      - name: hash
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [imports]
+      summary: 暂存资源按摘要读取
+      responses:
+        "200":
+          description: 图片字节
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/imports/{id}/candidates/{candidate}/matches:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: candidate
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [imports]
+      summary: 候选匹配参考（按匹配强度排序，仅供参考，不自动生效）
+      description: >
+        排序：限定连接时的代码/地址精确 > 名称/别名精确 > 名称/别名规范化（NFC，默认忽略大小写）
+        > 代码精确（未限定连接）> 地址精确（未限定连接）> 代码规范化 > 地址规范化。
+        只读，不创建映射；`connectionId` 限制测点范围，`caseSensitive=true` 关闭大小写折叠。
+      parameters:
+        - name: connectionId
+          in: query
+          required: false
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+        - name: caseSensitive
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: 匹配列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/screens/{id}/tokens:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [screens]
+      summary: 签发只读画面令牌（仅首次返回明文，库内只存 SHA-256）
+      description: 画面必须已发布。明文令牌只在本次响应出现一次；撤销后其已交换会话立即失效。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresInHours: { type: integer, minimum: 1, maximum: 8760, description: "省略表示不过期" }
+      responses:
+        "200":
+          description: id、token（仅此一次）、createdMs、expiresMs（可选）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    get:
+      tags: [screens]
+      summary: 令牌元数据列表（不含明文或摘要）
+      responses:
+        "200":
+          description: items/total
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/screens/{id}/tokens/{tokenId}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: tokenId
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+    delete:
+      tags: [screens]
+      summary: 撤销令牌并删除其已交换会话
+      responses:
+        "200":
+          description: revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/component-templates:
+    get:
+      tags: [component-templates]
+      summary: 列出当前项目模板元数据（管理员）
+      parameters:
+        - name: archived
+          in: query
+          schema: { type: boolean, default: false }
+        - name: afterId
+          in: query
+          schema: { $ref: "#/components/schemas/ComponentTemplateId" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200":
+          description: 按模板 ID 续页；列表不含图元数据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ComponentTemplatePage" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      tags: [component-templates]
+      summary: 保存只含静态矢量的组件（管理员）
+      description: 标准化后的同名同内容提交返回同一模板，不会自动恢复已归档项；同库最多 500 项（含归档）。
+      parameters:
+        - $ref: "#/components/parameters/AdminCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, document]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                document: { $ref: "#/components/schemas/ComponentTemplateDocument" }
+      responses:
+        "200":
+          description: 新模板或匹配的原模板
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ComponentTemplateDetail" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/component-templates/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [component-templates]
+      summary: 读取独立组件版本（管理员）
+      responses:
+        "200":
+          description: 返回模板和可编辑静态图元
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ComponentTemplateDetail" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/component-templates/{id}/archived:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [component-templates]
+      summary: 归档或恢复组件模板（管理员）
+      description: 必须匹配当前版本。归档只影响组件库，不删除、不更新已经插入或发布的图元。
+      parameters:
+        - $ref: "#/components/parameters/AdminCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [archived, expectedVersion]
+              properties:
+                archived: { type: boolean }
+                expectedVersion: { $ref: "#/components/schemas/ComponentTemplateVersion" }
+      responses:
+        "200":
+          description: 更新后的模板元数据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ComponentTemplateItem" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/alarms/active:
+    get:
+      tags: [alarms]
+      summary: 当前活动报警跨规则总览（管理员）
+      description: 优先按等级，再按激活时间降序，最后按规则 ID 续页。确认不会使活动报警消失。筛选变更应从第一页重新请求。
+      parameters:
+        - name: severity
+          in: query
+          schema: { $ref: "#/components/schemas/AlarmSeverity" }
+        - name: ack
+          in: query
+          schema: { type: string, enum: [pending, acknowledged] }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 240 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        "200":
+          description: 仅返回仍然激活的报警，不返回设备凭据或阈值配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActiveAlarmPage" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /api/v1/alarms/rules:
+    get:
+      tags: [alarms]
+      summary: 查询报警规则（管理员）
+      parameters:
+        - name: pointId
+          in: query
+          schema: { $ref: "#/components/schemas/AlarmId" }
+        - name: afterId
+          in: query
+          schema: { $ref: "#/components/schemas/AlarmId" }
+        - $ref: "#/components/parameters/AlarmPageLimit"
+      responses:
+        "200":
+          description: 按规则 ID 排序，使用 nextAfterId 续页，空字符串表示结束
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/AlarmRulesPage" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      tags: [alarms]
+      summary: 创建报警规则（管理员）
+      description: 同一规范化规则重复提交返回同一规则。通信报警要求点位已启用且协议匹配；不会向设备写入。
+      parameters:
+        - $ref: "#/components/parameters/AdminCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlarmRuleRequest" }
+      responses:
+        "200":
+          description: 返回创建或已存在的规则
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/AlarmRule" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /api/v1/alarms/rules/{id}/enabled:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [alarms]
+      summary: 启用或停用报警规则（管理员）
+      description: 配置版本必须匹配。活动报警必须先真实恢复；停用不清除事件或产生恢复记录。重新启用不回放过去的测点样本。
+      parameters:
+        - $ref: "#/components/parameters/AdminCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled, expectedVersion]
+              properties:
+                enabled: { type: boolean }
+                expectedVersion: { type: string, pattern: "^[1-9][0-9]{0,18}$" }
+      responses:
+        "200":
+          description: 返回 enabled 与 configurationVersion
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AlarmRuleEnabled" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /api/v1/alarms/rules/{id}/events:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [alarms]
+      summary: 按序号查询报警事件（管理员）
+      parameters:
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/AlarmEventKind" }
+        - name: afterSequence
+          in: query
+          schema: { $ref: "#/components/schemas/AlarmSequence" }
+        - $ref: "#/components/parameters/AlarmPageLimit"
+      responses:
+        "200":
+          description: 按序号升序，游标为十进制字符串，有后续时返回 nextAfterSequence
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/AlarmEventPage" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /api/v1/alarms/rules/{id}/activations/{sequence}/ack:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: sequence
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[1-9][0-9]{0,18}$" }
+    post:
+      tags: [alarms]
+      summary: 确认指定激活事件（管理员）
+      description: 请求体必须为空。确认不会清除激活条件或控制设备；重复确认返回同一记录且 created 为 false。
+      parameters:
+        - $ref: "#/components/parameters/AdminCsrf"
+      responses:
+        "200":
+          description: 返回确认事件和创建标记
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/AlarmAcknowledgement" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /api/v1/runtime/{slug}/exchange:
+    post:
+      tags: [runtime]
+      summary: 用一次性展示的令牌交换受限会话 Cookie
+      description: >
+        仅同源请求；Cookie 为 HttpOnly、SameSite=Lax、Path=/api/v1/runtime/<slug>，
+        只允许读取该画面的已发布版本、绑定测点、历史与导航，不能访问管理 API。
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "200":
+          description: slug、version、expiresMs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/runtime/{slug}/scene:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runtime]
+      summary: 已发布画面 Scene（未发布 404）
+      responses:
+        "200":
+          description: Scene
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runtime/{slug}/assets/{hash}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+      - name: hash
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runtime]
+      summary: 已发布版本资源（仅当前版本使用的资源）
+      responses:
+        "200":
+          description: 图片字节
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runtime/{slug}/preview:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runtime]
+      summary: 运行页（只读）
+      responses:
+        "200":
+          description: 运行 HTML
+          content:
+            text/html:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runtime/{slug}/stream:
+    get:
+      tags: [runtime]
+      summary: 已发布画面实时流（WS；绑定集固定，不可订阅其他点）
+      description: >
+        需要管理员会话或画面作用域 Cookie；version 必须等于当前已发布版本，否则 409。
+        事件为 snapshot/delta/heartbeat/pong，均携带 seq/watermark；subscribe 被拒绝（UNSUPPORTED）。
+        令牌撤销时服务端关闭其会话的所有流。
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: version
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+      responses:
+        "101":
+          description: WebSocket 升级成功
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/runtime/{slug}/values:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runtime]
+      summary: 运行页绑定点最新值（非法点 ID 整次拒绝）
+      responses:
+        "200":
+          description: 样本
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runtime/{slug}/point:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runtime]
+      summary: 运行页单点详情（普通绑定；可用 action 读取 popup/history 动作绑定）
+      description: >
+        默认解析图元唯一的普通绑定测点；action=popup 或 action=history 时改为解析该图元
+        已发布版本对应的 action:popup / action:history 绑定，用于动作弹窗。客户端不能指定点
+        ID；图元未绑定 404、绑定多个 409、画面版本变化 409、未知 action 400。
+      parameters:
+        - name: version
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+        - name: objectId
+          in: query
+          required: true
+          schema: { type: string, maxLength: 256 }
+        - name: action
+          in: query
+          required: false
+          schema: { type: string, enum: [popup, history] }
+      responses:
+        "200":
+          description: 详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runtime/{slug}/alarms:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,79}$" }
+    get:
+      tags: [runtime]
+      summary: 已发布画面图元的当前报警
+      description: |
+        必须使用该画面的运行会话。只返回该图元常规绑定关联的激活事件摘要（图元 ID 最多 256 UTF-8 字节），
+        不返回阈值、确认人或无关点位。画面版本变化时响应 409 SCENE_CHANGED。
+      parameters:
+        - name: version
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/AlarmId" }
+        - name: objectId
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 256 }
+      responses:
+        "200":
+          description: 最多 50 条，优先报警等级，再按激活时间排序
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: "#/components/schemas/RuntimeObjectAlarms" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /api/v1/runtime/{slug}/history:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runtime]
+      summary: 运行页绑定点历史（限点限范围）
+      responses:
+        "200":
+          description: 历史样本
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/runtime/{slug}/history/multi:
+    get:
+      tags: [runtime]
+      summary: 图元多点历史（对象作用域，最多 5 个测点）
+      description: >
+        由已发布版本中该图元的普通绑定与 `action:history` 绑定确定测点集合（客户端不能指定
+        点 ID）；其他动作绑定不会暴露。返回逐测点最近一小时样本、质量与 truncated。
+        画面版本/测点类型/修订在采样前后复核，变化时 409；绑定超过 5 个 409；无测点 404；
+        历史库不可用或样本不一致 503。
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: version
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+        - name: objectId
+          in: query
+          required: true
+          schema: { type: string, maxLength: 256 }
+      responses:
+        "200":
+          description: versionId/startMs/endMs/points[{point,samples,truncated}]
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/runtime/{slug}/navigation:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [runtime]
+      summary: 运行页跳转目标（仅本系统已发布画面）
+      description: >
+        根据已发布源版本中图元的动作确定目标，不接受请求方指定目标。
+        省略 trigger 时兼容只配置单击跳转的旧画面。
+      parameters:
+        - name: version
+          in: query
+          required: true
+          description: 当前已发布源版本
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+        - name: objectId
+          in: query
+          required: true
+          description: 源画面中的图元标识
+          schema: { type: string, minLength: 1, maxLength: 256 }
+        - name: trigger
+          in: query
+          required: false
+          description: 双击或有两个独立导航动作时显式指定触发方式
+          schema: { type: string, enum: [click, dblclick] }
+      responses:
+        "200":
+          description: versionId/objectId/targetScreenId/targetSlug/targetVersionId；请求含 trigger 时回传触发方式
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/import-tasks/{id}:
+    get:
+      tags: [imports]
+      summary: 查询异步导入任务状态
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: 任务状态（queued/running/completed/failed）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/backups:
+    post:
+      tags: [system]
+      summary: 启动在线备份任务（SQLite VACUUM INTO + 素材/原件，不含 IoTDB 快照）
+      description: >
+        请求体可选（省略等价于 kind=full）；损坏、未知字段或多余内容的请求体一律 400，
+        不会被静默当作默认备份。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: { type: string, enum: [full] }
+      responses:
+        "202":
+          description: 备份任务已接受
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    get:
+      tags: [system]
+      summary: 列出内存中的备份任务（重启后清空）
+      responses:
+        "200":
+          description: 任务列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+  /api/v1/backups/{id}:
+    get:
+      tags: [system]
+      summary: 查询备份任务
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: 任务状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/backups/{id}/download:
+    get:
+      tags: [system]
+      summary: 下载已完成的备份 ZIP
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: 备份 ZIP
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/backups/{id}/restore:
+    post:
+      tags: [system]
+      summary: 启动异步恢复任务（恢复到新目录，需确认应用与 IoTDB 已停止）
+      description: >
+        destination 经 Clean+Abs 后按路径元素比较；等于或位于当前数据目录内一律 400，
+        Windows/macOS 上按大小写不敏感比较（大小写变体不能绕过）。请求体损坏 400。
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination, confirmStopped]
+              properties:
+                destination: { type: string }
+                confirmStopped: { type: boolean }
+      responses:
+        "202":
+          description: 恢复任务已接受
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { $ref: "#/components/responses/Validation" }
+        "409": { $ref: "#/components/responses/Conflict" }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+  parameters:
+    AlarmPageLimit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    AdminCsrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string, minLength: 1 }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: |
+        画面列表 keyset 续页游标（不透明 token，来自上一响应 nextCursor）。
+        与 page 同时提供时以 cursor 为准；非法/过期格式返回 400 VALIDATION_ERROR。
+      schema: { type: string, maxLength: 4096 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        可选幂等键（≤200 字符）。同键同请求重放已存结果且不重建；
+        同键不同请求 409；记录 24 小时过期；提交失败不留记录。
+      schema: { type: string, maxLength: 200 }
+  responses:
+    Validation:
+      description: 参数/字段校验失败
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Unauthorized:
+      description: 未认证
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Forbidden:
+      description: 不允许（含 CSRF/Origin 失败）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    NotFound:
+      description: 不存在
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Conflict:
+      description: 版本/引用/路径/幂等冲突
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    PayloadTooLarge:
+      description: 超限
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    RateLimited:
+      description: 限流
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Unavailable:
+      description: 依赖不可用
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Unprocessable:
+      description: 无法解析导入内容（格式/结构不合法）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Unexpected:
+      description: 未预期的服务端错误
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  schemas:
+    ComponentTemplateId:
+      type: string
+      pattern: "^[0-9a-f]{32}$"
+    ComponentTemplateVersion:
+      type: string
+      pattern: "^[1-9][0-9]{0,18}$"
+    ComponentTemplateItem:
+      type: object
+      required: [id, name, objectCount, version, archived]
+      properties:
+        id: { $ref: "#/components/schemas/ComponentTemplateId" }
+        name: { type: string, maxLength: 80 }
+        objectCount: { type: integer, minimum: 1, maximum: 50 }
+        version: { $ref: "#/components/schemas/ComponentTemplateVersion" }
+        archived: { type: boolean }
+    ComponentTemplatePage:
+      type: object
+      required: [items, nextAfterId]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ComponentTemplateItem" }
+        nextAfterId: { type: string, pattern: "^([0-9a-f]{32})?$" }
+    ComponentTemplateDetail:
+      allOf:
+        - $ref: "#/components/schemas/ComponentTemplateItem"
+        - type: object
+          required: [document]
+          properties:
+            document: { $ref: "#/components/schemas/ComponentTemplateDocument" }
+    ComponentTemplateDocument:
+      type: object
+      additionalProperties: false
+      description: 限 256 KiB、最多 50 图元和 4000 个折线点。不接受测点绑定、动作、管线拓扑、脚本、图纸 ID 或图片资源。
+      required: [schemaVersion, objects]
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        objects:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, transform, geometry, style]
+            properties:
+              type: { type: string, enum: [rect, ellipse, text, polyline] }
+              name: { type: string, maxLength: 80 }
+              transform: { type: array, minItems: 6, maxItems: 6, items: { type: number } }
+              pivot: { type: array, minItems: 2, maxItems: 2, items: { type: number, minimum: 0, maximum: 1 } }
+              geometry:
+                type: object
+                additionalProperties: false
+                required: [width, height]
+                properties:
+                  width: { type: number, minimum: 0, maximum: 100000 }
+                  height: { type: number, minimum: 0, maximum: 100000 }
+                  text: { type: string, maxLength: 2048 }
+                  closed: { type: boolean }
+                  points:
+                    type: array
+                    minItems: 2
+                    maxItems: 1000
+                    items:
+                      type: object
+                      required: [x, y]
+                      additionalProperties: false
+                      properties:
+                        x: { type: number, minimum: -100000, maximum: 100000 }
+                        y: { type: number, minimum: -100000, maximum: 100000 }
+              style:
+                type: object
+                additionalProperties: false
+                properties:
+                  fill: { type: string }
+                  stroke: { type: string }
+                  strokeWidth: { type: number, minimum: 0, maximum: 200 }
+                  opacity: { type: number, minimum: 0, maximum: 1 }
+                  radius: { type: number, minimum: 0, maximum: 10000 }
+                  fontSize: { type: number, minimum: 1, maximum: 512 }
+                  fontFamily: { type: string, maxLength: 120 }
+                  fontWeight: { type: string }
+                  fontStyle: { type: string, enum: [normal, italic] }
+                  textAlign: { type: string, enum: [left, center, right] }
+                  textVAlign: { type: string, enum: [top, middle, bottom] }
+                  textLineHeight: { type: number, minimum: 0.01, maximum: 4096 }
+                  textWrap: { type: string, enum: [none] }
+                  dashPattern: { type: array, maxItems: 16, items: { type: number, minimum: 0.01, maximum: 2000 } }
+    AlarmId:
+      type: string
+      pattern: "^[0-9a-f]{32}$"
+    AlarmSequence:
+      type: string
+      pattern: "^(0|[1-9][0-9]{0,18})$"
+      description: 不超过有符号 64 位整数上限，客户端不得按浮点数处理。
+    AlarmComparator:
+      type: string
+      enum: [high, low, boolean, stale, mqtt_link, modbus_tcp_link, opcua_link]
+    AlarmEventKind:
+      type: string
+      enum: [activated, recovered, acknowledged]
+    AlarmSeverity:
+      type: string
+      enum: [info, warning, critical]
+    ActiveAlarmPage:
+      type: object
+      required: [items]
+      properties:
+        nextCursor: { type: string, maxLength: 240 }
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [ruleId, pointId, pointName, pointCode, pointArchived, comparator, severity, activatedAt, activationSequence, acknowledged]
+            properties:
+              ruleId: { $ref: "#/components/schemas/AlarmId" }
+              pointId: { $ref: "#/components/schemas/AlarmId" }
+              pointName: { type: string }
+              pointCode: { type: string }
+              pointArchived: { type: boolean }
+              activationSequence: { $ref: "#/components/schemas/AlarmSequence" }
+              comparator: { $ref: "#/components/schemas/AlarmComparator" }
+              severity: { $ref: "#/components/schemas/AlarmSeverity" }
+              activatedAt: { type: string, format: date-time }
+              acknowledged: { type: boolean }
+    AlarmRuleRequest:
+      type: object
+      additionalProperties: false
+      required: [pointId, comparator]
+      description: high/low 必须提供 threshold，boolean 必须提供 target；stale 和通信报警不接受阈值、死区或布尔目标。durationMs 大于零时 maxGapMs 必须正数。
+      properties:
+        pointId: { $ref: "#/components/schemas/AlarmId" }
+        comparator: { $ref: "#/components/schemas/AlarmComparator" }
+        threshold: { type: number }
+        deadband: { type: number, minimum: 0 }
+        target: { type: boolean }
+        durationMs: { type: integer, minimum: 0, maximum: 86400000, default: 0 }
+        maxGapMs: { type: integer, minimum: 0, maximum: 86400000, default: 0 }
+        severity: { $ref: "#/components/schemas/AlarmSeverity" }
+    AlarmRuleEnabled:
+      type: object
+      required: [enabled, configurationVersion]
+      properties:
+        enabled: { type: boolean }
+        configurationVersion: { type: string, pattern: "^[1-9][0-9]{0,18}$" }
+    AlarmRule:
+      type: object
+      required: [id, pointArchived, pointId, comparator, durationMs, maxGapMs, severity, enabled, configurationVersion]
+      properties:
+        id: { $ref: "#/components/schemas/AlarmId" }
+        pointArchived: { type: boolean }
+        enabled: { type: boolean }
+        configurationVersion: { type: string, pattern: "^[1-9][0-9]{0,18}$" }
+        pointId: { $ref: "#/components/schemas/AlarmId" }
+        comparator: { $ref: "#/components/schemas/AlarmComparator" }
+        threshold: { type: number }
+        deadband: { type: number, minimum: 0 }
+        target: { type: boolean }
+        durationMs: { type: integer, minimum: 0, maximum: 86400000 }
+        maxGapMs: { type: integer, minimum: 0, maximum: 86400000 }
+        severity: { $ref: "#/components/schemas/AlarmSeverity" }
+    AlarmRulesPage:
+      type: object
+      required: [rules, nextAfterId]
+      properties:
+        rules:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/AlarmRule" }
+        nextAfterId: { type: string, pattern: "^([0-9a-f]{32})?$" }
+    AlarmEvent:
+      type: object
+      required: [ruleId, sequence, kind, occurredAt]
+      properties:
+        ruleId: { $ref: "#/components/schemas/AlarmId" }
+        sequence: { $ref: "#/components/schemas/AlarmSequence" }
+        kind: { $ref: "#/components/schemas/AlarmEventKind" }
+        occurredAt: { type: string, format: date-time }
+        activationSequence: { $ref: "#/components/schemas/AlarmSequence" }
+        actor: { type: string, description: 确认身份，仅管理员接口返回。 }
+    AlarmEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/AlarmEvent" }
+        nextAfterSequence: { $ref: "#/components/schemas/AlarmSequence" }
+    AlarmAcknowledgement:
+      type: object
+      required: [event, created]
+      properties:
+        event: { $ref: "#/components/schemas/AlarmEvent" }
+        created: { type: boolean }
+    RuntimeObjectAlarms:
+      type: object
+      required: [versionId, objectId, items, truncated]
+      properties:
+        versionId: { $ref: "#/components/schemas/AlarmId" }
+        objectId: { type: string }
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [ruleId, comparator, activatedAt, acknowledged, severity]
+            properties:
+              ruleId: { $ref: "#/components/schemas/AlarmId" }
+              comparator: { $ref: "#/components/schemas/AlarmComparator" }
+              activatedAt: { type: string, format: date-time }
+              acknowledged: { type: boolean }
+              severity: { $ref: "#/components/schemas/AlarmSeverity" }
+        truncated: { type: boolean }
+    SceneCanvas:
+      type: object
+      required: [width, height]
+      additionalProperties: true
+      description: |
+        图纸自己的运行视口配置。字段缺失时保持原尺寸、左上对齐和可滚动。
+        cover/center/hidden 对称裁切；auto 保留超出画布从起点开始的完整滚动范围。
+      properties:
+        width: { type: number, exclusiveMinimum: true, minimum: 0 }
+        height: { type: number, exclusiveMinimum: true, minimum: 0 }
+        background: { type: string }
+        fit: { type: string, enum: [none, contain, cover, width, height], default: none }
+        align: { type: string, enum: [top-left, center], default: top-left }
+        overflow: { type: string, enum: [auto, hidden], default: auto }
+    SceneDocument:
+      type: object
+      additionalProperties: true
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        canvas: { $ref: "#/components/schemas/SceneCanvas" }
+        mode: { type: string, enum: [editable, appearance, hybrid] }
+    Envelope:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {}
+        requestId: { type: string }
+    PageEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: { type: array, items: {} }
+            total: { type: integer }
+            page: { type: integer }
+            pageSize: { type: integer }
+    ErrorEnvelope:
+      type: object
+      required: [error, requestId]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  reason: { type: string }
+        requestId: { type: string }
+    Sample:
+      type: object
+      properties:
+        pointId: { type: string, pattern: "^[0-9a-f]{32}$" }
+        value: {}
+        quality: { type: string, enum: [good, uncertain, bad, stale, unknown] }
+        rawQuality: { type: string }
+        source: { type: string }
+        receivedTime: { type: string, format: date-time }
+        sourceTime: { type: string, format: date-time }
+        lastGoodTime: { type: string, format: date-time }
+    ConnectionCreate:
+      type: object
+      required: [name, protocol]
+      properties:
+        name: { type: string, maxLength: 120 }
+        protocol: { type: string, enum: [simulator, modbus_tcp, modbus_rtu, opcua, mqtt, http] }
+        description: { type: string }
+        enabled: { type: boolean }
+        groupName: { type: string }
+        options:
+          type: object
+          additionalProperties: true
+          description: 按协议 schema 校验；密码字段仅写入，响应只回 hasSecret
+    DeviceLabelItem:
+      type: object
+      required: [label, count, connectionCount, lastUpdatedMs]
+      properties:
+        label: { type: string, maxLength: 120, description: 设备标签原文 }
+        count: { type: integer, minimum: 1, description: 该标签下未归档测点数 }
+        connectionCount: { type: integer, minimum: 1, description: 该标签涉及的连接数（去重） }
+        lastUpdatedMs: { type: integer, description: 该标签下测点 updated_ms 的最大值（Unix 毫秒） }
+    DeviceLabelPage:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/DeviceLabelItem" }
+            total: { type: integer, description: 过滤后的标签总数 }
+            page: { type: integer }
+            pageSize: { type: integer }
+    PointCreate:
+      type: object
+      required: [connectionId, code, name]
+      properties:
+        connectionId: { type: string, pattern: "^[0-9a-f]{32}$" }
+        code: { type: string, maxLength: 120 }
+        name: { type: string, maxLength: 120 }
+        deviceLabel: { type: string }
+        description: { type: string }
+        unit: { type: string }
+        type: { type: string, enum: [bool, int32, int64, float32, float64, text] }
+        precision: { type: integer, minimum: 0, maximum: 12 }
+        source: { type: object, additionalProperties: true }
+        scanMs: { type: integer, minimum: 100, maximum: 3600000 }
+        historyMode: { type: string, enum: [off, interval, change, all] }
+        historyMs: { type: integer }
+        deadband: { type: number, minimum: 0 }
+        scale: { type: string, description: 十进制字符串，默认 "1" }
+        offset: { type: string, description: 十进制字符串，默认 "0" }
+        limits: { type: object, additionalProperties: true, description: '{"min":N,"max":N} 可选边界，越界样本为 uncertain' }
+        invert: { type: boolean }
+        aliases: { type: array, items: { type: string } }
+        value: { type: number, description: simulator 常量点初值 }

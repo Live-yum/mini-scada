@@ -1,0 +1,182 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { ArrowDown, Expand, Fold, Monitor, Platform, Setting, SwitchButton } from '@element-plus/icons-vue'
+import { useRoute } from 'vue-router'
+import { confirmDiscardScene } from '../features/screens/draftGuard'
+import { request, setCsrf } from '../shared/api/client'
+import { loadConfiguredTimeZone } from '../shared/time/timeZone'
+import { NAV_SECTIONS, resolveNav } from './navigation'
+import loginArtwork from '../assets/monitoring.svg'
+
+const route = useRoute()
+const initialized = ref(true), authenticated = ref(false), user = ref(''), loading = ref(true), busy = ref(false), error = ref('')
+const authTransition = ref(false)
+const login = reactive({ username: '', password: '', confirm: '' })
+const current = computed(() => resolveNav(route.path))
+const fullscreen = computed(() => route.meta.fullscreen === true)
+const showDetailCrumb = computed(() => !!current.value.detail)
+const contextItems = computed(() => current.value.section.items.filter(item => !item.hidden))
+// 组态管理虽只有一个范围内入口，参考界面仍保留可视化二级栏。
+const showContextNav = computed(() => contextItems.value.length > 1 || current.value.section.key === 'scada')
+const contextGroups = computed(() => Array.from(new Set(contextItems.value.map(item => item.group || ''))))
+const expandedGroup = ref('')
+const contextHidden = ref(false)
+watch(() => route.path, () => {
+  expandedGroup.value = current.value.item.group || ''
+  contextHidden.value = false
+}, { immediate: true })
+const compactMedia = window.matchMedia('(max-width: 1440px)')
+const compactViewport = ref(compactMedia.matches)
+const primaryNavChoice = ref<boolean | null>(null)
+const primaryNavCollapsed = computed(() => primaryNavChoice.value ?? (route.path === '/screens' || compactViewport.value))
+function updateCompactViewport(event: MediaQueryListEvent) { compactViewport.value = event.matches }
+function togglePrimaryNav() { primaryNavChoice.value = !primaryNavCollapsed.value }
+function closeAccountMenu() { document.getElementById('account-menu')?.hidePopover?.() }
+
+function msg(e: unknown) { error.value = e instanceof Error ? e.message : '请求失败' }
+async function boot() {
+  loading.value = true
+  try {
+    const me = await request<{ initialized: boolean; authenticated: boolean; username?: string }>('/auth/me')
+    initialized.value = me.initialized
+    authenticated.value = me.authenticated
+    user.value = me.username || ''
+    if (me.authenticated) {
+      setCsrf((await request<{ csrfToken: string }>('/auth/csrf')).csrfToken)
+      // 时区来自服务端设置；登录后读取一次，失败时全局回退 UTC（与服务端默认一致）。
+      void loadConfiguredTimeZone()
+    }
+  } catch (e) { msg(e) } finally { loading.value = false }
+}
+async function authenticate() {
+  error.value = ''
+  if (!initialized.value && login.password !== login.confirm) { error.value = '两次密码不一致'; return }
+  busy.value = true
+  try {
+    const data = { username: login.username, password: login.password }
+    if (!initialized.value) { await request('/auth/setup', 'POST', data); initialized.value = true }
+    const session = await request<{ csrfToken: string; username: string }>('/auth/login', 'POST', data)
+    setCsrf(session.csrfToken)
+    void loadConfiguredTimeZone()
+    user.value = session.username
+    authenticated.value = true
+    login.password = ''
+    login.confirm = ''
+  } catch (e) { msg(e) } finally { busy.value = false }
+}
+function skipToMain() { const main = document.getElementById('main-content'); if (main) { main.focus({ preventScroll: false }); main.scrollIntoView({ block: 'start' }) } }
+async function logout() {
+  if (authTransition.value || !confirmDiscardScene()) return
+  authTransition.value = true
+  error.value = ''
+  try {
+    await request('/auth/logout', 'POST', {})
+    setCsrf('')
+    authenticated.value = false
+    user.value = ''
+  } catch (e) { msg(e) } finally { authTransition.value = false }
+}
+onMounted(() => { compactMedia.addEventListener('change', updateCompactViewport); void boot() })
+onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewport))
+</script>
+
+<template>
+  <div v-if="loading" class="boot-screen" role="status">正在连接服务…</div>
+  <div v-else-if="!authenticated" class="auth-shell">
+    <div class="auth-art">
+      <h1>Mini SCADA</h1>
+      <div class="auth-art-image"><img :src="loginArtwork" alt=""></div>
+    </div>
+    <div class="auth-side">
+      <div class="auth-card">
+        <h2>{{ initialized ? '账号登录' : '初始化管理员' }}</h2>
+        <p v-if="!initialized" class="hint">仅允许在本机初始化，密码至少 12 字节。</p>
+        <div v-if="error" class="alert error" role="alert">{{ error }}</div>
+        <form @submit.prevent="authenticate" @input="error=''">
+          <label><span class="visually-hidden">用户名</span><input v-model.trim="login.username" autofocus placeholder="用户名" required maxlength="64" autocomplete="username"></label>
+          <label><span class="visually-hidden">密码</span><input v-model="login.password" placeholder="密码" required maxlength="256" type="password" :autocomplete="initialized ? 'current-password' : 'new-password'"></label>
+          <label v-if="!initialized"><span class="visually-hidden">确认密码</span><input v-model="login.confirm" :aria-invalid="!!login.confirm && login.confirm!==login.password" aria-describedby="confirm-hint" placeholder="确认密码" required type="password" autocomplete="new-password"></label>
+          <small v-if="!initialized" id="confirm-hint" role="status">{{login.confirm && login.confirm!==login.password ? '两次密码不一致' : '请再次输入管理员密码'}}</small>
+          <button class="primary wide" :disabled="busy || !login.username || !login.password || (!initialized && !login.confirm)">{{ busy ? '处理中…' : initialized ? '登录' : '创建管理员' }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div v-else-if="fullscreen" class="shell-blank">
+    <router-view />
+  </div>
+  <div v-else class="app-shell">
+    <a class="skip-link" href="#main-content" @click.prevent="skipToMain">跳到主内容</a>
+    <header class="app-top">
+      <span class="app-logo" aria-hidden="true">M</span>
+      <span class="app-top-divider" aria-hidden="true"></span>
+      <strong class="app-name">Mini SCADA</strong>
+      <nav class="app-top-workspace" aria-label="工作区">
+        <router-link to="/settings/status" :class="{ active: current.section.key === 'system' }"><Platform aria-hidden="true" />平台管理</router-link>
+        <router-link to="/overview" :class="{ active: current.section.key !== 'system' }"><Monitor aria-hidden="true" />工作台</router-link>
+      </nav>
+      <div class="app-top-right">
+        <span class="env-chip" title="只读监控，不支持现场控制">只读监控</span>
+        <router-link to="/realtime" class="top-action" title="数据监测" aria-label="数据监测"><Monitor aria-hidden="true" /></router-link>
+        <router-link to="/settings/general" class="top-action" title="基础设置" aria-label="基础设置"><Setting aria-hidden="true" /></router-link>
+        <button type="button" class="top-action app-user" popovertarget="account-menu">{{ user || '管理员' }}<ArrowDown aria-hidden="true" /></button>
+        <div id="account-menu" popover="auto">
+          <router-link to="/settings/security" @click="closeAccountMenu"><Setting aria-hidden="true" />管理员安全</router-link>
+          <button type="button" :disabled="authTransition" @click="logout"><SwitchButton aria-hidden="true" />{{ authTransition ? '退出中…' : '退出登录' }}</button>
+        </div>
+      </div>
+    </header>
+    <div class="app-body" :class="{ 'has-context-nav': showContextNav && !contextHidden, 'nav-collapsed': primaryNavCollapsed }">
+      <aside class="nav-primary" aria-label="一级导航">
+        <div class="nav-primary-heading">
+          <h2 v-if="!primaryNavCollapsed">工作台</h2>
+          <button class="nav-toggle" type="button" :title="primaryNavCollapsed ? '展开菜单' : '收起菜单'" :aria-label="primaryNavCollapsed ? '展开菜单' : '收起菜单'" :aria-expanded="!primaryNavCollapsed" @click="togglePrimaryNav">
+            <Monitor v-if="primaryNavCollapsed" aria-hidden="true" /><Fold v-else aria-hidden="true" />
+          </button>
+        </div>
+        <nav>
+          <router-link v-for="section in NAV_SECTIONS" :key="section.key" :to="section.items[0].route" class="nav-primary-item" :class="{ active: current.section.key === section.key }" :aria-current="current.section.key === section.key ? (route.path === section.items[0].route ? 'page' : 'location') : undefined" :title="section.label">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="section.icon" /></svg>
+            <span>{{ section.label }}</span>
+          </router-link>
+        </nav>
+      </aside>
+      <aside v-if="showContextNav" v-show="!contextHidden" id="context-nav" class="nav-secondary" aria-label="二级导航">
+        <h2 class="nav-secondary-title">{{ current.section.label }}</h2>
+        <nav>
+          <template v-for="group in contextGroups" :key="group">
+            <button v-if="group" class="nav-group" type="button" :aria-expanded="expandedGroup === group" @click="expandedGroup = expandedGroup === group ? '' : group">
+              {{ group }}<ArrowDown aria-hidden="true" />
+            </button>
+            <div class="nav-children" :class="{ grouped: group, folded: group && expandedGroup !== group }">
+              <router-link v-for="item in contextItems.filter(entry => (entry.group || '') === group)" :key="item.key" :to="item.route" class="nav-secondary-item" :class="{ active: current.item.key === item.key }" :aria-current="current.item.key === item.key ? 'page' : undefined">
+                {{ item.label }}
+              </router-link>
+            </div>
+          </template>
+        </nav>
+      </aside>
+      <div class="app-workspace">
+        <div v-if="error" class="alert error app-banner" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
+        <nav class="app-crumb" aria-label="面包屑">
+          <button v-if="showContextNav" type="button" class="nav-toggle" aria-controls="context-nav" :aria-expanded="!contextHidden" :aria-label="contextHidden ? '展开二级导航' : '收起二级导航'" @click="contextHidden = !contextHidden">
+            <Expand v-if="contextHidden" aria-hidden="true" /><Fold v-else aria-hidden="true" />
+          </button>
+          <template v-if="current.item.group || current.section.key !== 'scada'">
+            <span>{{ current.item.group || current.section.label }}</span>
+            <span class="crumb-sep">/</span>
+          </template>
+          <router-link v-if="showDetailCrumb" class="app-crumb-link" :to="current.item.route">{{ current.item.label }}</router-link>
+          <strong v-else>{{ current.item.label }}</strong>
+          <template v-if="showDetailCrumb">
+            <span class="crumb-sep">/</span>
+            <em>{{ current.detail }}</em>
+          </template>
+        </nav>
+        <main id="main-content" class="app-main" tabindex="-1" :inert="authTransition">
+          <router-view />
+        </main>
+      </div>
+    </div>
+  </div>
+</template>

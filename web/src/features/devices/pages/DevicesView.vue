@@ -1,0 +1,260 @@
+<script setup lang="ts">
+// 设备视图：按测点 device_label 聚合出的只读设备列表 + 设备下测点。
+// 不新增独立设备实体；标签维护入口在测点管理（新建/编辑抽屉与批量工具栏）。
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import {channelReturnLink,type ChannelReturn} from '../../connections/connectionWorkspace'
+import { request, type Connection, type DeviceLabel, type Page, type Point } from '../../../shared/api/client'
+import { formatInZone } from '../../../shared/time/time'
+import { configuredTimeZone } from '../../../shared/time/timeZone'
+import {
+  DEVICE_LABEL_FETCH_LIMIT, DEVICE_POINTS_PAGE_SIZE,
+  devicesQuery, devicePointsQuery, filterDevices, sortDevices, paginateDevices, pageInfo,
+  validateSearchTerm, findDevice, deviceSummary, type DeviceSort,
+} from '../devicesView'
+
+const props=defineProps<{channelContext?:ChannelReturn}>()
+const returnToChannel=computed(()=>channelReturnLink(props.channelContext))
+const devices = ref<DeviceLabel[]>([])
+const devicesTotal = ref(0)
+const devicePage = ref(1)
+const deviceSearchInput = ref('')
+const deviceSearchApplied = ref('')
+const deviceSort = ref<DeviceSort>('label')
+const devicesLoading = ref(false)
+const devicesError = ref('')
+const selectedLabel = ref('')
+const selectedDevice = ref<DeviceLabel | null>(null)
+const missingLabel = ref('')
+const explainOpen = ref(false)
+const connections = ref<Connection[]>([])
+const points = ref<Point[]>([])
+const pointsTotal = ref(0)
+const pointsPage = ref(1)
+const pointsLoading = ref(false)
+const pointsError = ref('')
+const error = ref('')
+const notice = ref('')
+const busy = ref(false)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+let devicesSeq = 0
+let pointsSeq = 0
+
+const sortedDevices = computed(() => sortDevices(filterDevices(devices.value, deviceSearchApplied.value), deviceSort.value))
+const view = computed(() => paginateDevices(sortedDevices.value, devicePage.value))
+const devicesInfo = computed(() => view.value.info)
+const pageDevices = computed(() => view.value.items)
+const devicesTruncated = computed(() => devicesTotal.value > devices.value.length)
+const selected = computed<DeviceLabel | null>(() => findDevice(devices.value, selectedLabel.value) ?? selectedDevice.value)
+const pointsInfo = computed(() => pageInfo(pointsTotal.value, pointsPage.value, DEVICE_POINTS_PAGE_SIZE))
+
+function formatUpdated(stamp?: number) { return stamp ? formatInZone(stamp, configuredTimeZone.value) : '—' }
+function connName(id: string) { return connections.value.find(c => c.id === id)?.name || (id ? id.slice(0, 8) : '—') }
+function msg(target: 'devices' | 'points', e: unknown) {
+  const text = e instanceof Error ? e.message : '请求失败'
+  if (target === 'devices') devicesError.value = text
+  else pointsError.value = text
+}
+
+async function loadDevices() {
+  const seq = ++devicesSeq
+  devicesLoading.value = true
+  devicesError.value = ''
+  try {
+    // 聚合列表通常很小：一次加载服务端允许的上限（200）后本地过滤/排序/分页。
+    const result = await request<Page<DeviceLabel>>(devicesQuery({ q: deviceSearchApplied.value, page: 1, pageSize: DEVICE_LABEL_FETCH_LIMIT }))
+    if (seq !== devicesSeq) return
+    devices.value = Array.isArray(result?.items) ? result.items : []
+    devicesTotal.value = Number(result?.total) || 0
+    // 搜索和列表截断不代表已选标签被删除；以该标签的点位查询为准。
+    const found = findDevice(devices.value, selectedLabel.value)
+    if (found) selectedDevice.value = found
+    if (devicePage.value > devicesInfo.value.pageCount) devicePage.value = devicesInfo.value.pageCount
+  } catch (e) {
+    if (seq === devicesSeq) msg('devices', e)
+  } finally {
+    if (seq === devicesSeq) devicesLoading.value = false
+  }
+}
+
+async function loadPoints() {
+  const label = selectedLabel.value
+  if (!label) return
+  const seq = ++pointsSeq
+  pointsLoading.value = true
+  pointsError.value = ''
+  try {
+    const result = await request<Page<Point>>(devicePointsQuery(label, { page: pointsPage.value, pageSize: DEVICE_POINTS_PAGE_SIZE }))
+    if (seq !== pointsSeq || selectedLabel.value !== label) return
+    points.value = Array.isArray(result?.items) ? result.items : []
+    pointsTotal.value = Number(result?.total) || 0
+    if (!pointsTotal.value) {
+      missingLabel.value = label
+      selectedLabel.value = ''
+      selectedDevice.value = null
+      return
+    }
+    if (pointsPage.value > pointsInfo.value.pageCount) {
+      pointsPage.value = pointsInfo.value.pageCount
+      void loadPoints()
+    }
+  } catch (e) {
+    if (seq === pointsSeq && selectedLabel.value === label) msg('points', e)
+  } finally {
+    if (seq === pointsSeq) pointsLoading.value = false
+  }
+}
+
+function onSearchInput(event: Event) {
+  deviceSearchInput.value = (event.target as HTMLInputElement).value
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    const checked = validateSearchTerm(deviceSearchInput.value)
+    if (!checked.ok) { error.value = checked.error; return }
+    error.value = ''
+    deviceSearchApplied.value = checked.term
+    devicePage.value = 1
+    void loadDevices()
+  }, 250)
+}
+
+async function selectDevice(label: string) {
+  if (selectedLabel.value === label) return
+  selectedDevice.value = findDevice(devices.value, label)
+  missingLabel.value = ''
+  selectedLabel.value = label
+  pointsPage.value = 1
+  points.value = []
+  pointsTotal.value = 0
+  await loadPoints()
+}
+
+async function changePointsPage(delta: number) {
+  const next = Math.min(pointsInfo.value.pageCount, Math.max(1, pointsInfo.value.page + delta))
+  if (next === pointsPage.value) return
+  pointsPage.value = next
+  await loadPoints()
+}
+
+function changeDevicePage(delta: number) {
+  const next = Math.min(devicesInfo.value.pageCount, Math.max(1, devicesInfo.value.page + delta))
+  if (next === devicePage.value) return
+  devicePage.value = next
+}
+
+async function refresh() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await loadDevices()
+    if (selectedLabel.value) await loadPoints()
+    if (!devicesError.value && !pointsError.value && !missingLabel.value) notice.value = '已刷新设备与测点'
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(async () => {
+  try {
+    // 连接名只用于右侧“连接”列的易读展示；读取失败时回退为连接 ID 前缀。
+    const result = await request<Page<Connection>>('/connections?page=1&pageSize=200')
+    connections.value = Array.isArray(result?.items) ? result.items : []
+  } catch { connections.value = [] }
+  await loadDevices()
+})
+onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
+</script>
+
+<template>
+  <div class="page page-fixed devices-page">
+    <div class="page-head">
+      <div class="device-title">
+        <h1>设备视图</h1>
+        <router-link class="text-button" :to="returnToChannel">通道视图</router-link>
+      </div>
+      <div class="page-head-actions">
+        <button class="outline" :disabled="busy || devicesLoading" @click="refresh">{{ busy || devicesLoading ? '读取中…' : '刷新' }}</button>
+        <button class="outline" :aria-expanded="explainOpen" @click="explainOpen = !explainOpen">设备标签说明</button>
+        <router-link class="outline link-button" to="/points">批量设置标签</router-link>
+      </div>
+    </div>
+    <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
+    <div v-if="notice" class="alert success">{{ notice }}<button class="text-button" @click="notice = ''">关闭</button></div>
+    <div v-if="explainOpen" class="alert warning" role="note">
+      设备标签说明：设备不是独立实体，而是按未归档测点的 device_label 聚合出的只读视图；右侧测点仍存放在“测点管理”。
+      新建测点、编辑测点或测点批量工具栏都可以设置设备标签，留空会清除标签（测点本身保留，只是不再出现在设备视图）。
+    </div>
+    <div class="split">
+      <aside class="pane-tree" aria-label="设备列表">
+        <div class="pane-head"><strong>设备</strong><span class="sub">共 {{ devicesTotal }} 个</span></div>
+        <div style="padding: 8px 10px 0; display: flex; flex-direction: column; gap: 6px">
+          <input :value="deviceSearchInput" class="search" style="width: 100%; min-width: 0" maxlength="120" aria-label="搜索设备标签" placeholder="搜索设备标签" @input="onSearchInput">
+          <select v-model="deviceSort" aria-label="设备排序" style="width: 100%">
+            <option value="label">按设备标签排序</option>
+            <option value="points">按测点数排序</option>
+          </select>
+        </div>
+        <div class="pane-body">
+          <p v-if="devicesError" class="empty">设备列表读取失败：{{ devicesError }} <button type="button" class="text-button" @click="loadDevices">重试</button></p>
+          <p v-else-if="!pageDevices.length" class="empty">{{ devicesLoading ? '正在读取…' : deviceSearchApplied ? '没有匹配的设备' : '暂无设备，请先设置设备标签' }}</p>
+          <template v-else>
+            <button v-for="device in pageDevices" :key="device.label" type="button" class="tree-row" style="display: block; text-align: left; padding: 7px 8px" :class="{ active: selectedLabel === device.label }" @click="selectDevice(device.label)">
+              <span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ device.label }}</span>
+              <span class="sub" style="display: block">{{ deviceSummary(device) }} · 更新 {{ formatUpdated(device.lastUpdatedMs) }}</span>
+            </button>
+          </template>
+          <p v-if="devicesTruncated" class="sub" style="padding: 6px 4px">标签较多，仅加载前 {{ DEVICE_LABEL_FETCH_LIMIT }} 个；请用搜索缩小范围。</p>
+        </div>
+        <div class="pager device-pages">
+          <span>{{ devicesInfo.page }} / {{ devicesInfo.pageCount }}</span>
+          <button class="outline" title="上一页" aria-label="上一页" :disabled="devicesLoading || !devicesInfo.hasPrev" @click="changeDevicePage(-1)">‹</button>
+          <button class="outline" title="下一页" aria-label="下一页" :disabled="devicesLoading || !devicesInfo.hasNext" @click="changeDevicePage(1)">›</button>
+        </div>
+      </aside>
+      <div class="pane-main">
+        <section v-if="selected" class="panel flush" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+          <div class="panel-head" style="padding: 12px 16px; margin: 0; border-bottom: 1px solid var(--c-line)">
+            <div>
+              <h2>{{ selected.label }}</h2>
+              <p class="sub">{{ deviceSummary(selected) }} · 最近更新 {{ formatUpdated(selected.lastUpdatedMs) }}</p>
+            </div>
+            <div class="panel-tools">
+              <button class="outline" :disabled="pointsLoading" @click="loadPoints">{{ pointsLoading ? '读取中…' : '刷新测点' }}</button>
+              <router-link class="outline link-button" to="/points">在测点页维护</router-link>
+            </div>
+          </div>
+          <div v-if="pointsError" class="alert error" style="margin: 10px 16px 0" role="alert">
+            测点读取失败：{{ pointsError }} <button type="button" class="text-button" @click="loadPoints">重试</button>
+          </div>
+          <div class="table-wrap" style="border: 0; border-radius: 0; flex: 1; min-height: 0">
+            <table>
+              <thead><tr><th>代码</th><th>名称</th><th>连接</th><th>类型</th><th>单位</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr v-for="point in points" :key="point.id">
+                  <td class="mono">{{ point.code }}</td>
+                  <td>{{ point.name }}</td>
+                  <td>{{ connName(point.connectionId) }}</td>
+                  <td>{{ point.type }}</td>
+                  <td>{{ point.unit || '—' }}</td>
+                  <td><span :class="point.enabled ? 'tag good' : 'tag'">{{ point.enabled ? '启用' : '停用' }}</span></td>
+                </tr>
+                <tr v-if="!points.length"><td colspan="6" class="empty">{{ pointsLoading ? '正在读取…' : pointsError ? '测点读取失败' : '该设备暂无测点' }}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pager" style="padding: 8px 16px; border-top: 1px solid var(--c-line)">
+            <span>第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个测点</span>
+            <button class="outline" :disabled="pointsLoading || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页测点</button>
+            <button class="outline" :disabled="pointsLoading || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页测点</button>
+          </div>
+        </section>
+        <section v-else class="panel">
+          <div class="panel-head"><div><h2>设备详情</h2><p class="sub">左侧选择设备查看其测点；按相同设备标签聚合，不是独立设备台账。</p></div></div>
+          <p v-if="missingLabel" class="empty" role="status">原标签「{{ missingLabel }}」已无关联测点，请重新选择设备。</p>
+          <p v-else class="empty">{{ devicesLoading ? '正在读取设备…' : devicesError ? '设备列表读取失败' : devicesTotal ? '选择左侧设备查看测点' : '暂无设备：请先在测点管理中为测点设置设备标签' }}</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</template>

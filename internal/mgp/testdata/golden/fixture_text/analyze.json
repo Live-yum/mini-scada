@@ -1,0 +1,176 @@
+{
+ "background": {
+  "brush_type": 0,
+  "center_x": 0.5,
+  "center_y": 0.5,
+  "end_color": [
+   236,
+   233,
+   216,
+   255
+  ],
+  "filled": 1,
+  "gradient_mode": 0,
+  "hatch_style": 0,
+  "start_color": [
+   236,
+   233,
+   216,
+   255
+  ],
+  "style": 0,
+  "to_center": 0
+ },
+ "errors": [],
+ "expected": 1,
+ "height": 980,
+ "objects": [
+  {
+   "animation_count": 0,
+   "animations": [],
+   "apc": null,
+   "area_id": 0,
+   "authority": 0,
+   "authority_color": 2,
+   "authority_enabled": 1,
+   "auto_scale": 1,
+   "auto_size": 0,
+   "blink": 0,
+   "blink_rate": 2.0,
+   "change_count": 0,
+   "changes": {
+    "$b64": ""
+   },
+   "color": {
+    "$b64": "AAAA/w=="
+   },
+   "content": {
+    "$b64": "VGVzdNbQzsQxMjM="
+   },
+   "dash_cap": 1112099906,
+   "dash_size": 1.0,
+   "dash_style": 0,
+   "description": {
+    "$b64": ""
+   },
+   "document_area": 1,
+   "dyna_version": 1,
+   "dynamics": [],
+   "event_code": {
+    "$b64": ""
+   },
+   "fill_style": {
+    "$b64": "AAAAAAAAAAAAAAAAAAD//wAAAAAAAAAAAAAAAP////8AAAA/AAAAPw=="
+   },
+   "fill_style_decoded": {
+    "brush_type": 0,
+    "center_x": 0.5,
+    "center_y": 0.5,
+    "end_color": [
+     255,
+     0,
+     0,
+     255
+    ],
+    "filled": 0,
+    "gradient_mode": 0,
+    "hatch_style": 0,
+    "start_color": [
+     255,
+     255,
+     255,
+     255
+    ],
+    "style": 0,
+    "to_center": 0
+   },
+   "font_name": {
+    "$b64": "y87M5Q=="
+   },
+   "font_size": 12,
+   "font_style": 0,
+   "font_unit": 1,
+   "format_flags": 0,
+   "horizontal": 1,
+   "ia_version": 2,
+   "id": 2,
+   "interactions": [],
+   "level": 2,
+   "library_name": {
+    "$b64": ""
+   },
+   "lock": 0,
+   "mirror": 0,
+   "mirror_x": 0.0,
+   "mirror_y": 0.0,
+   "name": {
+    "$b64": ""
+   },
+   "need_frame": 0,
+   "next_offset": 733,
+   "online_select": 0,
+   "parent_id": 0,
+   "pen_alpha": 255,
+   "pen_style": {
+    "$b64": "AQAAAAAAAAAAAAAAAAAA/wAAAAAAAAAAAAAAAAAAAP8AAAA/AAAAPw=="
+   },
+   "pen_style_decoded": {
+    "brush_type": 0,
+    "center_x": 0.5,
+    "center_y": 0.5,
+    "end_color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "filled": 1,
+    "gradient_mode": 0,
+    "hatch_style": 0,
+    "start_color": [
+     0,
+     0,
+     0,
+     255
+    ],
+    "style": 0,
+    "to_center": 0
+   },
+   "pen_width": 1.0,
+   "points": [
+    153.01171875,
+    100.0,
+    248.98828125,
+    100.0,
+    248.98828125,
+    120.25,
+    153.01171875,
+    120.25
+   ],
+   "rotate_angle": 0.0,
+   "rotate_x": 201.0,
+   "rotate_y": 110.125,
+   "save_time": 0,
+   "scale_ratio": 1.0,
+   "tab_order": 0,
+   "tab_stop": 1,
+   "text_version": 5,
+   "trimming": 1,
+   "type": 31,
+   "version": 19,
+   "vertical": 0,
+   "visible": 1
+  }
+ ],
+ "parsed": 1,
+ "source_issues": [
+  "页面其余配置和模板继承尚未完全校验"
+ ],
+ "template_name": {
+  "$b64": ""
+ },
+ "types": {
+  "31": 1
+ },
+ "width": 1916
+}

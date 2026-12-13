@@ -1,0 +1,434 @@
+[
+  {
+    "name": "legacy-omitted-fields",
+    "valid": true,
+    "scene": {
+      "schemaVersion": 1,
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "text",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "import-metadata",
+    "valid": true,
+    "scene": {
+      "schemaVersion": 1,
+      "mode": "hybrid",
+      "canvas": {
+        "width": 960,
+        "height": 540,
+        "background": "#101820",
+        "fit": "contain",
+        "align": "center",
+        "overflow": "auto"
+      },
+      "layers": [
+        {
+          "id": "source",
+          "name": "原始图层",
+          "visible": true,
+          "locked": false
+        }
+      ],
+      "assets": [],
+      "objects": [
+        {
+          "id": "imported-text",
+          "type": "text",
+          "layerId": "source",
+          "parentId": null,
+          "z": 0,
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            120,
+            90
+          ],
+          "pivot": [
+            0.5,
+            0.5
+          ],
+          "geometry": {
+            "text": "泵组",
+            "width": 120,
+            "height": 30
+          },
+          "style": {
+            "fontFamily": "SimSun",
+            "fontSize": 20,
+            "fill": "#ffffff"
+          },
+          "bindings": [],
+          "actions": [
+            {
+              "type": "back",
+              "trigger": "dblclick"
+            }
+          ],
+          "sourceRef": {
+            "format": "HT",
+            "objectId": "an-original-id"
+          },
+          "compat": {
+            "source": {
+              "customFromHT": {
+                "value": 11
+              }
+            }
+          }
+        }
+      ],
+      "compat": {
+        "sourceVersion": "7.0",
+        "rootProperties": {
+          "originalTitle": "导入测试"
+        }
+      },
+      "legacyExtra": {
+        "keep": "round-trip"
+      }
+    }
+  },
+  {
+    "name": "legacy-null-collections",
+    "valid": true,
+    "scene": {
+      "schemaVersion": 1,
+      "mode": "appearance",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "objects": null,
+      "layers": null,
+      "assets": null
+    }
+  },
+  {
+    "name": "future-version",
+    "valid": false,
+    "scene": {
+      "schemaVersion": 2,
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "text",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "semver-version",
+    "valid": false,
+    "scene": {
+      "schemaVersion": "1.0.0",
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "text",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "missing-version",
+    "valid": false,
+    "scene": {
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "text",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "unsupported-object-type",
+    "valid": false,
+    "scene": {
+      "schemaVersion": 1,
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "industrial.pump",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "unsupported-binding-operation",
+    "valid": false,
+    "scene": {
+      "schemaVersion": 1,
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "text",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          },
+          "bindings": [
+            {
+              "property": "text",
+              "pointIds": [
+                "00000000000000000000000000000001"
+              ],
+              "op": "executeScript"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "unsupported-action",
+    "valid": false,
+    "scene": {
+      "schemaVersion": 1,
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "text",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          },
+          "actions": [
+            {
+              "type": "writePLC"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "invalid-explicit-viewport",
+    "valid": false,
+    "scene": {
+      "schemaVersion": 1,
+      "mode": "editable",
+      "canvas": {
+        "width": 640,
+        "height": 480,
+        "fit": null
+      },
+      "layers": [
+        {
+          "id": "main"
+        }
+      ],
+      "objects": [
+        {
+          "id": "existing-text",
+          "type": "text",
+          "layerId": "main",
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            24,
+            40
+          ],
+          "geometry": {
+            "text": "旧版文字",
+            "width": 130,
+            "height": 30
+          },
+          "style": {
+            "fill": "#123456"
+          }
+        }
+      ]
+    }
+  }
+]

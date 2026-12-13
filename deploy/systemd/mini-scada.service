@@ -1,0 +1,29 @@
+[Unit]
+Description=Mini SCADA (development build)
+After=network.target
+
+[Service]
+Type=simple
+User=mini-scada
+Group=mini-scada
+WorkingDirectory=/var/lib/mini-scada
+Environment=MINISCADA_DATA=/var/lib/mini-scada
+Environment=MINISCADA_LISTEN=127.0.0.1:8080
+# Optional operator-provisioned file; never commit credentials.
+EnvironmentFile=-/etc/mini-scada/service.env
+ExecStart=/opt/mini-scada/mini-scada
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=60s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/mini-scada
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

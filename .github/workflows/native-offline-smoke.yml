@@ -1,0 +1,75 @@
+name: Linux native offline smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  native-smoke:
+    name: Linux native smoke (${{ matrix.arch }})
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'native-offline-smoke') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'native-offline-smoke'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.5
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.23.4
+          cache-dependency-path: go.sum
+      - name: Unit checks for the evidence runner
+        run: python3 -m unittest discover -s tools/acceptance -p native_offline_smoke_test.py
+      - name: Prepare and build frontend
+        working-directory: web
+        run: |
+          npm install --global npm@10.8.2
+          npm ci
+          npm run build:prod
+      - name: Build native Linux artifact
+        shell: bash
+        run: |
+          test "$(go env GOARCH)" = "${{ matrix.arch }}"
+          mkdir -p "${RUNNER_TEMP}/native-scada"
+          CGO_ENABLED=0 go build -trimpath -o "${RUNNER_TEMP}/native-scada/mini-scada" ./cmd/server
+          (cd "${RUNNER_TEMP}/native-scada"; sha256sum mini-scada > SHA256SUMS)
+      - name: Disconnect network and run prebuilt artifact as runner user
+        shell: bash
+        run: |
+          out="${RUNNER_TEMP}/native-scada"
+          expected="$(cut -d ' ' -f1 "$out/SHA256SUMS")"
+          sudo unshare --net -- sh -c 'ip link set lo up && user="$1" && shift && exec runuser -u "$user" -- python3 "$@"' native-smoke "$(id -un)" \
+            "$GITHUB_WORKSPACE/tools/acceptance/native_offline_smoke.py" \
+            --binary "$out/mini-scada" --fixture "$GITHUB_WORKSPACE/internal/mgp/testdata/fixtures/fixture_rect.mgp" \
+            --architecture "${{ matrix.arch }}" --expected-sha256 "$expected" > "$out/evidence.json"
+          cat "$out/evidence.json"
+      - name: Preserve acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-offline-smoke-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/native-scada/evidence.json
+            ${{ runner.temp }}/native-scada/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14

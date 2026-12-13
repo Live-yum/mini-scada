@@ -1,0 +1,44 @@
+import { computed, ref } from 'vue'
+import { describe, expect, it } from 'vitest'
+import { createEditorSceneLookup, editorObjectsByIds, objectLayer, parentChain, withEditorSceneLookup } from '../src/features/screens/editor/editorCapabilities'
+
+describe('editor scene topology index', () => {
+  it('reuses the index across property edits in a 5,000-object drawing', () => {
+    let builds = 0
+    const scene = ref({
+      layers: [{ id: 'base', visible: true }],
+      objects: Array.from({ length: 5000 }, (_, i) => ({
+        id: 'o' + i, layerId: 'base', parentId: '', transform: [1, 0, 0, 1, i, 0],
+        style: { fill: '#333333' },
+      })),
+    })
+    const index = computed(() => { builds++; return createEditorSceneLookup(scene.value) })
+    const read = (ids) => withEditorSceneLookup(scene.value, () => editorObjectsByIds(scene.value, ids), index.value)
+    expect(read(['o4999', 'o2', 'o2']).map(o => o.id)).toEqual(['o2', 'o4999'])
+    const target = scene.value.objects[4999]
+    target.style = { fill: '#ffffff' }
+    target.transform[4] = 10
+    expect(read(['o4999'])[0]).toBe(target)
+    expect(read(['o4999'])[0].style.fill).toBe('#ffffff')
+    expect(builds).toBe(1)
+
+    // Topology changes rebuild before the next read, including in-place reparenting.
+    target.parentId = 'o2'
+    const result = withEditorSceneLookup(scene.value, () => parentChain(scene.value, target), index.value)
+    expect(result.ok).toBe(true)
+    expect(result.chain.map(o => o.id)).toEqual(['o2'])
+    expect(builds).toBe(2)
+    scene.value.layers[0].visible = false
+    expect(withEditorSceneLookup(scene.value, () => objectLayer(scene.value, target), index.value).visible).toBe(false)
+    expect(builds).toBe(2)
+    scene.value.objects.splice(4999, 1, { ...target, id: 'replacement' })
+    expect(read(['o4999', 'replacement']).map(o => o.id)).toEqual(['replacement'])
+    expect(builds).toBe(3)
+  })
+
+  it('preserves document order for malformed duplicate IDs', () => {
+    const scene = { objects: [{ id: 'a', z: 3 }, { id: 'b', z: 1 }, { id: 'a', z: 2 }] }
+    const index = createEditorSceneLookup(scene)
+    expect(withEditorSceneLookup(scene, () => editorObjectsByIds(scene, ['b', 'a']), index).map(o => o.z)).toEqual([3, 1, 2])
+  })
+})

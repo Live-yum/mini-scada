@@ -1,0 +1,9 @@
+{
+ "modes": [
+  "editable",
+  "appearance",
+  "hybrid"
+ ],
+ "sha256": "d1ed76ba2eb527bc2992be70aa6b6bf557f2f4d1c1efa11640d7eb5789107e93",
+ "source": "fixture_text.mgp"
+}

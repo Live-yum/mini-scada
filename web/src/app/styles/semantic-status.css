@@ -1,0 +1,40 @@
+/* Runtime notices use a restrained on-screen palette distinct from editing
+   controls. Text always carries the meaning; colors are secondary. */
+:root {
+  --status-normal-ink: #146447; --status-normal-surface: #e8f6ef; --status-normal-border: #addec3;
+  --status-info-ink: #174e7c; --status-info-surface: #eaf4ff; --status-info-border: #abcdec;
+  --status-warning-ink: #724b10; --status-warning-surface: #fff4df; --status-warning-border: #ecd09d;
+  --status-invalid-ink: #992529; --status-invalid-surface: #fff0f0; --status-invalid-border: #edb6b8;
+  --status-unavailable-ink: #3e5360; --status-unavailable-surface: #edf2f5; --status-unavailable-border: #b9c8d1;
+}
+.runtime {
+  --status-info-surface: #f1f6fb;
+  --status-warning-surface: #fff5db;
+  --status-invalid-surface: #fff2f2;
+  --status-unavailable-surface: #eef2f5;
+}
+:where(.quality-badge,.runtime-notice,.workbench-status) {
+  --status-ink: var(--status-unavailable-ink);
+  --status-surface: var(--status-unavailable-surface);
+  --status-border: var(--status-unavailable-border);
+  color: var(--status-ink);
+  background: var(--status-surface);
+  border: 1px solid var(--status-border);
+}
+:where(.quality-badge,.runtime-notice,.workbench-status)[data-tone="normal"] {
+  --status-ink: var(--status-normal-ink); --status-surface: var(--status-normal-surface); --status-border: var(--status-normal-border);
+}
+:where(.quality-badge,.runtime-notice,.workbench-status)[data-tone="info"] {
+  --status-ink: var(--status-info-ink); --status-surface: var(--status-info-surface); --status-border: var(--status-info-border);
+}
+:where(.quality-badge,.runtime-notice,.workbench-status)[data-tone="warning"] {
+  --status-ink: var(--status-warning-ink); --status-surface: var(--status-warning-surface); --status-border: var(--status-warning-border);
+}
+:where(.quality-badge,.runtime-notice,.workbench-status)[data-tone="invalid"] {
+  --status-ink: var(--status-invalid-ink); --status-surface: var(--status-invalid-surface); --status-border: var(--status-invalid-border);
+}
+:where(.quality-badge,.workbench-status) {
+  display: inline-block; padding: 1px 6px; border-radius: var(--radius);
+  font-size: 11.5px; line-height: 1.45; white-space: nowrap;
+}
+.runtime-notice{padding:7px 10px;border-radius:var(--radius);font-size:12px}

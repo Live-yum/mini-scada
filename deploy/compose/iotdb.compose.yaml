@@ -1,0 +1,37 @@
+# Local amd64 development example. Load the exact image ID before starting.
+services:
+  iotdb:
+    image: sha256:483b07bf270383bdd9bca864b402e65d842e20cf18892caca106adc3e31b6a42
+    pull_policy: never
+    hostname: iotdb
+    ports:
+      - "127.0.0.1:${MINISCADA_IOTDB_PORT:-6667}:6667"
+    environment:
+      cn_internal_address: iotdb
+      cn_internal_port: "10710"
+      cn_consensus_port: "10720"
+      cn_seed_config_node: "iotdb:10710"
+      dn_rpc_address: iotdb
+      dn_rpc_port: "6667"
+      dn_internal_address: iotdb
+      dn_internal_port: "10730"
+      dn_mpp_data_exchange_port: "10740"
+      dn_schema_region_consensus_port: "10750"
+      dn_data_region_consensus_port: "10760"
+      dn_seed_config_node: "iotdb:10710"
+    volumes:
+      - iotdb-data:/iotdb/data
+      - iotdb-logs:/iotdb/logs
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    stop_grace_period: 90s
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+volumes:
+  iotdb-data:
+  iotdb-logs:

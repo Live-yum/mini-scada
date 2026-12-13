@@ -1,0 +1,12 @@
+/* Canvas has no font-variant-numeric property. Restrict the existing Noto
+   font's equal-advance Latin digits to explicitly formatted runtime readouts.
+   Unit letters, labels, minus signs and all imported static text retain the
+   selected scene font. The actual WOFF2 resource is shared, not duplicated. */
+@font-face {
+  font-family: 'Mini SCADA Digits';
+  src: url('./mini-scada-cjk.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}

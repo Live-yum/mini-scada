@@ -1,0 +1,249 @@
+<script setup lang="ts">
+import {ref as fieldMessage} from 'vue'
+import { computed, ref, watch, type ObjectDirective } from 'vue'
+import { deletableSelectionIDs, mgpGroupDisplayBox, mgpGroupMoveMembers, objectDisplayBox, objectDisplayIssue, objectDisplayable, objectPropertiesEditable, objectInspectable, objectReadonlyReasons } from '../../features/screens/editor/editorCapabilities'
+import { batchTargets } from '../../features/screens/editor/editorInputRules'
+import { color, record, shortId, typeLabel } from '../../features/screens/editor/editorSceneModel'
+import { objectPivot, rotationDegrees } from '../../features/screens/editor/editorOperations'
+
+// Keep the operator's uncommitted input in the native control. A pending
+// input changes parent state before change/blur: a regular :value binding
+// would patch the old Scene value back into the control during that render.
+const editorValue = (value: unknown): string => value == null ? '' : String(value)
+const vEditorValue: ObjectDirective<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, unknown> = {
+  mounted(element, {value}) { element.value = editorValue(value) },
+  updated(element, {value, oldValue}) {
+    if (!Object.is(oldValue, value)) element.value = editorValue(value)
+  },
+}
+
+const props = defineProps<{
+  scene: unknown
+  selected: Record<string, any> | null
+  selectedIds: string[]
+  filtering?: boolean
+  pending: boolean
+}>()
+const emit = defineEmits<{
+  change: [key: string, event: Event]
+  'finish-input': [key: string, event: Event]
+  'reset-pivot': []
+  'toggle-visible': []
+  'toggle-locked': []
+  remove: []
+  'select-group': [direction: 'parent' | 'children']
+  'open-advanced': [kind: 'binding' | 'navigation']
+}>()
+const selected = computed(() => props.selected)
+const layerName=computed(()=>{
+  const id=selected.value?.layerId
+  const layers=record(props.scene).layers
+  const layer=Array.isArray(layers)?layers.map(record).find(item=>item.id===id):undefined
+  return typeof layer?.name==='string'&&layer.name.trim()?layer.name:String(id||'—')
+})
+const objectTitle=computed(()=>{
+  const o=selected.value
+  if(!o)return '图元属性'
+  const text=record(o.geometry).text
+  return (typeof o.name==='string'&&o.name.trim())||
+    (typeof text==='string'&&text.replace(/\s+/g,' ').trim().slice(0,90))||typeLabel(o.type)
+})
+const collapsed = ref(new Set<string>())
+function toggleSection(name:string) {
+  if (!collapsed.value.delete(name)) collapsed.value.add(name)
+}
+const multiSelected = computed(() => props.selectedIds.length > 1)
+const multiline = ref(false)
+watch(()=>props.selected?.id,()=>{multiline.value=false})
+const hasBreaks = computed(()=>String(record(selected.value?.geometry).text??'').includes('\n'))
+const batch = computed(()=>batchTargets(props.scene,props.selectedIds))
+const textBatch = computed(()=>batch.value.length>0 && batch.value.every(item=>item.type==='text'))
+function sharedStyle(key:string, fallback:string|number) {
+  const values=batch.value.map(item=>record(item.style)[key]??fallback)
+  return values.every(v=>v===values[0]) ? values[0] : ''
+}
+const selectedEditable = computed(() => !!selected.value && objectPropertiesEditable(props.scene, selected.value))
+const selectedDeletable = computed(() => !!selected.value && !!deletableSelectionIDs(props.scene, [String(selected.value.id)]))
+const selectedInspectable = computed(() => !!selected.value && objectInspectable(props.scene, selected.value))
+const selectedGroupBox = computed(() => selected.value ? mgpGroupDisplayBox(props.scene, selected.value) : null)
+const sourceSymbol = computed(() => record(record(selected.value?.compat).mgpSymbol))
+const selectedReadonlyText = computed(() => selectedGroupBox.value ? (mgpGroupMoveMembers(props.scene, selected.value) ? '可整体拖动；组合属性和缩放暂不可编辑' : '组合含无法安全移动的子项，整体移动暂不可用') : selected.value ? objectReadonlyReasons(props.scene, selected.value).join('、') : '')
+const selectedBox = computed(() => selectedGroupBox.value ?? (selected.value && objectDisplayable(props.scene, selected.value) ? objectDisplayBox(props.scene, selected.value) : null))
+const displayIssue = computed(() => selected.value ? objectDisplayIssue(props.scene, selected.value) : '')
+const selectedBindings = computed(() => Array.isArray(selected.value?.bindings) ? selected.value!.bindings as unknown[] : [])
+const selectedActions = computed(() => Array.isArray(selected.value?.actions) ? selected.value!.actions as unknown[] : [])
+// Commit valid spinner steps before Vue renders the pending state across the workbench.
+function liveFont(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (value >= 1 && value <= 512) onInputChange('fontSize', event)
+}
+function onInputChange(key: string, event: Event) { emit('change', key, event) }
+function onInputFinish(key: string, event: Event) { emit('finish-input', key, event) }
+function resetPivot() { emit('reset-pivot') }
+function toggleVisible() { emit('toggle-visible') }
+function toggleLocked() { emit('toggle-locked') }
+function removeObject() { emit('remove') }
+function selectGroup(direction: 'parent' | 'children') { emit('select-group', direction) }
+function openAdvanced(kind: 'binding' | 'navigation') { emit('open-advanced', kind) }
+const fieldHint = fieldMessage('')
+function checkField(event:Event){
+ const input=event.target
+ fieldHint.value=input instanceof HTMLInputElement && input.type==='number' && (!input.value || !input.validity.valid)
+  ? (input.closest('label')?.textContent?.trim() || '数值')+' · '+(input.validationMessage || '请输入数值') : ''
+}
+</script>
+
+<template>
+  <div v-if="selected&&selectedEditable" :key="selected.id" class="style-form" @input="checkField" @focusout="fieldHint=''">
+    <small v-if="fieldHint" role="status" class="field-hint">{{fieldHint}}</small>
+    <div class="form-head">
+      <strong :title="objectTitle">{{objectTitle}}</strong>
+      <p class="sub">{{typeLabel(selected.type)}} · 图层 {{layerName}}</p>
+      <details class="advanced-field-group identity-detail">
+        <summary>对象标识</summary><code>{{selected.id}}</code>
+      </details>
+    </div>
+    <section class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('位置与尺寸')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('位置与尺寸')" @click="toggleSection('位置与尺寸')">位置与尺寸</button></h4>
+      <div class="field-grid">
+        <label>X<input type="number" :data-editor-key="selected.id+':x'" v-editor-value="selected.transform[4]" @change="onInputChange('x', $event)" @blur="onInputFinish('x', $event)"></label>
+        <label>Y<input type="number" :data-editor-key="selected.id+':y'" v-editor-value="selected.transform[5]" @change="onInputChange('y', $event)" @blur="onInputFinish('y', $event)"></label>
+        <label>宽<input type="number" min="1" :data-editor-key="selected.id+':width'" v-editor-value="record(selected.geometry).width" @change="onInputChange('width', $event)" @blur="onInputFinish('width', $event)"></label>
+        <label>高<input type="number" min="1" :data-editor-key="selected.id+':height'" v-editor-value="record(selected.geometry).height" @change="onInputChange('height', $event)" @blur="onInputFinish('height', $event)"></label>
+        <label>旋转°<input type="number" min="0" max="360" step="0.1" :data-editor-key="selected.id+':rotation'" v-editor-value="rotationDegrees(selected.transform) ?? 0" @change="onInputChange('rotation', $event)" @blur="onInputFinish('rotation', $event)"></label>
+      </div>
+    </section>
+    <section class="form-section advanced-field-group">
+      <h4 :class="{folded:!filtering&&collapsed.has('旋转中心')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('旋转中心')" @click="toggleSection('旋转中心')">旋转中心</button></h4>
+      <div class="field-grid">
+        <label>中心 X%<input type="number" min="0" max="100" step="0.1" :data-editor-key="selected.id+':pivotX'" v-editor-value="objectPivot(selected)[0]*100" @change="onInputChange('pivotX', $event)" @blur="onInputFinish('pivotX', $event)"></label>
+        <label>中心 Y%<input type="number" min="0" max="100" step="0.1" :data-editor-key="selected.id+':pivotY'" v-editor-value="objectPivot(selected)[1]*100" @change="onInputChange('pivotY', $event)" @blur="onInputFinish('pivotY', $event)"></label>
+      </div>
+      <div class="form-actions"><button type="button" class="outline" :disabled="pending" @click="resetPivot()">复位旋转中心</button></div>
+    </section>
+    <section v-if="selected.type==='text'" class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('文本')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('文本')" @click="toggleSection('文本')">文本</button> <button type="button" class="text-button" :disabled="hasBreaks||pending" :aria-pressed="multiline||hasBreaks" @click="multiline=!multiline">{{multiline||hasBreaks?'多行编辑中':'多行编辑'}}</button></h4>
+      <label class="field">内容
+        <textarea v-if="multiline||hasBreaks" rows="3" :data-editor-key="selected.id+':text'" v-editor-value="record(selected.geometry).text" maxlength="1000" @change="onInputChange('text', $event)" @blur="onInputFinish('text', $event)"></textarea>
+        <input v-else :data-editor-key="selected.id+':text'" v-editor-value="record(selected.geometry).text" maxlength="1000" @change="onInputChange('text', $event)" @blur="onInputFinish('text', $event)">
+      </label>
+      <label class="field">字体<input type="text" placeholder="默认（sans-serif）" maxlength="160" spellcheck="false" autocomplete="off" :data-editor-key="selected.id+':fontFamily'" v-editor-value="record(selected.style).fontFamily" @change="onInputChange('fontFamily', $event)" @blur="onInputFinish('fontFamily', $event)"></label>
+      <div class="field-grid">
+        <label>字号<input type="number" min="1" max="512" :data-editor-key="selected.id+':fontSize'" v-editor-value="record(selected.style).fontSize||16" @input="liveFont" @change="onInputChange('fontSize', $event)" @blur="onInputFinish('fontSize', $event)"></label>
+        <label>换行<select :data-editor-key="selected.id+':textWrap'" v-editor-value="record(selected.style).textWrap||'normal'" @change="onInputChange('textWrap',$event)"><option value="normal">自动</option><option value="none">仅手动</option></select></label>
+      </div>
+    </section>
+    <section v-if="selected.type==='polyline'" class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('线型')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('线型')" @click="toggleSection('线型')">线型</button></h4>
+      <label class="field">起点箭头<select :data-editor-key="selected.id+':startArrow'" v-editor-value="record(selected.style).startArrow||'none'" @change="onInputChange('startArrow', $event)"><option value="none">无</option><option value="angle">角形</option><option value="arrow">箭头</option><option value="triangle">三角</option><option value="circle">圆点</option><option value="diamond">菱形</option></select></label>
+      <label class="field">终点箭头<select :data-editor-key="selected.id+':endArrow'" v-editor-value="record(selected.style).endArrow||'none'" @change="onInputChange('endArrow', $event)"><option value="none">无</option><option value="angle">角形</option><option value="arrow">箭头</option><option value="triangle">三角</option><option value="circle">圆点</option><option value="diamond">菱形</option></select></label>
+      <label class="field">虚线<input type="text" maxlength="200" placeholder="如 8,4（空为实线）" :data-editor-key="selected.id+':dashPattern'" v-editor-value="((record(selected.style).dashPattern as unknown[])||[]).join(',')" @change="onInputChange('dashPattern', $event)"></label>
+    </section>
+    <section v-if="selected.type==='polyline'&&record(selected.geometry).bezier" class="form-section advanced-field-group">
+      <h4 :class="{folded:!filtering&&collapsed.has('贝塞尔控制点')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('贝塞尔控制点')" @click="toggleSection('贝塞尔控制点')">贝塞尔控制点</button></h4>
+      <label class="field">控制点 JSON<textarea :data-editor-key="selected.id+':bezier'" v-editor-value="JSON.stringify(record(selected.geometry).bezier)" rows="2" @change="onInputChange('bezier', $event)" @blur="onInputFinish('bezier', $event)"></textarea></label>
+    </section>
+    <section v-if="selected.type==='polyline'" class="form-section advanced-field-group">
+      <h4 :class="{folded:!filtering&&collapsed.has('点坐标')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('点坐标')" @click="toggleSection('点坐标')">点坐标</button></h4>
+      <label class="field">点坐标 JSON<textarea :data-editor-key="selected.id+':points'" v-editor-value="JSON.stringify(record(selected.geometry).points??[])" rows="2" @change="onInputChange('points', $event)" @blur="onInputFinish('points', $event)"></textarea></label>
+    </section>
+    <section class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('外观')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('外观')" @click="toggleSection('外观')">外观</button></h4>
+      <div class="field-grid">
+        <label>填充<input type="color" :data-editor-key="selected.id+':fill'" v-editor-value="color(record(selected.style).fill,'#172b3a')" @change="onInputChange('fill', $event)" @blur="onInputFinish('fill', $event)"></label>
+        <label>描边<input type="color" :data-editor-key="selected.id+':stroke'" v-editor-value="color(record(selected.style).stroke,'#476b86')" @change="onInputChange('stroke', $event)" @blur="onInputFinish('stroke', $event)"></label>
+      </div>
+    </section>
+    <section class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('操作')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('操作')" @click="toggleSection('操作')">操作</button></h4>
+      <div class="form-actions">
+        <button v-if="selected.parentId" type="button" class="outline" :disabled="pending" @click="selectGroup('parent')">选择父组</button>
+        <button type="button" class="outline" :disabled="pending" @click="toggleVisible()">{{selected.visible===false?'显示图元':'隐藏图元'}}</button>
+        <button type="button" class="outline" :disabled="pending" @click="toggleLocked()">{{selected.locked===true?'解锁图元':'锁定图元'}}</button>
+        <button v-if="selectedDeletable" type="button" class="danger" @click="removeObject()">删除图元</button>
+      </div>
+    </section>
+  </div>
+  <div v-else-if="selected&&selectedInspectable" :key="selected.id+':readonly'" class="style-form readonly-inspector">
+    <div class="form-head">
+      <strong :title="objectTitle">{{objectTitle}}</strong>
+      <p class="sub">{{selectedGroupBox?'组合对象':'只读图元'}} · 图层 {{layerName}}</p>
+      <details class="advanced-field-group identity-detail">
+        <summary>对象标识</summary><code>{{selected.id}}</code>
+      </details>
+    </div>
+    <p class="alert warning readonly-banner">{{selectedGroupBox?'':'只读：'}}{{selectedReadonlyText}}</p>
+    <section class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('只读属性')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('只读属性')" @click="toggleSection('只读属性')">只读属性</button></h4>
+      <dl class="kv readonly-kv">
+        <template v-if="selectedGroupBox&&sourceSymbol.name"><dt>对象名称</dt><dd>{{sourceSymbol.name}}</dd></template>
+        <template v-if="selectedGroupBox&&sourceSymbol.sourceObjectId!=null"><dt>源对象 ID</dt><dd>{{sourceSymbol.sourceObjectId}}</dd></template>
+        <template v-if="selectedGroupBox&&sourceSymbol.libraryName"><dt>符号库名称</dt><dd>{{sourceSymbol.libraryName}}</dd></template>
+        
+        <template v-if="selectedBox"><dt>显示位置</dt><dd class="mono">X {{selectedGroupBox?Math.round(selectedBox.x):selectedBox.x}} · Y {{selectedGroupBox?Math.round(selectedBox.y):selectedBox.y}}</dd><dt>显示尺寸</dt><dd class="mono">{{selectedGroupBox?Math.round(selectedBox.width):selectedBox.width}} × {{selectedGroupBox?Math.round(selectedBox.height):selectedBox.height}}</dd><dt>显示旋转</dt><dd class="mono">{{Math.round(selectedBox.rotation*100)/100}}°</dd></template>
+        <dt>绑定</dt><dd>{{selectedBindings.length}} 项</dd>
+        <dt>动作</dt><dd>{{selectedActions.length}} 项</dd>
+        <template v-if="selected.parentId"><dt>父组</dt><dd class="mono">{{shortId(selected.parentId)}}</dd></template>
+        <template v-if="Object.keys(record(selected.style)).length"><dt>样式字段</dt><dd class="mono">{{Object.keys(record(selected.style)).join('、')}}</dd></template>
+      </dl>
+    </section>
+    <section class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('可见与高级配置')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('可见与高级配置')" @click="toggleSection('可见与高级配置')">可见与高级配置</button></h4>
+      <div class="form-actions">
+        <button v-if="selected.parentId" type="button" class="outline" :disabled="pending" @click="selectGroup('parent')">选择父组</button>
+        <button v-if="selected.type==='group'" type="button" class="outline" :disabled="pending" @click="selectGroup('children')">选择子图元</button>
+        <button v-if="selected.type==='group'&&selectedDeletable" type="button" class="danger" :disabled="pending" @click="removeObject()">删除组合</button>
+        <button type="button" class="outline" :disabled="pending" @click="toggleVisible()">{{selected.visible===false?'显示图元':'隐藏图元'}}</button>
+        <button type="button" class="outline" :disabled="pending" @click="toggleLocked()">{{selected.locked===true?'解锁图元':'锁定图元'}}</button>
+        <button type="button" class="outline" @click="openAdvanced('binding')">查看绑定</button>
+        <button type="button" class="outline" @click="openAdvanced('navigation')">查看动作</button>
+      </div>
+    </section>
+  </div>
+  <template v-else-if="multiSelected">
+    <section :key="selectedIds.join(',')" class="form-section">
+      <h4>已选择 {{selectedIds.length}} 个图元</h4>
+      <div v-if="batch.length" class="field-grid">
+        <label>填充<input type="color" data-editor-key="batch:fill" v-editor-value="sharedStyle('fill','#172b3a')||'#172b3a'" @change="onInputChange('fill',$event)"></label>
+        <label>描边<input type="color" data-editor-key="batch:stroke" v-editor-value="sharedStyle('stroke','#476b86')||'#476b86'" @change="onInputChange('stroke',$event)"></label>
+        <template v-if="textBatch">
+          <label>字号<input type="number" min="1" max="512" placeholder="混合" data-editor-key="batch:fontSize" v-editor-value="sharedStyle('fontSize',16)" @input="liveFont" @change="onInputChange('fontSize',$event)" @blur="onInputFinish('fontSize',$event)"></label>
+          <label>换行<select data-editor-key="batch:textWrap" v-editor-value="sharedStyle('textWrap','normal')" @change="onInputChange('textWrap',$event)"><option value="" disabled>混合</option><option value="normal">自动</option><option value="none">仅手动</option></select></label>
+        </template>
+      </div>
+      <p v-else class="sub">选区包含只读或不支持编辑的图元，无法批量修改样式。</p>
+    </section>
+    <div class="form-actions"><button type="button" class="danger" :disabled="pending" @click="removeObject()">删除选中图元</button></div>
+  </template>
+  <div v-else-if="selected" class="alert warning">该图元无法绘制：{{displayIssue||'类型或结构不在可视编辑器支持范围'}}。原数据保留，请使用 JSON 编辑或静态预览核对。</div>
+  <div v-else class="empty-state"><span class="empty-icon" aria-hidden="true">◇</span><p>未选择图元</p></div>
+</template>
+
+<style scoped>
+.style-form{display:flex;flex-direction:column;gap:10px}
+.form-head strong{display:block;font-size:13px;color:var(--c-text)}
+.identity-detail{font-size:11px;color:var(--c-muted)}
+.identity-detail code{overflow-wrap:anywhere}
+.form-head p{margin-top:2px;overflow-wrap:anywhere}
+.form-section{padding-top:0;display:flex;flex-direction:column;gap:6px}
+.form-section h4{margin:0;font-size:12px;font-weight:600;color:var(--c-text-2)}
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
+.field-grid label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px;font-size:11.5px;color:var(--c-text-2);min-width:0}
+.field{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--c-text-2);min-width:0}
+.field-grid select,.field-grid input{min-width:0;width:100%;min-height:26px}
+.field input,.field select{width:100%;min-height:28px}
+.field textarea{width:100%;min-height:48px;resize:vertical}
+.field input[type='color']{padding:2px;min-height:30px}
+.form-actions{display:flex;flex-wrap:wrap;gap:6px}
+.form-actions button{padding:5px 10px;font-size:12px}
+.readonly-inspector .readonly-banner{margin:0}
+.readonly-kv{font-size:11.5px}
+button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
+.form-section h4{min-height:30px;background:#f6f6f6;color:#222;padding:0 6px}
+.section-toggle{display:flex;align-items:center;gap:10px;flex:1;height:30px;padding:0;border:0;background:none;color:inherit;font:inherit}
+.section-toggle::before{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg) translateY(-2px)}
+.folded .section-toggle::before{transform:rotate(-45deg)}
+.form-section h4.folded ~ *{display:none}
+.field-grid input,.field-grid select{height:28px}
+
+</style>

@@ -1,0 +1,465 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { boundedRuntimeJSON, createRuntimeRequestGate } from './runtimeRequests'
+import { createRuntimeStreamClient } from './runtimeStreamClient'
+import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
+import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
+import { markRealtimeUnavailable, normalizeRealtimeSamples } from '../../shared/realtime/realtimeQuality'
+import { buildSceneModel, changedSamplePointIDs } from '../../shared/scene/model/sceneModel'
+import type { SceneModel } from '../../shared/scene/model/sceneModel'
+import { expectedNavigationVersion, navigationPath } from './runtimeNavigation'
+import { applyServerTimeZone, loadConfiguredTimeZone, reportTimeZoneUnavailable, timeZoneError } from '../../shared/time/timeZone'
+import type {Sample} from '../../shared/api/client'
+import type {SceneClickPayload} from '../../shared/scene/renderer/sceneCanvas'
+import RuntimeScene from './RuntimeScene.vue'
+import RuntimePointDetail from './RuntimePointDetail.vue'
+import RuntimeMultiHistory from './RuntimeMultiHistory.vue'
+import RuntimeActionPopup from './RuntimeActionPopup.vue'
+
+const slug=decodeURIComponent(location.pathname.slice('/view/'.length))
+const authenticated=ref(false), initialized=ref(true), loading=ref(true), loginBusy=ref(false), error=ref(''), scene=shallowRef<unknown>(null), version=ref(''), samples=shallowRef<Record<string,Sample>>({})
+const sampleFrames=createRuntimeSampleFrames<Sample>(latest=>{
+ if(!disposed)samples.value={...samples.value,...latest}
+},scheduleRuntimeSampleFrame)
+function invalidateStreamProjection(){
+ // Keep metadata from accepted pending values, but never expose them as live
+ // after a transport fault. An older scheduled flush may no longer commit.
+ const pending=sampleFrames.take()
+ samples.value=markRealtimeUnavailable(pending?{...samples.value,...pending}:samples.value)
+}
+// The published-screen stream is preferred; HTTP polling is only a bounded,
+// visibly marked fallback while the stream is connecting/retrying/unavailable.
+const streamState=ref('idle'), streamNotice=ref(''), browserOffline=ref(false)
+const username=ref('admin'), password=ref('')
+const selectedPoint=ref<{objectId:string;pointId:string;version:string}|null>(null)
+type Interaction=SceneClickPayload & {navigateTarget:string;version:string}
+const choice=ref<Interaction|null>(null),navigationBusy=ref(false),navigationError=ref('')
+let targetVersion='',targetVersionInvalid=false, activeNavigation:Interaction|null=null
+try{targetVersion=expectedNavigationVersion(location.search)}catch{targetVersionInvalid=true}
+let timer: ReturnType<typeof setTimeout> | undefined, disposed=false
+let streamClient: ReturnType<typeof createRuntimeStreamClient> | null = null
+let streamProbeController: AbortController | undefined
+let streamGeneration=0
+const reads=createRuntimeRequestGate(), authReads=createRuntimeRequestGate(),navigationReads=createRuntimeRequestGate()
+type Operation = { signal: AbortSignal; current(): boolean }
+const current=(operation:Operation)=>!disposed&&operation.current()
+// Background tab throttling can delay timeout callbacks. Reject a response
+// whose wall-clock age already exceeds the same deadline even if it arrived
+// before the delayed callback was dispatched.
+async function timelyJSON(url:string, options:RequestInit, signal:AbortSignal){
+ const started=Date.now(), result=await boundedRuntimeJSON(fetch,url,options,signal)
+ if(Date.now()-started>10000)throw Error('运行画面请求超时')
+ return result
+}
+// Only points named by the loaded, immutable scene are admissible. A broken or
+// partial response must never leave a previous value marked good.
+function scenePointIDs(value:unknown):string[] {
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('画面格式无效')
+ const objects=(value as Record<string,unknown>).objects
+ if(!Array.isArray(objects)||objects.length>10000)throw Error('画面对象无效')
+ const ids=new Set<string>()
+ for(const object of objects){
+  if(!object||typeof object!=='object'||Array.isArray(object))throw Error('画面对象无效')
+  const bindings=(object as Record<string,unknown>).bindings
+  if(bindings===undefined||bindings===null)continue
+  if(!Array.isArray(bindings))throw Error('画面绑定无效')
+  for(const binding of bindings){
+   if(!binding||typeof binding!=='object'||Array.isArray(binding))throw Error('画面绑定无效')
+   const points=(binding as Record<string,unknown>).pointIds
+   if(!Array.isArray(points)||!points.length)throw Error('画面绑定测点无效')
+   for(const point of points){if(typeof point!=='string'||!/^[0-9a-f]{32}$/.test(point))throw Error('画面绑定测点无效');ids.add(point);if(ids.size>1000)throw Error('画面绑定测点过多')}
+  }
+ }
+ return [...ids]
+}
+function validReceivedTime(value:unknown):boolean {
+ if(typeof value!=='string')return false
+ const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.exec(value)
+ if(!m||!Number.isFinite(Date.parse(value)))return false
+ const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),hour=Number(m[4]),minute=Number(m[5]),second=Number(m[6])
+ const leap=year%4===0&&(year%100!==0||year%400===0),days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31]
+ return month>=1&&month<=12&&day>=1&&day<=days[month-1]&&hour<=23&&minute<=59&&second<=59
+}
+// Published scenes and validated sample maps are immutable snapshots. Recompute the
+// allowed points when a different scene loads, not for every stream/poll frame.
+const allowedScenePointIDs=computed(()=>scenePointIDs(scene.value))
+// Validate any stream/poll batch against the exact published scene bindings.
+function normalizeSceneSamples(items:unknown, complete:boolean){
+ const incoming=normalizeRealtimeSamples(items,allowedScenePointIDs.value,complete)
+ for(const sample of Object.values(incoming))if(sample.quality==='good'&&!validReceivedTime(sample.receivedTime)){sample.quality='unknown';sample.value=null;sample.rawQuality='invalid_received_time'}
+ return incoming
+}
+async function fetchScene(operation:Operation) {
+ const {response:res,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/scene`,{cache:'no-store'},operation.signal)
+ if(!current(operation))return
+ if(res.status===401||res.status===403){detailExpired();throw new Error('画面访问权限已失效，请重新验证')}
+ if(!res.ok)throw new Error(data.error?.message || `画面读取失败 (${res.status})`)
+ const id=res.headers.get('X-Scene-Version') || ''
+ if(!/^[0-9a-f]{32}$/.test(id)) throw new Error('服务未提供有效的发布版本标识')
+ if(targetVersionInvalid || (targetVersion && targetVersion!==id))throw Error('跳转目标发布版本已变化，请返回来源画面重试')
+ // Presentation-only zone delivered with the authorized scene response; it
+ // never changes the absolute UTC times inside payloads.
+ const zone=res.headers.get('X-System-Timezone')
+ if(typeof zone==='string'&&zone)applyServerTimeZone(zone)
+ // Validate before publishing the snapshot into reactive render state. A broken
+ // response must be an explicit fault, never an exception inside a computed.
+ scenePointIDs(data.data)
+ if(!buildSceneModel(data.data,{},true))throw Error('画面格式无效，无法显示')
+ targetVersion=''
+ sampleFrames.discard()
+ samples.value={}; scene.value=data.data; version.value=id
+}
+function schedulePoll(){
+ if(disposed||!authenticated.value||streamState.value==='live')return
+ if(timer)clearTimeout(timer)
+ timer=setTimeout(refresh,3000)
+}
+// Bounded HTTP polling: the visible fallback while the stream is not live. It
+// stops as soon as a stream snapshot owns the values.
+async function refresh() {
+ if(disposed||!authenticated.value)return
+ if(streamState.value==='live'){if(timer)clearTimeout(timer);timer=undefined;return}
+ if(timer)clearTimeout(timer)
+ const operation=reads.begin()
+ try {
+  if(!version.value)await fetchScene(operation)
+  if(!current(operation))return
+  const {response,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/values?version=${encodeURIComponent(version.value)}`,{cache:'no-store'},operation.signal)
+  if(!current(operation))return
+  if(response.status===401||response.status===403){detailExpired();return}
+  if(response.status===409){detailInvalidated();return}
+  if(!response.ok)throw new Error(data.error?.message || `实时数据读取失败 (${response.status})`)
+  if(data.data?.versionId!==version.value || !Array.isArray(data.data?.items)) throw new Error('实时数据版本不匹配')
+  samples.value=normalizeSceneSamples(data.data.items,true)
+  error.value=''
+  if(!streamClient)startStream()
+ } catch(e) { if(current(operation)){closeInteractions();samples.value={};error.value=e instanceof Error?e.message:'运行画面读取失败'} }
+ if(current(operation)&&authenticated.value)schedulePoll()
+}
+// A token link can be a same-document fragment navigation. Null means no
+// token attempt; an empty string is an explicit but malformed token attempt.
+function tokenFragment():string|null {
+ const hash=typeof location.hash==='string'?location.hash:''
+ if(!/^#token(?:=|$)/.test(hash))return null
+ return /^#token=([0-9a-f]{64})$/.exec(hash)?.[1]??''
+}
+function tokenFragmentChanged(){
+ if(disposed||tokenFragment()===null)return
+ // Invalidate every old producer before exposing the new authorization state.
+ // An aborted transport may still finish, so all reads also retain their gate.
+ authReads.cancel();reads.cancel();stopStream();closeInteractions()
+ if(timer)clearTimeout(timer)
+ timer=undefined
+ authenticated.value=false;loading.value=true;loginBusy.value=false
+ scene.value=null;version.value='';samples.value={}
+ streamState.value='idle';streamNotice.value='';error.value=''
+ void boot()
+}
+function stopStream(){
+ streamGeneration++
+ sampleFrames.discard()
+ if(streamProbeController){streamProbeController.abort();streamProbeController=undefined}
+ const client=streamClient
+ streamClient=null
+ if(client)client.stop()
+}
+// One bounded GET classifies why the socket closed: a revoked view session is a
+// 401 (never retried), a republished/cancelled scene is a 409. Network failures
+// fall through to backoff retry and the visible polling fallback.
+async function probeStreamSession(probeVersion:string){
+ if(disposed)return {status:0}
+ if(streamProbeController)streamProbeController.abort()
+ const controller=new AbortController()
+ streamProbeController=controller
+ try{
+  const {response}=await boundedRuntimeJSON(fetch,`/api/v1/runtime/${encodeURIComponent(slug)}/values?version=${encodeURIComponent(probeVersion)}`,{cache:'no-store'},controller.signal)
+  return {status:response.status}
+ }catch{return {status:0}}
+ finally{if(streamProbeController===controller)streamProbeController=undefined}
+}
+function handleStreamState(state:string,detail:RuntimeStreamDetail){
+ if(disposed)return
+ streamState.value=state
+ if(state==='live'){
+  // 挂起的轮询响应不得覆盖权威的实时推送数据。
+  reads.cancel()
+  streamNotice.value='';error.value=''
+  if(timer)clearTimeout(timer)
+  timer=undefined
+  return
+ }
+ if(state==='degraded'){
+  streamNotice.value='实时推送不可用，已降级为有界 3 秒 HTTP 轮询；数据更新可能慢于实时推送。'
+  schedulePoll();return
+ }
+ if(state==='retrying'){
+  const seconds=Math.max(1,Math.round((detail.retryInMs||0)/1000))
+  streamNotice.value=`实时推送连接中断，重连中（${seconds} 秒后重试）；当前以有界 3 秒 HTTP 轮询兜底。`
+  schedulePoll();return
+ }
+ if(state==='connecting'){
+  streamNotice.value='正在连接实时推送；连接完成前以有界 3 秒 HTTP 轮询显示数据。'
+  schedulePoll();return
+ }
+ if(state==='stopped'){streamNotice.value='';return}
+ if(timer)clearTimeout(timer)
+ timer=undefined
+}
+function handleStreamInvalid(reason:string){
+ if(disposed)return
+ closeInteractions()
+ // 断流后不得继续把旧 good 值当作当前值展示：保留 lastGoodTime 并标记失效；
+ // 版本变化/会话失效时的彻底清空由 reloadScene/detailExpired 负责。
+ invalidateStreamProjection()
+ streamNotice.value=`实时数据已标记为陈旧：${reason}`
+ schedulePoll()
+}
+function applyStreamSamples(items:unknown[], meta:RuntimeStreamSamplesMeta){
+ if(disposed)return
+ try{
+  const next=normalizeSceneSamples(items,meta.kind==='snapshot')
+  // Protocol callback must throw immediately for a rejected frame. Never
+  // postpone validation or rely on a rendered snapshot to advance sequence.
+  if(meta.kind==='snapshot'){
+   sampleFrames.discard()
+   samples.value=next
+  }else if(selectedPoint.value||choice.value||activeNavigation||popupObject.value||historyObject.value){
+   // Interaction guards must see hide/quality changes immediately so a
+   // queued navigation cannot complete against an obsolete visible shape.
+   const pending=sampleFrames.take()
+   samples.value={...samples.value,...pending,...next}
+  }else sampleFrames.push(next)
+  error.value=''
+ }catch(e){
+  // 校验失败的帧不得让旧 good 值继续伪装实时：保留 lastGoodTime 并标记失效，
+  // 再把错误抛给客户端，由客户端关闭连接并退避重连。
+  invalidateStreamProjection()
+  streamNotice.value=`实时数据无效：${e instanceof Error?e.message:'格式错误'}`
+  throw e
+ }
+}
+function startStream(){
+ stopStream()
+ if(disposed||!authenticated.value||!version.value)return
+ const generation=streamGeneration
+ const active=()=>!disposed&&generation===streamGeneration
+ const client=createRuntimeStreamClient({
+  slug,
+  location:{protocol:location.protocol,host:location.host},
+  WebSocket:(globalThis as unknown as {WebSocket?:unknown}).WebSocket,
+  probe:version=>active()?probeStreamSession(version):Promise.resolve({status:0}),
+  onState:(state,detail)=>{if(active())handleStreamState(state,detail)},
+  onSamples:(items,meta)=>{if(active())applyStreamSamples(items,meta)},
+  onInvalid:reason=>{if(active())handleStreamInvalid(reason)},
+  onVersionChanged:()=>{if(active())void reloadScene('画面发布版本已变化，正在重新加载最新画面。')},
+  onUnauthorized:()=>{if(active())detailExpired()},
+ })
+ streamClient=client
+ client.start(version.value)
+}
+async function reloadScene(message:string){
+ stopStream()
+ closeInteractions();scene.value=null;version.value='';samples.value={}
+ streamState.value='connecting'
+ error.value=message
+ const operation=reads.begin()
+ try{
+  await fetchScene(operation)
+  if(!current(operation))return
+  error.value=''
+  streamNotice.value=''
+  startStream()
+  void refresh()
+ }catch(e){if(current(operation)){streamState.value='idle';error.value=e instanceof Error?e.message:'画面重新加载失败';schedulePoll()}}
+}
+async function boot() {
+ const operation=authReads.begin(),fragmentToken=tokenFragment()
+ try {
+  if(fragmentToken!==null){
+   if(!fragmentToken){history.replaceState(null,'',location.pathname+location.search);throw Error('画面令牌格式无效，请使用完整的访问链接')}
+   const exchange=await timelyJSON('/api/v1/runtime/'+encodeURIComponent(slug)+'/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:fragmentToken})},operation.signal)
+   if(!current(operation)||tokenFragment()!==fragmentToken)return
+   history.replaceState(null,'',location.pathname+location.search)
+   if(!exchange.response.ok)throw new Error(exchange.data.error?.message || '画面令牌无效')
+   authenticated.value=true;initialized.value=true;loading.value=false
+   const zone=(exchange.data as {data?:{timezone?:unknown}}|undefined)?.data?.timezone
+   if(!applyServerTimeZone(zone))reportTimeZoneUnavailable('画面令牌会话未提供有效的服务端时区配置')
+   await refresh()
+   if(current(operation)&&authenticated.value&&!streamClient)startStream()
+   return
+  }
+  const {response,data}=await timelyJSON('/api/v1/auth/me',{cache:'no-store'},operation.signal)
+  if(!current(operation))return
+  if(!response.ok)throw new Error(data.error?.message || `认证状态读取失败 (${response.status})`)
+  initialized.value=!!data.data?.initialized;authenticated.value=!!data.data?.authenticated
+  if(authenticated.value){
+   // Administrators keep the previous behavior: the full /settings document is
+   // readable with their session. A failure is surfaced instead of hidden.
+   await loadConfiguredTimeZone(true)
+   if(!current(operation))return
+   await refresh()
+   if(current(operation)&&authenticated.value&&!streamClient)startStream()
+   return
+  }
+  // A scoped view cookie survives a page reload while the one-time token does
+  // not; recover the authorized scene before showing the admin login form.
+  if(await tryRestoreViewSession(operation)){
+   await refresh()
+   if(current(operation)&&authenticated.value&&!streamClient)startStream()
+  }
+ }
+ catch(e){if(current(operation))error.value=e instanceof Error?e.message:'认证状态读取失败'}finally{if(current(operation))loading.value=false}
+}
+async function tryRestoreViewSession(operation:Operation):Promise<boolean>{
+ if(targetVersionInvalid)return false
+ try{
+  await fetchScene(operation)
+  if(!current(operation))return false
+  authenticated.value=true
+  streamState.value='connecting'
+  return true
+ }catch(e){if(current(operation))error.value=e instanceof Error?e.message:'画面会话恢复失败';return false}
+}
+async function login() {
+ if(loginBusy.value)return
+ loginBusy.value=true;error.value=''
+ const operation=authReads.begin()
+ try {
+  const {response,data}=await timelyJSON('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.value,password:password.value})},operation.signal)
+  if(!current(operation))return
+  if(!response.ok)throw new Error(data.error?.message || `登录失败 (${response.status})`)
+  password.value='';authenticated.value=true
+  await loadConfiguredTimeZone(true)
+  if(!current(operation))return
+  await refresh()
+  if(current(operation)&&authenticated.value&&!streamClient)startStream()
+ }
+ catch(e){if(current(operation))error.value=e instanceof Error?e.message:'登录失败'}finally{if(current(operation))loginBusy.value=false}
+}
+function offline(){browserOffline.value=true;if(!authenticated.value)return;stopStream();reads.cancel();closeInteractions();samples.value={};error.value='网络已断开，实时数据不可用';streamState.value='retrying';streamNotice.value='网络已断开，正在等待恢复；恢复后重新建立实时推送。';if(timer)clearTimeout(timer);timer=setTimeout(refresh,3000)}
+function online(){browserOffline.value=false;revalidate()}
+function revalidate(){
+ if(disposed||!authenticated.value||document.visibilityState!=='visible')return
+ if(streamClient&&streamState.value==='live'){streamClient.resync();return}
+ samples.value={}
+ void refresh()
+ if(!streamClient)startStream()
+}
+// 共享画面模型（F-03）：scene/samples 变化时只构建一次，绘制与选中/跳转校验共用。
+// delta 基线保存在闭包里：samples 引用变化时只重建受影响图元。此前 isSelectable
+// 与 isNavigable 各自全量构建，每帧 2 次全量构建还会把编译缓存的 lastModel 刷成
+// 新对象，导致 SceneCanvas 的 delta 基线失配、整帧退化为全量 apply。
+let modelScene:unknown=null
+let modelSamples:Record<string,Sample>|null=null
+const sceneModel=computed<SceneModel|null>(()=>{
+ const nextScene=scene.value,nextSamples=samples.value
+ const changed=modelScene===nextScene&&modelSamples!==null&&modelSamples!==nextSamples?changedSamplePointIDs(modelSamples,nextSamples):undefined
+ const next=buildSceneModel(nextScene,nextSamples,true,changed)
+ modelScene=nextScene
+ modelSamples=nextSamples
+ return next
+})
+const qualityNotice=computed(()=>{
+ if(!scene.value||!authenticated.value)return ''
+ const ids=allowedScenePointIDs.value
+ const invalid=ids.filter(id=>!samples.value[id]||samples.value[id].quality!=='good')
+ return invalid.length?`${invalid.length} 个测点尚无有效实时值或数据品质异常；异常值已标识。`:''
+})
+function isSelectable(value:{objectId:string;pointId:string;version:string}){
+ if(!scene.value||!version.value||value.version!==version.value)return false
+ const model=sceneModel.value
+ return !!model?.shapes.some(shape=>shape.id===value.objectId&&shape.visible&&shape.pointId===value.pointId)
+}
+function isNavigable(value:Interaction){
+ if(!authenticated.value||!scene.value||!version.value||value.version!==version.value)return false
+ return !!value.navigateTarget && !!sceneModel.value?.shapes.some(shape=>{
+  if(shape.id!==value.objectId||!shape.visible)return false
+  if(value.navigationTrigger==='dblclick')return shape.dblAction?.type==='navigate'&&shape.dblAction.targetScreenId===value.navigateTarget
+  const trigger=shape.dblAction?.type==='navigate'?'click':undefined
+  return value.navigationTrigger===trigger&&shape.navigateTarget===value.navigateTarget
+ })
+}
+function cancelNavigation(){navigationReads.cancel();activeNavigation=null;navigationBusy.value=false}
+async function navigate(value:Interaction){
+ if(navigationBusy.value||!isNavigable(value))return
+ choice.value=null;navigationError.value='';navigationBusy.value=true;activeNavigation=value
+ const operation=navigationReads.begin()
+ try{
+  const query=new URLSearchParams({version:value.version,objectId:value.objectId})
+  if(value.navigationTrigger)query.set('trigger',value.navigationTrigger)
+  const {response,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/navigation?${query}`,{cache:'no-store'},operation.signal)
+  if(!current(operation)||!isNavigable(value))return
+  if(response.status===401||response.status===403){detailExpired();return}
+  if(response.status===409){detailInvalidated();return}
+  if(!response.ok)throw Error('目标画面未发布或跳转不可用')
+  const path=navigationPath(data?.data,value.version,value.objectId,value.navigateTarget,value.navigationTrigger)
+  if(current(operation)&&isNavigable(value))location.assign(path)
+ }catch(e){if(current(operation))navigationError.value=e instanceof Error?e.message:'画面跳转失败'}
+ finally{if(current(operation)){navigationBusy.value=false;activeNavigation=null}}
+}
+function goBack(){if(window.history.length>1){window.history.back()}else{navigationError.value='没有可返回的页面'}}
+const historyObject=ref(''),popupObject=ref('')
+function selectPoint(value:SceneClickPayload){
+ // A click between incoming and rendered frames must use current visibility.
+ const pending=sampleFrames.take()
+ if(pending)samples.value={...samples.value,...pending}
+ if(navigationBusy.value||!authenticated.value||!version.value)return
+ const shape=sceneModel.value?.shapes.find(item=>item.id===value.objectId&&item.visible)
+ if(!shape)return
+ if(value.backAction&&!shape.backAction||value.historyAction&&!shape.historyAction&&shape.dblAction?.type!=='history'||value.popupAction&&!shape.popupAction)return
+ if(value.backAction){goBack();return}
+ if(value.historyAction){historyObject.value=value.objectId;return}
+ if(value.popupAction){popupObject.value=value.objectId;return}
+ const candidate={...value,navigateTarget:value.navigateTarget||'',version:version.value}
+ if(candidate.navigateTarget&&isNavigable(candidate)){
+  if(candidate.pointId&&isSelectable(candidate))choice.value=candidate
+  else void navigate(candidate)
+ }else if(candidate.pointId&&isSelectable(candidate))selectedPoint.value=candidate
+}
+function chooseDetail(){const value=choice.value;choice.value=null;if(value&&isSelectable(value))selectedPoint.value=value}
+function closeInteractions(){selectedPoint.value=null;choice.value=null;historyObject.value='';popupObject.value='';cancelNavigation();navigationError.value=''}
+function detailExpired(){closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
+function detailInvalidated(){closeInteractions();reads.cancel();void reloadScene('发布版本已变化或测点绑定不可用，正在重新加载')}
+watch([scene,samples,version],()=>{
+ if(selectedPoint.value&&!isSelectable(selectedPoint.value))selectedPoint.value=null
+ if(choice.value&&(!isSelectable(choice.value)||!isNavigable(choice.value)))choice.value=null
+ if(popupObject.value&&!sceneModel.value?.shapes.some(shape=>shape.id===popupObject.value&&shape.visible&&shape.popupAction))popupObject.value=''
+ if(historyObject.value&&!sceneModel.value?.shapes.some(shape=>shape.id===historyObject.value&&shape.visible&&(shape.historyAction||shape.dblAction?.type==='history')))historyObject.value=''
+ if(activeNavigation&&!isNavigable(activeNavigation)){cancelNavigation();navigationError.value='图元状态已变化，跳转已取消'}
+},{flush:'sync'})
+onMounted(()=>{window.addEventListener('hashchange',tokenFragmentChanged);window.addEventListener('offline',offline);window.addEventListener('online',online);window.addEventListener('focus',revalidate);document.addEventListener('visibilitychange',revalidate);void boot()})
+onUnmounted(()=>{disposed=true;stopStream();if(timer)clearTimeout(timer);window.removeEventListener('hashchange',tokenFragmentChanged);window.removeEventListener('offline',offline);window.removeEventListener('online',online);window.removeEventListener('focus',revalidate);document.removeEventListener('visibilitychange',revalidate);reads.cancel();authReads.cancel();cancelNavigation()})
+</script>
+<template>
+ <main class="runtime" :data-connection="streamState" :data-version="version" :aria-busy="loading">
+  <section v-if="loading" class="runtime-state" role="status">正在加载画面…</section>
+  <section v-else-if="!authenticated" class="runtime-state">
+   <form v-if="initialized" class="login" @submit.prevent="login"><h1>画面访问验证</h1><label>用户名<input v-model="username" autocomplete="username" required></label><label>密码<input v-model="password" type="password" autocomplete="current-password" required></label><button :disabled="loginBusy">{{loginBusy?'登录中…':'登录'}}</button></form>
+   <p v-else>系统尚未初始化，暂时无法访问画面。</p>
+  </section>
+  <template v-else>
+   <RuntimeScene v-if="scene" :scene="scene" :samples="samples" :model="sceneModel" :slug="slug" :version="version" @point-select="selectPoint" />
+   <section v-else-if="!error" class="runtime-state" role="status">正在读取画面…</section>
+   <div v-if="choice" class="choice-overlay"><section class="choice-dialog" role="dialog" aria-modal="true" aria-label="选择图元操作"><h2>选择图元操作</h2><p>此图元同时关联测点和画面跳转，请选择操作。</p><button type="button" @click="chooseDetail">查看测点详情</button> <button type="button" @click="navigate(choice)">跳转画面</button> <button type="button" @click="choice=null">取消</button></section></div>
+   <RuntimeActionPopup v-if="popupObject" :key="`popup:${version}:${popupObject}`" :slug="slug" :version="version" :object-id="popupObject" :samples="samples" :subscribed-point-ids="allowedScenePointIDs" @close="popupObject=''" @expired="detailExpired" @invalidated="detailInvalidated" />
+   <RuntimeMultiHistory v-if="historyObject" :key="`multi:${version}:${historyObject}`" :slug="slug" :version="version" :object-id="historyObject" @close="historyObject=''" @expired="detailExpired" @invalidated="detailInvalidated" />
+   <RuntimePointDetail v-if="selectedPoint" :key="`${selectedPoint.version}:${selectedPoint.objectId}`" :slug="slug" :version="selectedPoint.version" :object-id="selectedPoint.objectId" :point-id="selectedPoint.pointId" :sample="samples[selectedPoint.pointId]" @close="selectedPoint=null" @expired="detailExpired" @invalidated="detailInvalidated" />
+  </template>
+  <aside v-if="error||navigationError||navigationBusy||authenticated&&(streamNotice||timeZoneError||qualityNotice)" class="runtime-notices" aria-label="画面状态提示">
+   <p v-if="error" class="runtime-notice error" :data-tone="browserOffline ? 'unavailable' : 'invalid'" role="alert">{{error}}</p>
+   <p v-if="authenticated&&streamNotice" class="runtime-notice warning" :data-tone="browserOffline ? 'unavailable' : streamState === 'connecting' ? 'info' : 'warning'" role="status">{{streamNotice}}</p>
+   <p v-if="authenticated&&qualityNotice" class="runtime-notice warning" data-tone="warning" role="status">{{qualityNotice}}</p>
+   <p v-if="authenticated&&timeZoneError" class="runtime-notice warning" data-tone="warning" role="status">未能读取服务端时区配置，历史时间按 UTC 显示（{{timeZoneError}}）</p>
+   <p v-if="navigationBusy" class="runtime-notice warning" data-tone="info" role="status">正在检查跳转目标…</p>
+   <p v-if="navigationError" class="runtime-notice error" data-tone="invalid" role="alert">{{navigationError}}</p>
+  </aside>
+ </main>
+</template>
+<style scoped>
+.runtime{position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:#fff;color:#1b2e40}
+.runtime-state{height:100%;display:grid;place-items:center;padding:24px}
+.login{width:min(360px,100%);padding:28px;background:white;border:1px solid #d8e2e9;border-radius:8px}
+.login label{display:block;margin:14px 0}.login input{display:block;width:100%;padding:8px;margin-top:5px}.login button{padding:8px 24px}
+.runtime-notices{position:absolute;left:8px;bottom:8px;z-index:10;max-width:min(640px,calc(100% - 16px));display:grid;gap:4px;pointer-events:none}
+.choice-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#0008}.choice-dialog{width:min(420px,90vw);background:white;border-radius:8px;padding:20px}.choice-dialog button{padding:6px 10px}
+</style>
