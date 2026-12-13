@@ -520,7 +520,7 @@ onUnmounted(() => {
 .filters .device-select { width: 240px; position: relative; }
 .filters .device-select select { width: 100%; appearance: none; padding-right: 32px; }
 .device-select svg { width: 14px; position: absolute; right: 14px; top: 9px; pointer-events: none; }
-.monitor-table .table-wrap { flex: 1; border-color: #ebeef5; min-height: 88px; container-type: inline-size; }
+.monitor-table .table-wrap { flex: 1; border-color: var(--c-line-light); min-height: 88px; container-type: inline-size; }
 .monitor-table :is(td,th) { min-width: 120px; white-space: nowrap; }
 .monitor-table :is(td,th):is(:first-child,:nth-child(2)):not(.empty) { min-width: 200px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .monitor-table :is(td,th):is(:nth-child(4),:nth-child(7)) { min-width: 180px; }

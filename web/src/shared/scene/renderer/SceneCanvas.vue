@@ -252,10 +252,10 @@ onBeforeUnmount(()=>{disposed=true;stopWatchingFonts?.();animations.stop();spin.
  </div>
 </template>
 <style scoped>
-.scene-wrap{overflow:auto;background:#edf2f5;border:1px solid #d8e2e9;max-height:600px}
+.scene-wrap{overflow:auto;background:var(--c-panel-2);border:1px solid var(--c-line);max-height:600px}
 .canvas{position:relative}
-.scene-warning{padding:10px;color:#9b6b0c;font-size:12px}
+.scene-warning{padding:10px;color:#8a6410;font-size:12px}
 .scene-viewport{position:relative;width:100%;height:100%;max-height:none;min-height:0;border:0}
 .scene-viewport .canvas{position:absolute;overflow:clip}
-.scene-viewport .scene-warning{position:sticky;top:0;left:0;z-index:2;width:fit-content;max-width:100%;background:#fff4d6;color:#704900;pointer-events:none}
+.scene-viewport .scene-warning{position:sticky;top:0;left:0;z-index:2;width:fit-content;max-width:100%;background:var(--c-warn-soft);color:#8a6410;pointer-events:none}
 </style>

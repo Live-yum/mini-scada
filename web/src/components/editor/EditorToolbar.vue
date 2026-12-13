@@ -316,7 +316,7 @@ function closeToolMenus(event: MouseEvent) {
 
 .view-tools{display:flex;align-items:center;margin-left:auto;width:max-content;max-width:100%;flex:none}
 .view-tools .tool-sep{width:1px;margin:0 2px}
-.supplementary-tools{display:flex;align-items:center;gap:0;margin-left:10px;padding-left:6px;border-left:1px solid #dedede;color:#606266}
+.supplementary-tools{display:flex;align-items:center;gap:0;margin-left:10px;padding-left:6px;border-left:1px solid var(--c-line-light);color:#606266}
 .supplementary-tools .tool-group>button,.supplementary-tools summary{color:#525a65}
 .supplementary-tools .help-menu .help-body{right:auto;left:0}
 .extra-controls .zoom-readout{font:12px Arial,sans-serif}

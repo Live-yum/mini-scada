@@ -73,11 +73,11 @@ onUnmounted(()=>{active=false;sequence++;controller?.abort()})
 </template>
 
 <style scoped>
-.trend-groups { border: 0; border-bottom: 1px solid #ebeef5; }
+.trend-groups { border: 0; border-bottom: 1px solid var(--c-line-light); }
 .trend-groups .pane-head { padding-left: 12px; }
 .group-tools, .group-list li { display: flex; align-items: center; }
 .group-body { display: flex; flex-direction: column; flex: 1; gap: 8px; padding: 10px; }
-.group-empty { text-align: center; margin: auto 0; font-size: 14px; color: #909399; }
+.group-empty { text-align: center; margin: auto 0; font-size: 14px; color: var(--c-muted); }
 .group-list { list-style: none; margin: 0; padding: 0; }
 .group-list li.active { background: var(--c-primary-soft); color: var(--c-primary); }
 .group-name { border: 0; background: transparent; text-align: left; flex: 1; min-width: 0; padding: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -85,7 +85,7 @@ onUnmounted(()=>{active=false;sequence++;controller?.abort()})
 .group-delete svg { width: 14px; height: 14px; }
 .group-modal form,.group-modal label { display: grid; gap: 18px; }
 .group-modal label { gap: 8px; position: relative; }
-.group-modal label span::before { content: '* '; color: #f56c6c; }
+.group-modal label span::before { content: '* '; color: var(--c-bad); }
 .group-modal small { position: absolute; right: 10px; bottom: 7px; color: var(--c-muted); }
 .group-modal input, .group-modal textarea { width: 100%; padding-right: 70px; }
 .group-modal footer { display: flex; justify-content: flex-end; gap: 24px; margin-top: 16px; }

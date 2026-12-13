@@ -269,15 +269,15 @@ watch(()=>[props.slug,props.version],()=>{
 <style scoped>
 .runtime-scene{position:absolute;inset:0;min-width:0;min-height:0}
 .viewer{width:100%;height:100%;min-height:0;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.viewer.mouse-panning{cursor:grabbing}
-.scene-empty{padding:16px;color:#a20e25;background:#fff}
-.scene-diagnostics{position:absolute;top:8px;right:8px;z-index:3;max-width:min(600px,calc(100% - 16px));padding:8px 12px;background:#fff4d6;color:#704900;border:1px solid #e8c76a;font-size:13px;pointer-events:none}
-.view-controls{position:absolute;right:14px;bottom:14px;z-index:4;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid #ffffff42;background:#243143ed;border-radius:6px;box-shadow:0 2px 8px #13223830;opacity:0;pointer-events:none;transition:opacity .15s}
+.scene-empty{padding:16px;color:#a52f2f;background:#fff}
+.scene-diagnostics{position:absolute;top:8px;right:8px;z-index:3;max-width:min(600px,calc(100% - 16px));padding:8px 12px;background:var(--c-warn-soft);color:#8a6410;border:1px solid #f3d19e;font-size:13px;pointer-events:none}
+.view-controls{position:absolute;right:14px;bottom:14px;z-index:4;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid #ffffff42;background:#262f3eed;border-radius:4px;box-shadow:0 2px 8px #13223830;opacity:0;pointer-events:none;transition:opacity .15s}
 .view-controls.tools-visible,.view-controls:hover,.view-controls:has(:focus-visible),.view-controls.controls-open{opacity:1;pointer-events:auto}
 .view-tools{display:flex;align-items:center;gap:2px}
 .view-controls .view-toggle{order:1;display:grid;place-items:center;padding:0}
 .view-controls.controls-open .view-toggle{border-left:1px solid #ffffff42;border-radius:0}
 .view-controls button{height:30px;min-width:32px;padding:0 8px;border:0;background:transparent;color:white;font:500 13px var(--font);font-variant-numeric:tabular-nums;border-radius:3px;cursor:pointer}
-.view-controls button:hover,.view-controls button:focus-visible{background:#2076c6}
-.view-controls span{position:absolute;right:0;bottom:100%;background:#243143;color:white;width:max-content;padding:6px}
+.view-controls button:hover,.view-controls button:focus-visible{background:#1890ff}
+.view-controls span{position:absolute;right:0;bottom:100%;background:#262f3e;color:white;width:max-content;padding:6px}
 @media(pointer:coarse){.view-controls button{height:40px;min-width:40px}.view-controls.tools-visible{opacity:.95}}
 </style>

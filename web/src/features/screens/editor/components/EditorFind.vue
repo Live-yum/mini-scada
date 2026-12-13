@@ -128,7 +128,7 @@ button{border:0;background:none;font-size:12px;min-height:26px}
 .change-review{max-height:160px;overflow:auto;overflow-wrap:anywhere;background:var(--c-panel-2);padding:8px}.change-review p{margin:4px 0}
  button:hover,.execute{background:#e6f4ff;color:#1373cc}
 header button{font-size:19px}
-nav{padding:6px 8px 0}nav button{background:#282828;color:white;margin-right:1px;border-radius:0}
+nav{padding:6px 8px 0}nav button{background:var(--c-top);color:white;margin-right:1px;border-radius:0}
 nav button[aria-pressed=true]{background:var(--c-primary)}
 form{display:grid;gap:5px;padding:6px 10px}
 form>label,.series{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:4px}

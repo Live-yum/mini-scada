@@ -58,4 +58,4 @@ onBeforeUnmount(()=>{disposed=true;gate.cancel()})
   </section>
  </div>
 </template>
-<style scoped>.overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#0008}.dialog{max-height:85vh;overflow:auto;width:min(440px,90vw);background:#fff;border-radius:8px;padding:20px;box-shadow:0 10px 40px #0004}.head{display:flex;align-items:center;justify-content:space-between}.head h2{margin:0}.head button{padding:6px 12px}dl{display:grid;grid-template-columns:6em 1fr;gap:8px}dt{color:#506779}dd{margin:0;overflow-wrap:anywhere}.error{color:#a20e25}.note{font-size:12px;color:#506779}</style>
+<style scoped>.overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#0008}.dialog{max-height:85vh;overflow:auto;width:min(440px,90vw);background:#fff;border-radius:var(--radius-lg);padding:20px;box-shadow:0 10px 40px #0004}.head{display:flex;align-items:center;justify-content:space-between}.head h2{margin:0}.head button{padding:6px 12px}dl{display:grid;grid-template-columns:6em 1fr;gap:8px}dt{color:var(--c-text-2)}dd{margin:0;overflow-wrap:anywhere}.error{color:#a52f2f}.note{font-size:12px;color:var(--c-text-2)}</style>

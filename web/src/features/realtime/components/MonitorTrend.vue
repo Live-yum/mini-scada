@@ -142,8 +142,8 @@ function render() {
     },
     xAxis: {type: 'time', min: bounds.value.start, max: bounds.value.end, axisLabel: {formatter: (ms: number) => formatAxisInZone(ms, configuredTimeZone.value), hideOverlap: true}},
     yAxis: {type: 'value', scale: true},
-    dataZoom: [{type: 'inside', zoomOnMouseWheel: 'ctrl'}, {type: 'slider', height: 30, bottom: 12, fillerColor: '#daf6f3', labelFormatter: (ms: number) => formatAxisInZone(ms, configuredTimeZone.value)}],
-    series: [{type: 'line', data, color: '#49b1d4', step: props.point.type === 'bool' ? 'end' : false, showSymbol, symbolSize: 5, connectNulls: false}],
+    dataZoom: [{type: 'inside', zoomOnMouseWheel: 'ctrl'}, {type: 'slider', height: 30, bottom: 12, fillerColor: '#e6f4ff', labelFormatter: (ms: number) => formatAxisInZone(ms, configuredTimeZone.value)}],
+    series: [{type: 'line', data, color: '#1890ff', step: props.point.type === 'bool' ? 'end' : false, showSymbol, symbolSize: 5, connectNulls: false}],
   })
 }
 function resetZoom() { chart?.dispatchAction({type: 'dataZoom', start: 0, end: 100}) }

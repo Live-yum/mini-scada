@@ -17,7 +17,7 @@ const appearance=computed(()=>({rate:valid.value?Number(rate.value):current.valu
 const style=computed(()=>record(props.object.style))
 const color=computed(()=>{
  const stroke=style.value.stroke
- return typeof stroke==='string'&&/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(stroke)?stroke:'#56aaf7'
+ return typeof stroke==='string'&&/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(stroke)?stroke:'#40a9ff'
 })
 const curve=computed(()=>{
  const geometry=record(props.object.geometry)

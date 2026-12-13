@@ -1964,7 +1964,7 @@ onBeforeUnmount(()=>{
 .editor-left.collapsed,.editor-right.collapsed{overflow:hidden;min-width:0}
 .canvas-marquee{position:absolute;z-index:5;border:1px dashed var(--c-primary);background:rgba(47,111,237,.14);pointer-events:none}
 .canvas-lasso{position:absolute;left:0;top:0;z-index:5;pointer-events:none;overflow:visible}
-.canvas-lasso polyline{fill:rgba(47,111,237,.08);stroke:var(--c-primary);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.canvas-lasso polyline{fill:rgba(24,144,255,.08);stroke:var(--c-primary);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
 /* 无法绘制占位 */
 .canvas-placeholders{position:absolute;inset:0;pointer-events:none;z-index:4}
 .canvas-placeholder{position:absolute;width:18px;height:18px;display:grid;place-items:center;border:1px dashed #b26a00;border-radius:3px;background:rgba(178,106,0,.14);color:#8a5200;font-size:11px;font-weight:700;pointer-events:auto;cursor:pointer}
