@@ -497,7 +497,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
 .card-title .tag{height:20px;line-height:18px;padding:0 6px;color:#8a6410;border:1px solid #f3d19e;background:var(--c-warn-soft)}
 .card-title .tag.good{color:#4d7c2b;background:var(--c-ok-soft);border-color:#c2e7b0}
 .screen-workspace .card-preview-button .thumb{border:none}
-.screen-workspace .card-actions{display:grid;grid-template-columns:repeat(5,1fr);height:37px;gap:0;padding:0 5px;background:#f2f3f6}
+.screen-workspace .card-actions{display:grid;grid-template-columns:repeat(5,1fr);height:37px;gap:0;padding:0 5px;background:#fff}
 .card-actions .card-icon-action,.card-actions summary{display:grid;place-items:center;color:var(--c-text-2);cursor:pointer;height:32px;padding:0;list-style:none}
 .card-actions .card-icon-action:hover:not(:disabled),.card-actions summary:hover{color:var(--c-accent)}
 .card-actions .delete-action:hover:not(:disabled){color:var(--c-bad)}

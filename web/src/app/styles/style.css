@@ -218,7 +218,7 @@ code, pre, .mono { font-family: 'Cascadia Mono', Consolas, monospace; }
 .panel-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sub { color: var(--c-muted); font-size: 12px; line-height: 1.65; }
 .muted { color: var(--c-muted); }
-.toolbar { padding: 8px 10px; background: var(--c-panel-2); border: 1px solid var(--c-line); border-radius: var(--radius); }
+.toolbar { padding: 8px 10px; background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--radius); }
 .filters { padding: 8px 10px; background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--radius); }
 .split { display: flex; gap: 12px; min-height: 0; flex: 1; }
 .split > .pane-tree { width: 220px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--radius); overflow: hidden; }
@@ -300,6 +300,26 @@ textarea { padding: 8px; line-height: 1.5; }
 a.metric, a.stat-card { text-decoration: none; color: inherit; transition: border-color 0.15s, box-shadow 0.15s; }
 a.metric:hover, a.stat-card:hover { border-color: var(--c-primary); box-shadow: 0 2px 10px rgba(24, 144, 255, 0.15); }
 
+/* ---------- 总览（hero 卡 + 资源概览矩阵 + 应用入口） ---------- */
+.overview-layout { display: flex; gap: 12px; min-height: 0; align-items: flex-start; }
+.overview-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.overview-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+.overview-hero { padding: 20px 24px 22px; }
+.overview-hero .panel-head { align-items: center; margin-bottom: 12px; }
+.overview-hero-desc { color: var(--c-text-2); font-size: 13px; line-height: 1.85; max-width: 860px; }
+.overview-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.overview-stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; padding: 11px 14px; background: var(--c-panel-2); border: 1px solid var(--c-line-light); border-radius: var(--radius); text-decoration: none; color: inherit; transition: border-color 0.15s; }
+.overview-stat:hover { border-color: var(--c-primary); }
+.overview-stat span { color: var(--c-muted); font-size: 12.5px; }
+.overview-stat strong { font-size: 17px; color: var(--c-text); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.overview-stat strong.unavailable { font-size: 13px; }
+.overview-stat small { grid-column: 1 / -1; color: var(--c-muted); font-size: 11.5px; line-height: 1.6; }
+.overview-apps { display: flex; flex-direction: column; gap: 8px; }
+.overview-apps a { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border: 1px solid var(--c-line); border-radius: var(--radius); color: var(--c-text-2); text-decoration: none; font-size: 13px; background: var(--c-panel); transition: border-color 0.15s, color 0.15s; }
+.overview-apps a::after { content: '\203A'; color: var(--c-line-strong); font-size: 15px; }
+.overview-apps a:hover { border-color: var(--c-primary); color: var(--c-primary); background: var(--c-primary-soft); }
+.overview-apps a:hover::after { color: var(--c-primary); }
+
 /* ---------- 页签 ---------- */
 .tabs { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--c-line); overflow-x: auto; }
 .tabs button { border: 0; background: none; padding: 8px 14px; color: var(--c-text-2); border-bottom: 2px solid transparent; white-space: nowrap; }
@@ -321,7 +341,7 @@ a.metric:hover, a.stat-card:hover { border-color: var(--c-primary); box-shadow: 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .card { background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
 .card:hover { border-color: var(--c-primary); box-shadow: 0 3px 12px rgba(24, 144, 255, 0.15); }
-.card .thumb { width: 100%; height: 108px; object-fit: contain; background: repeating-conic-gradient(#f4f6f9 0% 25%, #e9edf2 0% 50%) 50% / 16px 16px; border-bottom: 1px solid var(--c-line); }
+.card .thumb { width: 100%; height: 108px; object-fit: contain; background: var(--c-panel-2); border-bottom: 1px solid var(--c-line); }
 .card-body { padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .card-body strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-actions { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 11px; border-top: 1px solid var(--c-line); background: var(--c-panel-2); }
@@ -373,6 +393,12 @@ details > summary { cursor: pointer; color: var(--c-primary); margin: 8px 0; fon
 
 @media (max-width: 1100px) {
   :root { --nav-secondary-w: 160px; }
+  .overview-layout { flex-direction: column; }
+  .overview-side { width: auto; align-self: stretch; }
+  .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .overview-stats { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
   .app-body { display: grid; grid-template: minmax(0, 1fr) / var(--nav-primary-w) minmax(0, 1fr); }

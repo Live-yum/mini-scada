@@ -73,15 +73,6 @@ onUnmounted(() => {
 
 <template>
   <div class="page">
-    <div class="page-head">
-      <div>
-        <h1>运行概览</h1>
-      </div>
-      <div class="page-head-actions">
-        <span v-if="state.updatedAt" class="sub">上次更新时间 {{ formatTimeInZone(state.updatedAt, configuredTimeZone) }} · {{configuredTimeZone}}</span>
-        <button class="outline" :disabled="state.loading" @click="refresh">{{ state.loading ? '读取中…' : '刷新' }}</button>
-      </div>
-    </div>
     <div v-if="state.error && !data" class="alert error" role="alert">{{ state.error }}</div>
     <div v-else-if="staleAt" class="alert warn" role="status">
       刷新失败（{{ state.error }}），当前显示 {{ formatTimeInZone(staleAt, configuredTimeZone) }} 的数据，可能已经陈旧。
@@ -89,42 +80,65 @@ onUnmounted(() => {
     <div v-if="warnings.length" class="alert warn" role="status">
       <span v-for="warning in warnings" :key="warning">{{ warning }}</span>
     </div>
-    <p class="sub">开发版：支持仿真、Modbus、MQTT、HTTP JSON 与隔离环境 OPC UA 只读采集；历史写入与组态发布前请核对诊断，请勿用于生产控制。</p>
-    <div class="metrics">
-      <router-link class="metric" to="/connections">
-        <span>采集连接</span>
-        <strong>{{ metrics.known ? metrics.total : (data ? data.connections : '—') }}</strong>
-        <small v-if="metrics.known">{{ connectionSummaryText(metrics) }}</small>
-        <small v-else>{{ data ? '连接分类未加载' : '尚未加载' }}</small>
-      </router-link>
-      <router-link class="metric" to="/points">
-        <span>测点总数</span>
-        <strong>{{ data ? data.points : '—' }}</strong>
-        <small>点击进入测点管理，可批量维护与导入</small>
-      </router-link>
-      <router-link class="metric" to="/settings/historian">
-        <span>历史数据库</span>
-        <strong :class="{ unavailable: historian.tone !== 'good', good: historian.tone === 'good' }">{{ historian.label }}</strong>
-        <small>{{ historian.detail || '历史写入状态与 IoTDB 连接在系统管理中查看' }}</small>
-      </router-link>
-      <router-link class="metric" to="/settings/status">
-        <span>待补传历史</span>
-        <strong>{{ queue.known ? (queue.queued ?? '—') : '未知' }} <template v-if="queue.known">条</template></strong>
-        <small>{{ queue.known ? ((queue.bytes ?? 0) / 1048576).toFixed(1) + ' MiB' : '队列统计不可用' }} · 内存队列 {{ queue.memoryQueued ?? '—' }} / {{ queue.memoryCapacity ?? '—' }} · 队列满丢弃 {{ queue.dropped ?? '—' }} 条</small>
-      </router-link>
-    </div>
-    <div class="split" style="flex: none">
-      <section class="panel" style="flex: 1; min-width: 0">
-        <div class="panel-head">
-          <div>
-            <h2>连接异常与状态未知</h2>
-            <p class="sub">
-              正常连接 {{ metrics.connected ?? '—' }} 个；待处理 {{ attention.loaded ? attention.total : '—' }} 个。
-              <template v-if="attention.truncated">仅显示前 {{ attention.items.length }} 条，其余请在连接管理中查看。</template>
-            </p>
+    <div class="overview-layout">
+      <div class="overview-main">
+        <section class="panel overview-hero">
+          <div class="panel-head">
+            <h1>运行概览</h1>
+            <div class="page-head-actions">
+              <span v-if="state.updatedAt" class="sub">上次更新时间 {{ formatTimeInZone(state.updatedAt, configuredTimeZone) }} · {{configuredTimeZone}}</span>
+              <button class="outline" :disabled="state.loading" @click="refresh">{{ state.loading ? '读取中…' : '刷新' }}</button>
+            </div>
           </div>
-          <router-link class="link-button" to="/connections">连接管理</router-link>
-        </div>
+          <p class="overview-hero-desc">开发版：支持仿真、Modbus、MQTT、HTTP JSON 与隔离环境 OPC UA 只读采集。通过通道接入设备与测点，实时监测采集状态并查看历史趋势。历史写入与组态发布前请核对诊断，请勿用于生产控制。</p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>资源概览</h2></div>
+          <div class="overview-stats">
+            <router-link class="overview-stat" to="/connections">
+              <span>采集连接</span>
+              <strong>{{ metrics.known ? metrics.total : (data ? data.connections : '—') }}</strong>
+              <small v-if="metrics.known">{{ connectionSummaryText(metrics) }}</small>
+              <small v-else>{{ data ? '连接分类未加载' : '尚未加载' }}</small>
+            </router-link>
+            <router-link class="overview-stat" to="/points">
+              <span>测点总数</span>
+              <strong>{{ data ? data.points : '—' }}</strong>
+              <small>点击进入测点管理，可批量维护与导入</small>
+            </router-link>
+            <router-link class="overview-stat" to="/settings/historian">
+              <span>历史数据库</span>
+              <strong :class="{ unavailable: historian.tone !== 'good', good: historian.tone === 'good' }">{{ historian.label }}</strong>
+              <small>{{ historian.detail || '历史写入状态与 IoTDB 连接在系统管理中查看' }}</small>
+            </router-link>
+            <router-link class="overview-stat" to="/settings/status">
+              <span>待补传历史</span>
+              <strong>{{ queue.known ? (queue.queued ?? '—') + ' 条' : '未知' }}</strong>
+              <small>{{ queue.known ? ((queue.bytes ?? 0) / 1048576).toFixed(1) + ' MiB' : '队列统计不可用' }} · 内存队列 {{ queue.memoryQueued ?? '—' }} / {{ queue.memoryCapacity ?? '—' }} · 队列满丢弃 {{ queue.dropped ?? '—' }} 条</small>
+            </router-link>
+            <router-link class="overview-stat" to="/settings/status">
+              <span>采集器状态</span>
+              <strong>{{ collectorText }}</strong>
+              <small>采集服务运行状态，重启与日志在运行状态中查看</small>
+            </router-link>
+            <router-link class="overview-stat" to="/connections">
+              <span>待处理连接</span>
+              <strong>{{ attention.loaded ? attention.total : '—' }}</strong>
+              <small>异常或状态未知的连接，正常 {{ metrics.connected ?? '—' }} 个</small>
+            </router-link>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>连接异常与状态未知</h2>
+              <p class="sub">
+                正常连接 {{ metrics.connected ?? '—' }} 个；待处理 {{ attention.loaded ? attention.total : '—' }} 个。
+                <template v-if="attention.truncated">仅显示前 {{ attention.items.length }} 条，其余请在连接管理中查看。</template>
+              </p>
+            </div>
+            <router-link class="link-button" to="/connections">连接管理</router-link>
+          </div>
         <div v-if="!attention.items.length" class="empty-state">
           <span class="empty-icon" aria-hidden="true">◇</span>
           <p v-if="!attention.loaded">{{ state.loading ? '正在读取连接…' : '连接状态尚未加载。' }}</p>
@@ -145,22 +159,27 @@ onUnmounted(() => {
             </tbody>
           </table>
         </div>
-      </section>
-      <section class="panel" style="width: 300px; flex: none">
-        <div class="panel-head"><h2>快捷入口</h2></div>
-        <div class="quick" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch">
-          <router-link class="link-button" to="/connections">连接管理</router-link>
-          <router-link class="link-button" to="/points">测点管理</router-link>
-          <router-link class="link-button" to="/points/import">点表导入</router-link>
-          <router-link class="link-button" to="/alarms">报警管理</router-link>
-          <router-link class="link-button" to="/realtime">实时数据</router-link>
-          <router-link class="link-button" to="/history">历史趋势</router-link>
-          <router-link class="link-button" to="/screens">画面管理</router-link>
-          <router-link class="link-button" to="/settings/status">运行状态与日志</router-link>
-        </div>
-        <p class="sub" style="margin-top: 12px">采集器状态：{{ collectorText }}</p>
-        <p class="sub">只读边界：控制写入、下发与任意脚本不在本系统范围内。</p>
-      </section>
+        </section>
+      </div>
+      <aside class="overview-side">
+        <section class="panel">
+          <div class="panel-head"><h2>应用入口</h2></div>
+          <div class="overview-apps">
+            <router-link to="/connections">连接管理</router-link>
+            <router-link to="/points">测点管理</router-link>
+            <router-link to="/points/import">点表导入</router-link>
+            <router-link to="/alarms">报警管理</router-link>
+            <router-link to="/realtime">实时数据</router-link>
+            <router-link to="/history">历史趋势</router-link>
+            <router-link to="/screens">画面管理</router-link>
+            <router-link to="/settings/status">运行状态与日志</router-link>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>采集器状态</h2></div>
+          <p class="sub">当前状态：{{ collectorText }}。只读边界：控制写入、下发与任意脚本不在本系统范围内。</p>
+        </section>
+      </aside>
     </div>
   </div>
 </template>
