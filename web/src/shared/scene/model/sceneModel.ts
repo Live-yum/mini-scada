@@ -339,15 +339,15 @@ function buildModel(compiled: CompiledScene, samples: SceneSamples, dynamic: boo
 
 // 编译计划可能读取变化测点样本的槽位。
 function affectedSlots(compiled: CompiledScene, samples: SceneSamples, changedPointIDs: Iterable<string> | string | null | undefined): Set<number> {
+ const slots = new Set<number>()
+ const index = compiled.pointToSlots
+ if (index.size === 0) return slots
  const changed = changedSamplePointIDs(compiled.lastSamples, samples)
  if (typeof changedPointIDs === 'string') {
   if (changedPointIDs) changed.add(changedPointIDs)
  } else if (changedPointIDs !== null && changedPointIDs !== undefined && typeof changedPointIDs[Symbol.iterator] === 'function') {
   for (const id of changedPointIDs) if (typeof id === 'string' && id) changed.add(id)
  }
- const slots = new Set<number>()
- const index = compiled.pointToSlots
- if (index.size === 0) return slots
  for (const id of changed) {
   const mapped = index.get(id)
   if (mapped === undefined) continue
@@ -401,6 +401,11 @@ function buildModelDelta(compiled: CompiledScene, samples: SceneSamples, changed
  rememberBuild(compiled, model, true, slotIssues, samples)
  return model
 }
+
+// Empty explicit hints select the incremental path while keeping the compiled
+// baseline comparison authoritative. Runtime callers already use immutable
+// snapshots and don't need to precompute the same changed IDs themselves.
+export const COMPARE_RUNTIME_SAMPLES: readonly string[] = Object.freeze([])
 
 export function buildSceneModel(value: unknown, samples: SceneSamples = {}, dynamic = true, changedPointIDs?: Iterable<string> | string | null): SceneModel | null {
  const scene = obj(value)

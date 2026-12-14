@@ -6,7 +6,7 @@ import {dirname,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {build} from 'esbuild'
 import {parse,compileScript} from '@vue/compiler-sfc'
-import {createRenderer,defineComponent,h,nextTick,ref} from 'vue'
+import {createRenderer,defineComponent,h,nextTick,ref,shallowRef} from 'vue'
 
 // F-03: the runtime page must build the shared scene model once per samples snapshot
 // and share it between the drawing component and the selection/navigation guards.
@@ -236,7 +236,11 @@ test('RuntimeScene 未收到 model 时保留组件内增量构建（兼容独立
  globalThis.__standaloneModels=[]
  try{
   const scene={canvas:{width:100,height:100},layers:[{id:'main'}],objects:[{id:'a',type:'rect',layerId:'main',transform:[1,0,0,1,0,0],geometry:{width:10,height:10},style:{fill:'#123456'},bindings:[{property:'visible',op:'bool',pointIds:[point]}],actions:[]}]}
-  const sceneRef=ref(scene),samplesRef=ref({[point]:sample(true)})
+  let beforeScans=0, afterScans=0
+  const countedSamples=(value,count)=>new Proxy({[point]:sample(value)},{
+   ownKeys(target){count();return Reflect.ownKeys(target)}
+  })
+  const sceneRef=ref(scene),samplesRef=shallowRef(countedSamples(true,()=>beforeScans++))
   const Host=defineComponent({setup(){return()=>h(RuntimeScene,{scene:sceneRef.value,samples:samplesRef.value,slug:'demo',version})}})
   const host=new Node('root'),app=renderer.createApp(Host)
   app.mount(host);await settle()
@@ -244,11 +248,13 @@ test('RuntimeScene 未收到 model 时保留组件内增量构建（兼容独立
   assert.ok(models.length>=1,'独立使用必须构建模型')
   const first=models[models.length-1]
   assert.equal(first.shapes.length,1)
-  samplesRef.value={[point]:sample(false)}
+  beforeScans=0
+  samplesRef.value=countedSamples(false,()=>afterScans++)
   await settle()
   const next=globalThis.__standaloneModels[globalThis.__standaloneModels.length-1]
   assert.equal(next.shapes[0].visible,false,'样本变化必须走组件内增量构建')
   assert.equal(next.baseModel,first,'组件内构建必须以上次模型为 delta 基准')
+  assert.deepEqual([beforeScans,afterScans],[1,1],'每张样本表只由模型构建器枚举一次')
  }finally{
   if(original.document===undefined)delete globalThis.document;else globalThis.document=original.document
   if(original.models===undefined)delete globalThis.__standaloneModels;else globalThis.__standaloneModels=original.models
