@@ -579,10 +579,13 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .library-directories>button{padding-left:40px}
 .catalog-parent .catalog-root{padding-left:1px}
 .preset-list{padding:4px}
-.tiles .preset-card{height:calc(var(--tile-size) + 16px);border:0;background:transparent}
+.tiles .preset-card{height:calc(var(--tile-size) + 16px);border:0;background:transparent;position:relative}
 .tiles .preset-icon{border:0;background:none;font-size:26px;width:36px;height:36px}
 .tiles .component-text strong{font-size:12px;font-weight:400}
-.tiles .preset-card:hover:enabled,.tiles .preset-card[aria-pressed=true]{background:var(--c-primary-soft)}
+/* 参考站条目风格：hover 显示深灰「+」徽标，选中为蓝框+蓝字（与 hover 底色区分） */
+.tiles .preset-card:hover:enabled::after{content:'+';position:absolute;top:3px;right:3px;width:15px;height:15px;border-radius:50%;background:#565656;color:#fff;font-size:11px;font-weight:600;line-height:15px;text-align:center;pointer-events:none}
+.tiles .preset-card[aria-pressed=true]{background:transparent;border:1px solid var(--c-primary);color:var(--c-primary)}
+.tiles .preset-card[aria-pressed=true] .component-text strong{color:var(--c-primary)}
 .left-body:has(.library-directories) .kv{margin:6px}
 .preset-card .preset-preview{width:32px;height:32px;flex:none;pointer-events:none}
 .tiles .preset-preview{width:calc(var(--tile-size)*.7);height:calc(var(--tile-size)*.7)}

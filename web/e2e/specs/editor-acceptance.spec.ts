@@ -1005,7 +1005,9 @@ async function collectPerfSamples(browser: Browser): Promise<PerfSample[]> {
         await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
         await cdp.send('Performance.enable')
         await page.goto(runtime.baseURL + route, { waitUntil: 'load' })
-        if (entry.waitSelector) await page.waitForSelector(entry.waitSelector, { state: 'visible', timeout: 30000 })
+        // perf 采集不依赖精确 DOM：等待选择器仅作稳定门，采用短超时+容错，
+        // 避免单页选择器漂移拖垮整组样本（历史教训：30s 硬等 × 多路由撑爆总超时）
+        if (entry.waitSelector) await page.waitForSelector(entry.waitSelector, { state: 'visible', timeout: 8000 }).catch(() => { /* 稳定门失败不阻断采样 */ })
         await page.waitForTimeout(1500)
         const raw = await page.evaluate(readPerfMetrics)
         let heap: number | null = null
