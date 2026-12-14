@@ -3,6 +3,8 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef
 import { request, type Connection, type DeviceLabel, type Page, type Point, type Sample } from '../../../shared/api/client'
 import { ArrowLeft, ArrowRight, Clock, Close, Download, FolderOpened, FullScreen, Grid, RefreshRight, Search, Timer, TrendCharts, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { ElConfigProvider } from 'element-plus/es/components/config-provider/index'
+import { ElEmpty } from 'element-plus/es/components/empty/index'
+import 'element-plus/es/components/empty/style/css'
 import { ElPagination } from 'element-plus/es/components/pagination/index'
 import { ElInputNumber } from 'element-plus/es/components/input-number/index'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -432,7 +434,7 @@ onUnmounted(() => {
         <p v-if="rangeError" class="alert warning" role="alert">{{rangeError}}，已恢复之前的范围。<button class="text-button" @click="rangeError=''">关闭</button></p>
         <p v-if="live && !duration" class="alert warning" role="alert">时间范围至少为 1 分钟。</p>
         <MonitorTrend v-else-if="trendPoint" ref="trend" :key="trendPoint.id" :point="trendPoint" :minutes="duration" :range="historyRange" :live="live" :sample="samples[trendPoint.id]" :as-table="asTable" @range="setDuration" @close="trendPoint = null" />
-        <p v-else class="monitor-chart-empty">选择下方测点的趋势图查看{{ live ? '实时' : '历史' }}数据。</p>
+        <div v-else class="monitor-chart-empty"><ElEmpty :description="'选择下方测点的趋势图查看' + (live ? '实时' : '历史') + '数据。'" /></div>
       </section>
       <div class="monitor-splitter" role="separator" tabindex="0" aria-label="调整趋势区域高度" aria-orientation="horizontal" aria-valuemin="30" aria-valuemax="70" :aria-valuenow="chartPercent"
         @pointerdown="resizeChart" @pointermove="resizeChart" @dblclick="chartPercent = 52.3" @keydown.enter="chartPercent = 52.3"
