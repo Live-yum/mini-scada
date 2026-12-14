@@ -49,7 +49,7 @@ function toggle(e:Event){
       <div class="filters">
         <label>等级 <select v-model="severity" @change="load()"><option value="">全部</option><option value="critical">严重</option><option value="warning">预警</option><option value="info">提示</option></select></label>
         <label>确认 <select v-model="ack" @change="load()"><option value="">全部</option><option value="pending">待确认</option><option value="acknowledged">已确认</option></select></label>
-        <button type="button" :disabled="busy" @click="load()">刷新当前报警</button>
+        <button class="outline" type="button" :disabled="busy" @click="load()">刷新当前报警</button>
       </div>
       <p v-if="error" role="alert">{{error}}</p>
       <p v-else-if="!busy&&!rows.length">没有符合条件的活动报警</p>
@@ -62,12 +62,12 @@ function toggle(e:Event){
               <td>{{row.pointCode}} · {{row.pointName}}{{row.pointArchived?'（点位已归档）':''}}</td>
               <td>{{local(row.activatedAt)}}</td>
               <td>{{row.acknowledged?'已确认，仍在报警':'待确认'}}</td>
-              <td><button type="button" @click="emit('inspect',row)">查看事件</button></td>
+              <td><button class="text-button" type="button" @click="emit('inspect',row)">查看事件</button></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <button v-if="cursor" type="button" :disabled="busy" @click="load(true)">更多当前报警</button>
+      <button v-if="cursor" class="outline" type="button" :disabled="busy" @click="load(true)">更多当前报警</button>
     </section>
   </details>
 </template>

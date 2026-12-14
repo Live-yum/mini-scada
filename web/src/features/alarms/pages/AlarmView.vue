@@ -216,14 +216,14 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
 
 <template>
   <section class="alarm-page" aria-label="报警管理">
-    <header><h2>报警管理</h2><button type="button" :disabled="writing" @click="editing = !editing">{{ editing ? '收起' : '新建规则' }}</button></header>
+    <header><h2>报警管理</h2><button class="primary" type="button" :disabled="writing" @click="editing = !editing">{{ editing ? '收起' : '新建规则' }}</button></header>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="status" role="status">{{ status }}</p>
     <div ref="activePanel"><ActiveAlarmsOverview @inspect="inspectActive"/></div>
-    <section v-if="editing" class="alarm-box" aria-label="新建规则">
+    <section v-if="editing" class="panel" aria-label="新建规则">
       <form class="controls" @submit.prevent="loadPoints()">
         <label>搜索点位 <input v-model="search" maxlength="60" /></label>
-        <button type="submit" :disabled="loadingPoints">搜索</button>
+        <button class="outline" type="submit" :disabled="loadingPoints">搜索</button>
       </form>
       <form class="controls" @submit.prevent="create">
         <label>规则类型 <select v-model="comparator" @change="pointId = ''; threshold = ''; target = true; duration = deadband = maxGap = 0; error = ''"><option value="high">高限</option><option value="low">低限</option><option value="boolean">布尔</option><option value="stale">点位过期</option><option value="mqtt_link">MQTT 通信中断</option><option value="modbus_tcp_link">Modbus TCP 通信中断</option><option value="opcua_link">OPC UA 会话中断</option></select></label>
@@ -242,27 +242,27 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
         <label>持续时间（ms） <input v-model.number="duration" type="number" min="0" max="86400000" required /></label>
         <label>最大采样间隔（ms） <input v-model.number="maxGap" type="number" min="0" max="86400000" required /></label>
         </template>
-        <button type="submit" :disabled="writing">保存规则</button>
+        <button class="primary" type="submit" :disabled="writing">保存规则</button>
       </form>
     </section>
     <div class="alarm-grid">
-      <section class="alarm-box" aria-label="报警规则">
+      <section class="panel" aria-label="报警规则">
         <h3>规则</h3>
-        <p v-if="!rules.length && !loadingRules">暂无规则</p>
-        <ul>
+        <p v-if="!rules.length && !loadingRules" class="empty">暂无规则</p>
+        <ul class="rule-list">
           <li v-for="rule in rules" :key="rule.id">
             <button :aria-pressed="selected?.id === rule.id" type="button" @click="select(rule)">
               {{ pointNames.get(rule.pointId) || rule.pointId.slice(0, 8) }} · {{ rowText(rule) }} <span class="severity-tag" :data-severity="rule.severity">{{alarmSeverityLabel(rule.severity)}}</span>{{ rule.pointArchived ? '（已归档）' : '' }}
             </button>
           </li>
         </ul>
-        <button v-if="nextRule" type="button" :disabled="loadingRules" @click="loadRules(true)">更多规则</button>
+        <button v-if="nextRule" class="outline" type="button" :disabled="loadingRules" @click="loadRules(true)">更多规则</button>
       </section>
-      <section class="alarm-box events-box" aria-label="报警事件">
-        <header ref="eventPanel"><h3>事件 <span v-if="selected" class="severity-tag" :data-severity="selected.severity">{{alarmSeverityLabel(selected.severity)}}</span></h3><button v-if="selected" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id)">刷新</button></header>
+      <section class="panel events-box" aria-label="报警事件">
+        <header ref="eventPanel"><h3>事件 <span v-if="selected" class="severity-tag" :data-severity="selected.severity">{{alarmSeverityLabel(selected.severity)}}</span></h3><button v-if="selected" class="outline" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id)">刷新</button></header>
         <div v-if="selected?.configurationVersion" class="rule-configuration">
           <span>{{ selected.enabled ? '规则已启用' : '规则已停用' }}</span>
-          <button type="button" :disabled="writing || (selected.pointArchived && !selected.enabled)" @click="changeRuleEnabled">
+          <button class="outline" type="button" :disabled="writing || (selected.pointArchived && !selected.enabled)" @click="changeRuleEnabled">
             {{ selected.enabled ? '停用规则' : '启用规则' }}
           </button>
         </div>
@@ -270,22 +270,22 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
           <select v-model="eventKind" aria-label="历史状态"><option value="">全部状态</option><option v-for="(label,key) in states" :key="key" :value="key">{{label}}</option></select>
           <template v-if="activationTime">
             <span>{{ activation ? '关联触发 #'+activation : '尚未加载对应触发记录' }}</span>
-            <button @click="select(selected)">全部事件</button>
-            <button @click="activePanel?.scrollIntoView({block:'start'})">返回当前报警</button>
+            <button class="outline" @click="select(selected)">全部事件</button>
+            <button class="outline" @click="activePanel?.scrollIntoView({block:'start'})">返回当前报警</button>
           </template>
         </div>
-        <p v-if="!selected">请选择规则</p>
-        <p v-else-if="!shownEvents.length && !loadingEvents">暂无事件（当前已加载范围）</p>
-        <table v-else aria-label="事件历史">
+        <p v-if="!selected" class="empty">请选择规则</p>
+        <p v-else-if="!shownEvents.length && !loadingEvents" class="empty">暂无事件（当前已加载范围）</p>
+        <table v-else class="data-table" aria-label="事件历史">
           <thead><tr><th scope="col">序号</th><th scope="col">状态</th><th scope="col">时间</th><th scope="col">关联激活</th><th scope="col">操作</th></tr></thead>
           <tbody>
             <tr v-for="item in shownEvents" :key="item.sequence">
               <td>{{ item.sequence }}</td><td>{{ states[item.kind] }}<span v-if="item.kind==='activated' && recovered.has(item.sequence)"> · 已恢复</span></td><td>{{ eventDate(item.occurredAt) }}</td><td>{{ item.activationSequence || '—' }}</td>
-              <td><button v-if="item.kind === 'activated' && !acknowledged.has(item.sequence)" type="button" :disabled="!!acking || loadingEvents" @click="ack(item)">确认 #{{ item.sequence }}</button><span v-else-if="item.kind === 'activated'">已确认</span><span v-else>{{ item.actor || '—' }}</span></td>
+              <td><button v-if="item.kind === 'activated' && !acknowledged.has(item.sequence)" class="text-button" type="button" :disabled="!!acking || loadingEvents" @click="ack(item)">确认 #{{ item.sequence }}</button><span v-else-if="item.kind === 'activated'">已确认</span><span v-else>{{ item.actor || '—' }}</span></td>
             </tr>
           </tbody>
         </table>
-        <button v-if="nextEvent && selected" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id, true)">更多事件</button>
+        <button v-if="nextEvent && selected" class="outline" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id, true)">更多事件</button>
       </section>
     </div>
   </section>
@@ -302,14 +302,13 @@ header { justify-content: space-between; }
 h2, h3, p { margin: 0; }
 .controls label { display: grid; gap: 4px; }
 .controls + .controls { margin-top: 12px; }
-.alarm-grid { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); gap: 12px; }
-.alarm-box { display: grid; align-content: start; gap: 10px; border: 1px solid var(--c-line); border-radius: var(--radius-lg); padding: 12px; min-width: 0; }
-.alarm-box ul { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
-.alarm-box li button { width: 100%; text-align: left; }
-.alarm-box li button[aria-pressed="true"] { font-weight: 700; }
+.alarm-grid { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); gap: 12px; align-items: start; }
+.alarm-grid > .panel { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.rule-list { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
+.rule-list li button { width: 100%; text-align: left; padding: 7px 8px; border: 0; background: none; border-radius: var(--radius); color: var(--c-text-2); font-size: 12.5px; line-height: 1.5; }
+.rule-list li button:hover { background: var(--c-panel-2); }
+.rule-list li button[aria-pressed="true"] { background: var(--c-primary-soft); color: var(--c-primary-active); font-weight: 600; }
 .events-box { overflow: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-td, th { text-align: left; padding: 6px; }
-tr + tr { border-top: 1px solid var(--c-line); }
+.events-box table { font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) { .alarm-grid { grid-template-columns: 1fr; } }
 </style>
