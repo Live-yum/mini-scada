@@ -160,11 +160,11 @@ function selectGroup(direction: 'parent' | 'children') { emit('select-group', di
 .inspector-body :deep(:is(input[type=number],input[type=text],input:not([type]),select)){min-height:32px}
 .inspector-body :deep(:is(input,select,textarea,summary):focus-visible){outline:2px solid var(--c-primary);outline-offset:1px}
 .panel-collapse{border:1px solid transparent;background:transparent;color:var(--c-muted);padding:3px 6px;border-radius:var(--radius);margin-left:auto;font-size:12px;line-height:1;flex:none}
-.panel-collapse:hover{background:var(--c-primary-soft);color:var(--c-primary)}
+.panel-collapse:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
-.property-tools{display:flex;align-items:center;padding:3px 6px;gap:3px;height:36px;flex:none;color:#409eff}
+.property-tools{display:flex;align-items:center;padding:3px 6px;gap:3px;height:36px;flex:none;color:var(--c-primary)}
 .property-tools button{display:grid;place-items:center;flex:none;width:22px;height:26px;padding:0;border:0;background:none;color:#345775}
-.property-tools button:hover:enabled{background:var(--c-primary-soft);color:var(--c-primary)}
+.property-tools button:hover:enabled{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .property-tools button:disabled{opacity:.25}
 .property-tools svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.5;fill:none;flex:none}
 .property-tools input{margin-left:auto;width:34%;min-width:0;height:28px;border:1px solid var(--c-line)}
@@ -180,7 +180,7 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .canvas-properties h2 button[aria-expanded=false]::before{transform:rotate(-45deg)}
 .canvas-properties dd>input[type=number],.canvas-properties dd>select,.property-tools input{min-height:28px;border-radius:0}
 
-.property-tools button[aria-pressed=true]{color:#409eff}
+.property-tools button[aria-pressed=true]{color:var(--c-primary)}
 .simplified .canvas-properties dl>div:has(#canvas-inline-overflow),
 .simplified .canvas-properties dl>div:has(#canvas-inline-align),
 .simplified :deep(.advanced-field-group){display:none}

@@ -61,13 +61,13 @@ onBeforeUnmount(()=>gate.cancel())
 </template>
 
 <style scoped>
-.runtime-object-alarms{border-top:1px solid #dbe3e8;margin-top:8px;padding-top:7px}
+.runtime-object-alarms{border-top:1px solid var(--c-line);margin-top:8px;padding-top:7px}
 .heading{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .heading h3{margin:0;margin-inline-end:auto}
 ul{padding-inline-start:1.25em}
 time{display:block;font-variant-numeric:tabular-nums}
-.severity-tag{font-size:11px;border:1px solid #b9c8d1;border-radius:3px;padding:1px 4px}
+.severity-tag{font-size:11px;border:1px solid var(--c-line-strong);border-radius:3px;padding:1px 4px}
 .severity-tag[data-severity="warning"]{color:var(--status-warning-ink,#724b10);background:var(--status-warning-surface,#fff4df)}
 .severity-tag[data-severity="critical"]{color:var(--status-invalid-ink,#992529);background:var(--status-invalid-surface,#fff0f0)}
-small{color:#506779;font-variant-numeric:tabular-nums}
+small{color:var(--c-text-2);font-variant-numeric:tabular-nums}
 </style>

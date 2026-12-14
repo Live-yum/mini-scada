@@ -1080,7 +1080,7 @@ function renderSelectionOverlays(){
   return {
    boxes:sceneSelectionBoxes(document,ids),
    selectionEditable:flags.length>0&&flags.every(o=>objectEditable(document,o)&&o.visible!==false&&o.locked!==true),
-   selectionStroke:flags.some(o=>objectReadonly(document,o))?'#b26a00':'#1674ca',
+   selectionStroke:flags.some(o=>objectReadonly(document,o))?'#b26a00':'#1373cc',
   }
  })
  for(const box of boxes){
@@ -1105,7 +1105,7 @@ function renderSelectionOverlays(){
    const angle=Math.atan2(fy-.5,fx-.5)+point.rotation*Math.PI/180
    const cursor=['ew-resize','nwse-resize','ns-resize','nesw-resize'][(Math.round(angle*4/Math.PI)%4+4)%4]
    const handle=new Rect({x:point.x-half,y:point.y-half,width:2*half,height:2*half,cursor,
-    fill:'#ffffff',stroke:'#409eff',strokeWidth:1/zoom.value,hittable:true,draggable:true})
+    fill:'#ffffff',stroke:'#1890ff',strokeWidth:1/zoom.value,hittable:true,draggable:true})
    grips.push({fx,fy,handle})
    const resized=()=>resizeRotatedObject(object,num(handle.x)+half,num(handle.y)+half,fx,fy)
    handle.on(LeaferDragEvent.DRAG,()=>{
@@ -1127,7 +1127,7 @@ function renderSelectionOverlays(){
  if(boxes.length>1&&selectionEditable){
   const bounds=selectionBounds(document.objects,ids)
   if(bounds){
-   const multiHandle=new Rect({x:bounds.x+bounds.width-4,y:bounds.y+bounds.height-4,width:8,height:8,fill:'#2f6fed',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+   const multiHandle=new Rect({x:bounds.x+bounds.width-4,y:bounds.y+bounds.height-4,width:8,height:8,fill:'#1890ff',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
    const outlines=new Map(boxes.map((box,i)=>[box.id,selectionOverlayShapes[i]]))
    multiHandle.on(LeaferDragEvent.DRAG,()=>readScene(document,()=>{
     const x=(num(multiHandle.x)+4-bounds.x)/Math.max(1,bounds.width)
@@ -1159,7 +1159,7 @@ function renderSelectionOverlays(){
   if(bezierPositions){
    for(const point of bezierPositions){
     const control=point.key==='control1'||point.key==='control2'
-    const handle=new Ellipse({x:point.x-4,y:point.y-4,width:8,height:8,fill:control?'#2f6fed':'#1674ca',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+    const handle=new Ellipse({x:point.x-4,y:point.y-4,width:8,height:8,fill:control?'#1890ff':'#1373cc',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
     const moved=()=>moveBezierPoint(object,point.key,num(handle.x)+4,num(handle.y)+4)
     handle.on(LeaferDragEvent.DRAG,()=>readScene(document,()=>{
      const next=moved()
@@ -1171,13 +1171,13 @@ function renderSelectionOverlays(){
   }
   const handlePosition=object?rotationHandlePosition(object):null
   if(handlePosition){
-   const rotator=new Ellipse({x:handlePosition.x-4,y:handlePosition.y-4,width:8,height:8,fill:'#2f6fed',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+   const rotator=new Ellipse({x:handlePosition.x-4,y:handlePosition.y-4,width:8,height:8,fill:'#1890ff',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
    rotator.on(LeaferDragEvent.END,()=>commitGeometryHandle(document,boxes[0].id,current=>pointerRotation(current,num(rotator.x)+4,num(rotator.y)+4)))
    addOverlay(rotator,true)
   }
   const pivotPoint=object?objectPivotPoint(object):null
   if(pivotPoint){
-   const marker=new Ellipse({x:pivotPoint.x-5,y:pivotPoint.y-5,width:10,height:10,fill:'#1674ca',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
+   const marker=new Ellipse({x:pivotPoint.x-5,y:pivotPoint.y-5,width:10,height:10,fill:'#1373cc',stroke:'#ffffff',strokeWidth:1,hittable:true,draggable:true})
    // The rotation pivot can cover the exact center of a selected text box.
    // Double-click there edits the text; dragging still repositions the pivot.
    if(object?.type==='text')marker.on(LeaferPointerEvent.DOUBLE_TAP,()=>startInlineText(object))
@@ -1216,7 +1216,7 @@ function finishPipe(waypoints:AnchoredPipeWaypoint[]){
  if(topology&&direct)topology.routing='direct'
  const style=pipeMode.value==='orthogonal'?{stroke:'#476b86',strokeWidth:3}
   :pipeMode.value==='edge'?{stroke:'#888888',strokeWidth:1}
-  :{stroke:'#56aaf7',strokeWidth:10,pipeBand:true,dashPattern:[20,30]}
+  :{stroke:'#40a9ff',strokeWidth:10,pipeBand:true,dashPattern:[20,30]}
  const object={id,type:'polyline',layerId:layer.id,z:index,...path,...(topology?{pipeTopology:topology}:{}),style,bindings:[],actions:[]}
  pipeArmed.value=false
  commitAppendedObjects([object],true,true)
@@ -1917,7 +1917,7 @@ onBeforeUnmount(()=>{
 .canvas-menu{position:fixed;inset:auto;margin:0;width:200px;max-height:calc(100dvh - 12px);overflow:auto;padding:4px 0;border:1px solid var(--c-line-strong);background:var(--c-panel);color:var(--c-text);box-shadow:0 4px 14px #14294726}
 .canvas-menu button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:30px;background:transparent;color:inherit;border:none;border-radius:0;padding:0 14px;font:13px var(--font)}
 .canvas-menu button.divider{border-top:1px solid var(--c-line);margin-top:4px;padding-top:4px;min-height:34px}
-.canvas-menu button:enabled:is(:hover,:focus-visible){background:var(--c-primary-soft);color:var(--c-primary);outline:none}
+.canvas-menu button:enabled:is(:hover,:focus-visible){background:var(--c-primary-soft);color:var(--c-primary-active);outline:none}
 .canvas-menu kbd{font:12px var(--font);color:var(--c-muted)}
 .editor-center{container-type:inline-size;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--c-panel)}
 .canvas-docs{min-width:0;overflow:hidden}.canvas-strip{flex:none;display:flex;align-items:center;gap:10px;height:32px;padding:0 6px 0 0;background:white;border-bottom:1px solid var(--c-line);min-width:0}
@@ -1928,7 +1928,7 @@ onBeforeUnmount(()=>{
 .ruler-h{grid-column:2;grid-row:1}
 .ruler-v{grid-column:1;grid-row:2}
 .canvas-scroll{grid-column:2;grid-row:2;position:relative;overflow:auto;min-width:0;min-height:0;background:#fff;overscroll-behavior:contain}
-.canvas-scroll:focus-visible{outline:2px solid var(--c-accent, #1990ff);outline-offset:-2px}
+.canvas-scroll:focus-visible{outline:2px solid var(--c-accent, #1890ff);outline-offset:-2px}
 .canvas-scroll.pan-cursor{cursor:grab}
 .canvas-scroll.pan-cursor:active{cursor:grabbing}
 .canvas-stage{width:max-content;min-width:100%;overflow:clip}
@@ -1960,18 +1960,18 @@ onBeforeUnmount(()=>{
 .panel-resizer:hover{background:var(--c-primary-soft)}
 .panel-resizer:hover::after{background:var(--c-primary)}
 .panel-rail{width:100%;flex:1;display:grid;place-items:center;border:0;background:transparent;color:var(--c-text-2);font-size:15px;cursor:pointer}
-.panel-rail:hover{background:var(--c-primary-soft);color:var(--c-primary)}
+.panel-rail:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .editor-left.collapsed,.editor-right.collapsed{overflow:hidden;min-width:0}
 .canvas-marquee{position:absolute;z-index:5;border:1px dashed var(--c-primary);background:rgba(47,111,237,.14);pointer-events:none}
 .canvas-lasso{position:absolute;left:0;top:0;z-index:5;pointer-events:none;overflow:visible}
-.canvas-lasso polyline{fill:rgba(47,111,237,.08);stroke:var(--c-primary);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.canvas-lasso polyline{fill:rgba(24,144,255,.08);stroke:var(--c-primary);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
 /* 无法绘制占位 */
 .canvas-placeholders{position:absolute;inset:0;pointer-events:none;z-index:4}
 .canvas-placeholder{position:absolute;width:18px;height:18px;display:grid;place-items:center;border:1px dashed #b26a00;border-radius:3px;background:rgba(178,106,0,.14);color:#8a5200;font-size:11px;font-weight:700;pointer-events:auto;cursor:pointer}
 .canvas-placeholder:hover{background:rgba(178,106,0,.28)}
 /* 画面设置入口与透明画布 */
 .doc-tab-settings{flex:none;margin-left:8px;border:1px solid var(--c-line);background:var(--c-panel);color:var(--c-text-2);border-radius:var(--radius);padding:2px 8px;line-height:1.6;white-space:nowrap}
-.doc-tab-settings:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary)}
+.doc-tab-settings:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary-active)}
 .canvas.canvas-transparent{background:repeating-conic-gradient(#f4f6f9 0% 25%,#e9edf2 0% 50%) 50%/16px 16px}
 .canvas-settings{width:min(420px,100%)}
 .canvas-settings-form{display:grid;gap:10px}
@@ -1981,6 +1981,6 @@ onBeforeUnmount(()=>{
 .canvas-settings-form input[type=color]{height:34px;padding:2px}
 .canvas-settings-form input[type=checkbox]{width:auto;margin:0}
 .canvas-settings-form .alert{margin:0}
-.canvas-strip-label{max-width:45%;overflow:hidden;text-overflow:ellipsis;background:var(--c-primary);color:white;line-height:32px;padding:0 12px;font-weight:400}
+.canvas-strip-label{max-width:45%;overflow:hidden;text-overflow:ellipsis;background:var(--c-primary-active);color:white;line-height:32px;padding:0 12px;font-weight:400}
 .canvas-workspace.no-rulers{grid-template-columns:0 minmax(0,1fr);grid-template-rows:0 minmax(0,1fr)}.no-rulers .ruler-corner,.no-rulers .ruler-h,.no-rulers .ruler-v{visibility:hidden}
 </style>

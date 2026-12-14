@@ -99,8 +99,8 @@ function checkField(event:Event){
     <div class="form-head">
       <strong :title="objectTitle">{{objectTitle}}</strong>
       <p class="sub">{{typeLabel(selected.type)}} · 图层 {{layerName}}</p>
-      <details class="advanced-field-group identity-detail">
-        <summary>对象标识</summary><code>{{selected.id}}</code>
+      <details class="advanced-field-group identity-detail" open>
+        <summary>对象标识</summary><code class="mono">{{selected.id}}</code>
       </details>
     </div>
     <section class="form-section">
@@ -168,8 +168,8 @@ function checkField(event:Event){
     <div class="form-head">
       <strong :title="objectTitle">{{objectTitle}}</strong>
       <p class="sub">{{selectedGroupBox?'组合对象':'只读图元'}} · 图层 {{layerName}}</p>
-      <details class="advanced-field-group identity-detail">
-        <summary>对象标识</summary><code>{{selected.id}}</code>
+      <details class="advanced-field-group identity-detail" open>
+        <summary>对象标识</summary><code class="mono">{{selected.id}}</code>
       </details>
     </div>
     <p class="alert warning readonly-banner">{{selectedGroupBox?'':'只读：'}}{{selectedReadonlyText}}</p>

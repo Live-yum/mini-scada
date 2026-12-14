@@ -140,7 +140,7 @@ onBeforeUnmount(cancel)
 .mini-shape{vector-effect:non-scaling-stroke}
 .mini-image{fill:var(--c-line);stroke:var(--c-line-strong);vector-effect:non-scaling-stroke}
 .mini-text{font-family:var(--font)}
-.mini-view{fill:#409eff29;stroke:var(--c-primary);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.mini-view{fill:rgba(24,144,255,0.16);stroke:var(--c-primary);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .interactive svg{touch-action:none;user-select:none}
 .interactive .mini-view{cursor:grab}
 .interactive.dragging svg,.interactive.dragging .mini-view{cursor:grabbing}

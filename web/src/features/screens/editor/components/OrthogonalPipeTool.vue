@@ -112,8 +112,8 @@ function keydown(event: KeyboardEvent) {
 .pipe-tool-overlay{position:absolute;inset:0;z-index:2;pointer-events:auto;cursor:crosshair;touch-action:none;outline:none}
 svg{display:block;pointer-events:none}
 .edge-preview{fill:none;stroke:#888;stroke-width:1}
-.flow-preview{fill:none;stroke:#56aaf7;stroke-width:10;stroke-dasharray:20 30}
-.pipe-preview{vector-effect:non-scaling-stroke;fill:none;stroke:var(--c-primary,#2563eb);stroke-width:3;stroke-dasharray:6 4}
-.pipe-port-indicator{fill:none;stroke:var(--c-primary,#2563eb);stroke-width:2}
-.pipe-origin,.pipe-waypoint{fill:var(--c-primary,#2563eb)}
+.flow-preview{fill:none;stroke:#40a9ff;stroke-width:10;stroke-dasharray:20 30}
+.pipe-preview{vector-effect:non-scaling-stroke;fill:none;stroke:var(--c-primary,#1890ff);stroke-width:3;stroke-dasharray:6 4}
+.pipe-port-indicator{fill:none;stroke:var(--c-primary,#1890ff);stroke-width:2}
+.pipe-origin,.pipe-waypoint{fill:var(--c-primary,#1890ff)}
 </style>

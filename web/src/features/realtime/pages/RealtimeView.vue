@@ -484,7 +484,7 @@ onUnmounted(() => {
 .device-pager { display: flex; align-items: center; padding: 6px; justify-content: space-between; border-top: 1px solid var(--c-line); }
 .device-list { flex: 1; overflow: auto; }
 .device-item { width: 100%; text-align: left; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 5px; border: 0; background: transparent; padding: 4px 12px 4px 26px; overflow-wrap: anywhere; }
-.device-item[aria-pressed=true], .trend-selected { background: var(--c-primary-soft); color: var(--c-primary); }
+.device-item[aria-pressed=true], .trend-selected { background: var(--c-primary-soft); color: var(--c-primary-active); }
 .device-item:hover { background: var(--c-panel-2); }
 .device-item small,.device-note { color: var(--c-muted); font-size: 12px; }
 .device-note { padding: 6px 10px; overflow-wrap: anywhere; }
@@ -520,7 +520,7 @@ onUnmounted(() => {
 .filters .device-select { width: 240px; position: relative; }
 .filters .device-select select { width: 100%; appearance: none; padding-right: 32px; }
 .device-select svg { width: 14px; position: absolute; right: 14px; top: 9px; pointer-events: none; }
-.monitor-table .table-wrap { flex: 1; border-color: #ebeef5; min-height: 88px; container-type: inline-size; }
+.monitor-table .table-wrap { flex: 1; border-color: var(--c-line-light); min-height: 88px; container-type: inline-size; }
 .monitor-table :is(td,th) { min-width: 120px; white-space: nowrap; }
 .monitor-table :is(td,th):is(:first-child,:nth-child(2)):not(.empty) { min-width: 200px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .monitor-table :is(td,th):is(:nth-child(4),:nth-child(7)) { min-width: 180px; }

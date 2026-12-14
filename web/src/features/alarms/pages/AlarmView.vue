@@ -303,13 +303,13 @@ h2, h3, p { margin: 0; }
 .controls label { display: grid; gap: 4px; }
 .controls + .controls { margin-top: 12px; }
 .alarm-grid { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); gap: 12px; }
-.alarm-box { display: grid; align-content: start; gap: 10px; border: 1px solid var(--border, #dce3eb); border-radius: 6px; padding: 12px; min-width: 0; }
+.alarm-box { display: grid; align-content: start; gap: 10px; border: 1px solid var(--c-line); border-radius: var(--radius-lg); padding: 12px; min-width: 0; }
 .alarm-box ul { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
 .alarm-box li button { width: 100%; text-align: left; }
 .alarm-box li button[aria-pressed="true"] { font-weight: 700; }
 .events-box { overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 td, th { text-align: left; padding: 6px; }
-tr + tr { border-top: 1px solid var(--border, #dce3eb); }
+tr + tr { border-top: 1px solid var(--c-line); }
 @media (max-width: 700px) { .alarm-grid { grid-template-columns: 1fr; } }
 </style>

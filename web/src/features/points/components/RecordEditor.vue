@@ -201,9 +201,9 @@ async function setCredentials(action: 'replace' | 'clear') {
         <label>历史间隔（毫秒）<input v-model.number="record.historyMs" type="number" min="100" max="86400000"></label><label>死区<input v-model.number="record.deadband" type="number" min="0" step="any"></label>
         <label><input v-model="record.enabled" type="checkbox" style="display:inline;width:auto;min-height:0"> 启用</label>
       </template>
-      <label v-if="kind === 'points'" style="flex-basis:100%">测点别名（JSON 字符串数组，最多 100 个）<textarea v-model="aliasesJSON" spellcheck="false" style="width:100%;height:90px;margin-top:8px;border:1px solid #d8e2e9;padding:10px;font:13px monospace"></textarea><span class="sub">保留原始空格和大小写；不同测点可使用相同别名。</span></label>
+      <label v-if="kind === 'points'" style="flex-basis:100%">测点别名（JSON 字符串数组，最多 100 个）<textarea v-model="aliasesJSON" spellcheck="false" style="width:100%;height:90px;margin-top:8px;border:1px solid var(--c-line);padding:10px;font:13px monospace"></textarea><span class="sub">保留原始空格和大小写；不同测点可使用相同别名。</span></label>
       <label>备注<input v-model="record.description"></label>
-      <label style="flex-basis:100%">{{ kind === 'connections' ? '协议配置' : '协议地址' }}（JSON）<textarea v-model="json" spellcheck="false" style="width:100%;height:110px;margin-top:8px;border:1px solid #d8e2e9;padding:10px;font:13px monospace"></textarea></label>
+      <label style="flex-basis:100%">{{ kind === 'connections' ? '协议配置' : '协议地址' }}（JSON）<textarea v-model="json" spellcheck="false" style="width:100%;height:110px;margin-top:8px;border:1px solid var(--c-line);padding:10px;font:13px monospace"></textarea></label>
       <button class="primary" :disabled="busy || needsReload">保存修改</button>
     </form>
     <p class="sub">协议、测点类型与所属连接不能直接更改。保存时会检查版本，避免覆盖其他修改。</p>

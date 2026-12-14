@@ -44,8 +44,8 @@ onMounted(() => {
   box-sizing: border-box;
   min-width: 0;
   padding: 2px 4px;
-  border: 1px solid var(--c-primary, #2f6fed);
-  outline: 1px solid var(--c-primary, #2f6fed);
+  border: 1px solid var(--c-primary, #1890ff);
+  outline: 1px solid var(--c-primary, #1890ff);
   appearance: none;
   resize: none;
   color: var(--c-text, #172b3a);
