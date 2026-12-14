@@ -81,7 +81,7 @@ const importFile = () => emit('import')
 .editor-doc-tab{display:flex;align-items:center;gap:2px;border:1px solid var(--c-line);border-radius:var(--radius);background:#2b3242;border-color:#47505f;white-space:nowrap}
 .editor-doc-tab.active{border-color:var(--c-primary);background:var(--c-primary-soft)}
 .editor-doc-tab > button[role=tab]{border:0;background:transparent;padding:3px 7px;color:#dcdfe6;font-size:12px;white-space:nowrap}
-.editor-doc-tab.active > button[role=tab]{color:var(--c-primary);font-weight:600}
+.editor-doc-tab.active > button[role=tab]{color:var(--c-primary-active);font-weight:600}
 .editor-doc-tab .doc-close{border:0;background:transparent;color:#a3aab6;padding:0 5px;font-size:13px;line-height:1}
 .editor-doc-tab .doc-close:hover{color:var(--c-bad)}.scada-editor-bar{height:52px;min-height:52px;padding:0 16px;gap:8px;background:var(--c-top-2);flex-wrap:nowrap}
 .editor-back{padding:0;width:28px;flex:none}.editor-back svg{width:28px;height:28px}
@@ -105,6 +105,6 @@ const importFile = () => emit('import')
 .doc-menu-button{margin-left:auto}
 #doc-menu{inset:50px 12px auto auto;margin:0;border:1px solid var(--c-line);padding:4px;max-height:60vh;max-width:70vw}
 #doc-menu button{display:block;text-align:left;width:100%;padding:7px 12px;background:white;border:0}
-#doc-menu button:hover,#doc-menu button[aria-pressed=true]{background:var(--c-primary-soft);color:var(--c-primary)}
+#doc-menu button:hover,#doc-menu button[aria-pressed=true]{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .doc-menu-button{background:transparent;color:white;border:0}
 </style>

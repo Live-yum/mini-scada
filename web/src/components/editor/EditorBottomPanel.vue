@@ -556,7 +556,7 @@ function locate(point: { x: number; y: number }) { emit('locate', point) }
 .object-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px}
 .object-row{display:flex;align-items:center;gap:5px;width:100%;min-width:0;padding:4px 5px;border:0;border-radius:var(--radius);background:transparent;color:var(--c-text-2);font-size:12px;text-align:left}
 .object-row:hover{background:var(--c-panel-2)}
-.object-row.active{background:var(--c-primary-soft);color:var(--c-primary)}
+.object-row.active{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .object-indent{display:inline-block;flex:none}
 .object-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .layer-list{display:flex;flex-direction:column;gap:6px}
@@ -570,13 +570,13 @@ function locate(point: { x: number; y: number }) { emit('locate', point) }
 .tree-indent,.tree-disclosure-spacer{flex:none}
 .tree-disclosure,.tree-disclosure-spacer{width:23px;flex:none}
 .tree-disclosure{border:0;background:transparent;color:var(--c-text-2);padding:0;height:26px}
-.tree-disclosure:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary)}
+.tree-disclosure:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary-active)}
 .object-row.contains-selection:not(.active){box-shadow:inset 2px 0 var(--c-primary)}
 .layer-empty{padding:6px}
 .minimap-pane{display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 0}
 .minimap-pane .sub{text-align:center}
 .panel-collapse{border:1px solid transparent;background:transparent;color:var(--c-muted);padding:3px 6px;border-radius:var(--radius);margin-left:auto;font-size:12px;line-height:1;flex:none}
-.panel-collapse:hover{background:var(--c-primary-soft);color:var(--c-primary)}
+.panel-collapse:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .right-bottom{max-height:52vh}
 .locate-selection{flex:none;white-space:nowrap;padding:3px 4px;font-size:11.5px}
@@ -613,7 +613,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .layer-head .layer-name{border:0;background:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;font:inherit}
 .layer-actions{order:4;display:flex;align-items:center;padding:2px 4px;border-top:1px solid var(--c-line)}
 .layer-actions button,.find-tool{display:grid;place-items:center;width:24px;height:26px;padding:0;background:none;border:0;color:#333}
-.layer-actions button:enabled:hover,.find-tool:hover{background:var(--c-primary-soft);color:var(--c-primary)}
+.layer-actions button:enabled:hover,.find-tool:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .layer-actions button:disabled{opacity:.35}
 .layer-actions svg,.find-tool svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.2}
 </style>

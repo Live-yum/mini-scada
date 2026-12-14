@@ -470,7 +470,7 @@ async function importFlatSVG(event:Event){
 .folder-select svg{flex:none;color:#c78d4d}.folder-select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blueprint-thumbnails{display:grid;align-content:start;grid-template-columns:repeat(auto-fill,var(--tile-size));gap:5px;flex:1 1 50%;min-height:80px;overflow:auto;padding-top:8px}
 .blueprint-thumbnail,.blueprint-thumbnail.tree-row-button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;height:77px;border:1px solid transparent;border-radius:0;background:transparent;padding:3px;color:var(--c-text-2);font-size:10.5px;text-align:center}
-.blueprint-thumbnail:hover,.blueprint-thumbnail.tree-row-button:hover,.blueprint-thumbnail.tree-row-button.active{border-color:var(--c-primary);background:var(--c-primary-soft);color:var(--c-primary)}
+.blueprint-thumbnail:hover,.blueprint-thumbnail.tree-row-button:hover,.blueprint-thumbnail.tree-row-button.active{border-color:var(--c-primary-active);background:var(--c-primary-soft);color:var(--c-primary-active)}
 .blueprint-thumbnail img,.thumbnail-placeholder{width:58px;height:38px;object-fit:contain;background:var(--c-panel-2)}
 .blueprint-thumbnail > span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catalog-parameters{align-self:flex-start;min-height:28px;font-size:12px}
@@ -480,7 +480,7 @@ async function importFlatSVG(event:Event){
 .catalog-count{margin-inline-start:auto;color:var(--c-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .catalog-search-results{margin:0 2px 2px}
 .catalog-folders button:focus-visible,.catalog-tile:focus-visible,.asset-insert:focus-visible{outline:2px solid var(--c-primary);outline-offset:-2px}
-.catalog-folders button:hover,.catalog-folders button[aria-pressed=true]{background:var(--c-primary-soft);color:var(--c-primary)}
+.catalog-folders button:hover,.catalog-folders button[aria-pressed=true]{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .catalog-folders svg{color:#936a33;flex:none}
 .catalog-group{display:grid;gap:5px}
 .catalog-group h3{margin:4px 0 0;color:var(--c-text-2);font-size:11.5px}
@@ -491,7 +491,7 @@ async function importFlatSVG(event:Event){
 .catalog-favorite{position:absolute;inset:3px 3px auto auto;min-width:24px;min-height:24px;padding:0;border:1px solid transparent;border-radius:4px;background:var(--c-panel);color:var(--c-muted);font-size:14px;line-height:1;cursor:pointer}
 .catalog-favorite:hover,.catalog-favorite:focus-visible{border-color:var(--c-primary);color:var(--c-primary)}
 .catalog-favorite[aria-pressed=true]{color:var(--c-primary)}
-.catalog-tile:hover:not(:disabled){border-color:var(--c-primary);background:var(--c-primary-soft)}
+.catalog-tile:hover:not(:disabled){border-color:var(--c-primary-active);background:var(--c-primary-soft)}
 .catalog-tile > span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catalog-drawing,.catalog-glyph{width:100%;height:38px}
 .catalog-glyph{display:grid;place-items:center;color:var(--c-primary);font-size:23px}
@@ -512,11 +512,11 @@ async function importFlatSVG(event:Event){
 .preset-icon::before{content:attr(data-glyph)}
 .tree-row-button{width:100%;border:0;background:transparent;text-align:left;padding:4px 6px;border-radius:var(--radius);color:var(--c-text-2)}
 .tree-row-button:hover:not(:disabled){background:var(--c-panel-2)}
-.tree-row-button.active{background:var(--c-primary-soft);color:var(--c-primary)}
+.tree-row-button.active{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .asset-insert{margin-left:auto;font-size:11px;padding:2px 6px;border:1px solid var(--c-line);border-radius:var(--radius);background:transparent;color:var(--c-text-2)}
 .asset-insert:hover:not(:disabled){border-color:var(--c-primary);color:var(--c-primary)}
 .panel-collapse{border:1px solid transparent;background:transparent;color:var(--c-muted);padding:3px 6px;border-radius:var(--radius);margin-left:auto;font-size:12px;line-height:1;flex:none}
-.panel-collapse:hover{background:var(--c-primary-soft);color:var(--c-primary)}
+.panel-collapse:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .form-section{border-top:1px solid var(--c-line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
 .form-section h4{margin:0;font-size:12px;font-weight:600;color:var(--c-text-2)}
 button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
@@ -555,11 +555,11 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .catalog-directory span:last-child{font-size:11px}
 .catalog-folders button{border-radius:0}
 
-.preset-card[aria-pressed=true],.catalog-tile[aria-pressed=true]{border-color:var(--c-primary);background:var(--c-primary-soft)}
+.preset-card[aria-pressed=true],.catalog-tile[aria-pressed=true]{border-color:var(--c-primary-active);background:var(--c-primary-soft)}
 .catalog-parent{display:flex;align-items:center}
 .catalog-parent .catalog-root{flex:1}
 .left-search .view-mode,.catalog-parent .view-mode{display:grid;place-items:center;padding:0;width:22px;min-width:22px;height:26px;flex:none;border:0;color:inherit;background:transparent}
-.view-mode:hover,.view-mode[aria-pressed=true]{color:var(--c-primary);background:var(--c-primary-soft)}
+.view-mode:hover,.view-mode[aria-pressed=true]{color:var(--c-primary-active);background:var(--c-primary-soft)}
 .preset-list.tiles{display:grid;grid-template-columns:repeat(auto-fill,var(--tile-size));gap:3px}
 .tiles .preset-card{flex-direction:column;justify-content:center;height:var(--tile-size);padding:2px;gap:3px;overflow:hidden;border-radius:0}
 .tiles .component-text{max-width:100%;font-size:11px}

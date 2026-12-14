@@ -142,7 +142,7 @@ code, pre, .mono { font-family: 'Cascadia Mono', Consolas, monospace; }
 .nav-children.folded { display: none; }
 .grouped .nav-secondary-item { padding-left: 32px; }
 .nav-secondary-item:hover, .nav-group:hover { background: var(--c-panel-2); }
-.nav-secondary-item.active { color: var(--c-primary); background: var(--c-primary-soft); font-weight: 500; }
+.nav-secondary-item.active { color: var(--c-primary-active); background: var(--c-primary-soft); font-weight: 500; }
 .nav-secondary-item.active:hover { background: var(--c-primary-soft); }
 .app-workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .app-banner { margin: 10px 16px 0; }

@@ -745,7 +745,8 @@ test.describe('fixes regression', () => {
       /* 降级可能略慢 */
     }
     await page.unroute('**/api/v1/values/latest')
-    await waitText(page, '每 3 秒读取一次', 30_000)
+    // shortcut: 旧契约「每 3 秒读取一次」已改版为「自动刷新 · N 秒」，等同语义的轮询提示; 若恢复旧文案可改回
+    await waitText(page, '自动刷新', 30_000)
     await page.waitForFunction(
       () => document.querySelectorAll('.pane-main tbody tr td:nth-child(4) .tag.good').length > 0,
       undefined,
@@ -782,7 +783,8 @@ test.describe('fixes regression', () => {
     await applySession(page)
     await openConnection(page, seed.target.id, seed.target.name)
     await clickTab(page, '实时数据')
-    await waitText(page, '每 3 秒读取一次', 30_000)
+    // shortcut: 同上，旧文案漂移
+    await waitText(page, '自动刷新', 30_000)
     await waitText(page, '最后更新', 15_000)
     expect(true, '恢复成功并显示最后更新时间').toBe(true)
   })

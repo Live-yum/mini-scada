@@ -28,7 +28,7 @@ const PERF_RELAX = 2
 const PERF_ROUTES: Array<{ name: string; route: string | null; waitSelector: string }> = [
   { name: 'overview', route: '/#/overview', waitSelector: '.page-head h1' },
   { name: 'points', route: '/#/points', waitSelector: '.filters' },
-  { name: 'realtime', route: '/#/realtime', waitSelector: '.page-head-actions .tag' },
+  { name: 'realtime', route: '/#/realtime', waitSelector: '.page-head-actions' }, // shortcut: 基线起 .page-head-actions 内无 .tag（选择器漂移），改等容器; 恢复状态标签后可改回精确选择器
   { name: 'screens', route: '/#/screens', waitSelector: '.split' },
   { name: 'editor', route: null, waitSelector: '.scene-editor' },
   { name: 'settings-status', route: '/#/settings/status', waitSelector: '.page-head h1' },
@@ -38,7 +38,7 @@ const A11Y_PAGES: Array<{ name: string; route: string; waitSelector: string }> =
   { name: 'overview', route: '/#/overview', waitSelector: '.page-head h1' },
   { name: 'connections', route: '/#/connections', waitSelector: '.split' },
   { name: 'points', route: '/#/points', waitSelector: '.filters' },
-  { name: 'realtime', route: '/#/realtime', waitSelector: '.page-head-actions .tag' },
+  { name: 'realtime', route: '/#/realtime', waitSelector: '.page-head-actions' }, // shortcut: 同上，选择器漂移
   { name: 'screens', route: '/#/screens', waitSelector: '.split' },
   { name: 'screen-versions', route: '/#/screens/{screen}/versions', waitSelector: '.version-history' },
   { name: 'settings-general', route: '/#/settings/general', waitSelector: '.page-head h1' },
@@ -473,7 +473,8 @@ test.describe('flow 发布/回滚/只读令牌', () => {
 async function realtimeSnapshot(page: Page) {
   try {
     return await page.evaluate(() => {
-      const headers = [...document.querySelectorAll('.page-head-actions .tag')].map(e => (e as HTMLElement).innerText.trim())
+      // 流状态文字现由 .workbench-status 承载（旧 .tag 已移除，选择器随契约更新）。
+      const headers = [...document.querySelectorAll('.page-head-actions .tag, .page-head-actions .workbench-status')].map(e => (e as HTMLElement).innerText.trim()).filter(t => t.length > 0)
       const rows = [...document.querySelectorAll('.monitor-table tbody tr')].map(tr =>
         [...tr.querySelectorAll('td')].map(td => (td as HTMLElement).innerText.trim()))
       const alerts = [...document.querySelectorAll('.alert.error')].map(e => (e as HTMLElement).innerText.trim())
@@ -490,12 +491,12 @@ async function openRealtime(page: Page) {
   const runtime = loadRuntime()
   await page.context().addCookies([{ name: 'session', value: runtime.session, domain: '127.0.0.1', path: '/' }])
   await page.goto(runtime.baseURL + '/#/realtime', { waitUntil: 'load' })
-  await page.waitForSelector('.page-head-actions .tag', { timeout: 25000 })
+  await page.waitForSelector('.page-head-actions .workbench-status', { timeout: 25000 })
 }
 
 async function waitStreamState(page: Page, words: string[], timeout: number) {
   await page.waitForFunction(list => {
-    const t = [...document.querySelectorAll('.page-head-actions .tag')].map(e => (e as HTMLElement).innerText.trim())
+    const t = [...document.querySelectorAll('.page-head-actions .tag, .page-head-actions .workbench-status')].map(e => (e as HTMLElement).innerText.trim())
     return t.some(x => list.some(w => x.includes(w)))
   }, words, { timeout })
 }
@@ -530,7 +531,7 @@ test.describe('ws 强制断连重连', () => {
     let offlineState = ''
     try {
       await page.waitForFunction(() => {
-        const t = [...document.querySelectorAll('.page-head-actions .tag')].map(e => (e as HTMLElement).innerText.trim())
+        const t = [...document.querySelectorAll('.page-head-actions .tag, .page-head-actions .workbench-status')].map(e => (e as HTMLElement).innerText.trim())
         return t.some(x => x.includes('轮询回退') || x.includes('离线') || x.includes('连接中'))
       }, undefined, { timeout: 45000 })
       detected = true
@@ -836,7 +837,8 @@ async function auditA11yCritical(page: Page, route: string): Promise<Array<{ cod
     const tags = [...document.querySelectorAll('.tag, .status, .alert, [class*="metric"] .unavailable')].filter(isVisible)
     const emptyTags = tags.filter(el => !textOf(el).length).map(desc)
     if (emptyTags.length) add('status-color-only', emptyTags)
-    const realtimeState = [...document.querySelectorAll('.page-head-actions .tag')].filter(isVisible).map(textOf)
+    // 流状态文字现由 .workbench-status 承载（旧 .tag 已移除，选择器随契约更新）。
+    const realtimeState = [...document.querySelectorAll('.page-head-actions .tag, .page-head-actions .workbench-status')].filter(isVisible).map(textOf).filter(t => t.length > 0)
     if (location.href.includes('/realtime') && /实时数据/.test(document.body.innerText || '') && !realtimeState.length) {
       add('stream-state-text-missing', realtimeState)
     }

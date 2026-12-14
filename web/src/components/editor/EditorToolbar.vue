@@ -275,23 +275,23 @@ function closeToolMenus(event: MouseEvent) {
 .editor-tools{display:flex;align-items:center;align-content:center;flex-wrap:wrap;column-gap:6px;row-gap:3px;flex:none;min-height:40px;padding:5px 10px;background:var(--c-panel);border-bottom:1px solid var(--c-line);z-index:8;position:relative}
 .tool-group{display:flex;align-items:center;gap:2px;flex:none}
  .tool-group > button,.tool-zoom > button{min-height:28px;border:1px solid transparent;background:transparent;color:var(--c-text-2);padding:4px 7px;line-height:1.4;border-radius:var(--radius);white-space:nowrap}
-.tool-group > button:hover:not(:disabled),.tool-zoom > button:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary)}
+.tool-group > button:hover:not(:disabled),.tool-zoom > button:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary-active)}
 .tool-group > button.active,.tool-zoom > button.active{background:var(--c-primary);border-color:var(--c-primary);color:var(--c-panel)}
 .tool-sep{width:1px;height:20px;background:var(--c-line);margin:0 4px;flex:none}
 .tool-menu{position:relative;flex:none}
 .tool-menu > summary{list-style:none;cursor:pointer;margin:0;padding:4px 8px;border:1px solid transparent;border-radius:var(--radius);color:var(--c-text-2);white-space:nowrap;user-select:none}
 .tool-menu > summary::-webkit-details-marker{display:none}
-.tool-menu[open] > summary{background:var(--c-primary-soft);border-color:var(--c-line);color:var(--c-primary)}
+.tool-menu[open] > summary{background:var(--c-primary-soft);border-color:var(--c-line);color:var(--c-primary-active)}
 .tool-menu-body{position:absolute;top:calc(100% + 5px);left:0;z-index:20;min-width:132px;display:grid;gap:2px;padding:5px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:var(--radius);box-shadow:var(--shadow)}
 .tool-menu-body button{border:0;background:transparent;text-align:left;padding:5px 8px;border-radius:var(--radius);color:var(--c-text-2);white-space:nowrap}
-.tool-menu-body button:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary)}
+.tool-menu-body button:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary-active)}
 .tool-zoom{margin-inline-start:auto;display:flex;align-items:center;gap:2px;flex:none}
 .zoom-readout{width:72px;min-height:26px;padding:2px 4px;text-align:center;color:var(--c-text-2);font-variant-numeric:tabular-nums}
 .editor-tools button:focus-visible,.editor-tools summary:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .help-menu .help-body{left:auto;right:0;min-width:216px;margin:0;padding:8px 10px;gap:2px}.help-body dt{font-weight:600}.help-body dd{margin:0 0 5px;color:var(--c-text-2);font-size:12px}
 .tool-icon{width:17px;height:17px;vertical-align:middle;display:inline-block;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
 .tool-group[aria-label="工具模式"] button:nth-child(3){margin-left:5px}
-.tool-group[aria-label="工具模式"] button:nth-child(n+3).active{color:var(--c-primary);background:var(--c-primary-soft);border-color:var(--c-line)}
+.tool-group[aria-label="工具模式"] button:nth-child(n+3).active{color:var(--c-primary-active);background:var(--c-primary-soft);border-color:var(--c-line)}
 @media(max-width:1140px){.editor-tools{flex-wrap:wrap;gap:4px}.tool-group>button,.tool-zoom>button{padding:3px 5px}}
 .editor-tools{min-height:36px;padding:0 3px;gap:0;background:#f8f8f8;border:0;color:#292929}
 .tool-group,.tool-zoom{gap:0}.tool-zoom{margin-left:0}.history-tools{margin-left:auto}

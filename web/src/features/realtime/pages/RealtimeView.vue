@@ -484,7 +484,7 @@ onUnmounted(() => {
 .device-pager { display: flex; align-items: center; padding: 6px; justify-content: space-between; border-top: 1px solid var(--c-line); }
 .device-list { flex: 1; overflow: auto; }
 .device-item { width: 100%; text-align: left; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 5px; border: 0; background: transparent; padding: 4px 12px 4px 26px; overflow-wrap: anywhere; }
-.device-item[aria-pressed=true], .trend-selected { background: var(--c-primary-soft); color: var(--c-primary); }
+.device-item[aria-pressed=true], .trend-selected { background: var(--c-primary-soft); color: var(--c-primary-active); }
 .device-item:hover { background: var(--c-panel-2); }
 .device-item small,.device-note { color: var(--c-muted); font-size: 12px; }
 .device-note { padding: 6px 10px; overflow-wrap: anywhere; }

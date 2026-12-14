@@ -31,7 +31,7 @@ const emit = defineEmits<{ 'open-diagnostics': [] }>()
     <button type="button" class="status-item status-warn-button" title="展开诊断抽屉（占位图元与导入诊断）" @click="emit('open-diagnostics')">警告 {{warningCount}}</button>
     <span class="status-sep" aria-hidden="true"></span>
     <span class="status-item">选中 {{selectedCount}}</span>
-    <abbr v-if="selectedReadonly" class="status-item status-readonly" :title="selectedReadonlyText" :aria-label="'只读：'+selectedReadonlyText">只读</abbr>
+    <abbr v-if="selectedReadonly" class="status-item status-readonly" :title="selectedReadonlyText" :aria-label="'只读：'+selectedReadonlyText">只读{{selectedReadonlyText?'：'+selectedReadonlyText:''}}</abbr>
     <span class="status-sep" aria-hidden="true"></span>
     <span class="status-item">{{gridOn?'网格开':'网格关'}}</span>
     <span class="status-grow"></span>

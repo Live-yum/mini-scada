@@ -52,5 +52,5 @@ const { generalForm, saved, status, loading, readError, updatedAt, busy, message
 .setting-links a{position:relative;display:grid;gap:4px;border:1px solid var(--c-line);padding:15px 32px 15px 16px;border-radius:7px;text-decoration:none;color:var(--c-text)}
 .setting-links a::after{content:"›";position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--c-muted);font-size:20px}
 .setting-links span{font-size:12px;color:var(--c-muted)}
-.setting-links a:hover{background:var(--c-primary-soft);border-color:var(--c-accent);color:var(--c-primary)}
+.setting-links a:hover{background:var(--c-primary-soft);border-color:var(--c-accent);color:var(--c-primary-active)}
 </style>

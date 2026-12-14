@@ -450,7 +450,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
 .view-toggle{display:inline-flex;flex:none;border:1px solid var(--c-line);border-radius:var(--radius);overflow:hidden}
 .view-toggle button{border:0;border-radius:0;padding:0 15px;height:30px;background:transparent;color:var(--c-text-2)}
 .view-toggle button + button{border-left:1px solid var(--c-line)}
-.view-toggle button:hover{background:var(--c-primary-soft);color:var(--c-primary)}
+.view-toggle button:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .view-toggle button.active{background:var(--c-accent);color:#fff}
 @media(min-width:900px){
  .screens-table :is(td,th):last-child{position:sticky;right:0;background:var(--c-panel,#fff);box-shadow:-3px 0 6px #0001}
@@ -505,7 +505,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
 .card-actions summary svg{width:18px}
 .card-actions .screen-action-extra{position:absolute;bottom:36px;right:22px;background:white;box-shadow:0 2px 12px #0002;display:grid;border:1px solid var(--c-line-light);min-width:98px}
 .card-actions .screen-action-extra button{height:30px;color:var(--c-text-2);text-decoration:none}
-.card-actions .screen-action-extra button:hover{background:var(--c-primary-soft);color:var(--c-primary)}
+.card-actions .screen-action-extra button:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .retry-thumb{position:absolute;bottom:52px;align-self:center}
 .screen-pagination :deep(.el-pagination.is-background .btn-next),.screen-pagination :deep(.el-pagination.is-background .btn-prev){background:transparent}
 .screen-pagination :deep(.el-pagination__sizes .el-select){width:128px}

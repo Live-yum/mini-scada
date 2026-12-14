@@ -52,5 +52,5 @@ const onManualBusy = (value: boolean) => emit('busy-change', value)
 </template>
 <style scoped>
 .drawer-options{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
-.drawer-options button[aria-pressed=true]{border-color:var(--c-primary);color:var(--c-primary);background:var(--c-primary-soft)}
+.drawer-options button[aria-pressed=true]{border-color:var(--c-primary);color:var(--c-primary-active);background:var(--c-primary-soft)}
 </style>
