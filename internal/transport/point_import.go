@@ -287,7 +287,6 @@ func (s *server) previewPointImport(c *gin.Context) {
 		return
 	}
 	report := pointImportReport{Rows: []importPoint{}}
-	codes, sources := map[string]bool{}, map[string]bool{}
 	for line := 2; ; line++ {
 		r, err := reader.Read()
 		if err == io.EOF {
@@ -309,26 +308,14 @@ func (s *server) previewPointImport(c *gin.Context) {
 			report.Rows = append(report.Rows, p)
 			continue
 		}
-		key := strings.ToLower(p.Code)
-		src := p.ConnectionID + "\x00" + p.SourceKey
-		var exists int
-		err = s.db.QueryRowContext(c.Request.Context(), "SELECT EXISTS(SELECT 1 FROM points WHERE code=? COLLATE NOCASE OR (connection_id=? AND source_key=? AND archived=0))", p.Code, p.ConnectionID, p.SourceKey).Scan(&exists)
-		if err != nil {
-			fail(c, 500, "INTERNAL_ERROR", "检查冲突失败")
-			return
-		}
-		if codes[key] || sources[src] || exists != 0 {
-			p.Status = "conflict"
-			p.Message = "代码或源地址冲突，默认跳过"
-			report.Conflicts++
-		} else {
-			codes[key] = true
-			sources[src] = true
-		}
 		report.Rows = append(report.Rows, p)
 	}
 	if len(report.Rows) == 0 {
 		fail(c, 400, "VALIDATION_ERROR", "CSV 没有数据行")
+		return
+	}
+	if err := markPointImportConflicts(c.Request.Context(), s.db, &report); err != nil {
+		fail(c, 500, "INTERNAL_ERROR", "检查冲突失败")
 		return
 	}
 	report.Ready = report.Errors == 0
