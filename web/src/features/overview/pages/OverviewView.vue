@@ -83,7 +83,7 @@ onUnmounted(() => {
     <div class="overview-layout">
       <div class="overview-main">
         <section class="panel overview-hero">
-          <div class="panel-head">
+          <div class="panel-head page-head">
             <h1>运行概览</h1>
             <div class="page-head-actions">
               <span v-if="state.updatedAt" class="sub">上次更新时间 {{ formatTimeInZone(state.updatedAt, configuredTimeZone) }} · {{configuredTimeZone}}</span>

@@ -293,9 +293,9 @@ function closeToolMenus(event: MouseEvent) {
 .tool-group[aria-label="工具模式"] button:nth-child(3){margin-left:5px}
 .tool-group[aria-label="工具模式"] button:nth-child(n+3).active{color:var(--c-primary-active);background:var(--c-primary-soft);border-color:var(--c-line)}
 @media(max-width:1140px){.editor-tools{flex-wrap:wrap;gap:4px}.tool-group>button,.tool-zoom>button{padding:3px 5px}}
-.editor-tools{min-height:36px;padding:0 3px;gap:0;background:#f8f8f8;border:0;color:#292929}
+.editor-tools{min-height:36px;padding:0 3px;gap:0;background:#f8f8f8;border:0;color:#2c2c2c}
 .tool-group,.tool-zoom{gap:0}.tool-zoom{margin-left:0}.history-tools{margin-left:auto}
-.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{display:grid;place-items:center;color:#292929;width:28px;height:30px;padding:0;border:0}
+.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{display:grid;place-items:center;color:#2c2c2c;width:28px;height:30px;padding:0;border:0}
 .editor-tools .tool-group button.active,.editor-tools .tool-zoom button.active{color:var(--c-primary);background:transparent}
 .tool-group[aria-label="工具模式"] button:nth-child(3){margin:0}
 .tool-icon{stroke-width:1.22;width:18px;height:18px}.tool-sep{margin:0 2px;height:18px}

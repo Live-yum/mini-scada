@@ -142,7 +142,7 @@ function pageItems(): PageItem[] {
     {
       id: 'overview', group: '总览', name: '运行概览', path: '/#/overview',
       ready_sel: '.app-shell', title_sel: '.page-head h1', title_expect: '运行概览',
-      expect_texts: ['采集连接', '测点总数', '历史数据库', '待补传历史', '快捷入口'],
+      expect_texts: ['采集连接', '测点总数', '历史数据库', '待补传历史', '应用入口'],
       expect_buttons: ['刷新'], settle_ms: 700,
     },
     {
@@ -167,7 +167,7 @@ function pageItems(): PageItem[] {
     {
       id: 'points-import', group: '测点', name: '点表导入', path: '/#/points/import',
       ready_sel: '.app-shell', title_sel: '.page-head h1', title_expect: '点表导入',
-      expect_texts: ['测点导入', '导入说明', '选择文件', '预览与逐行诊断'], expect_buttons: [],
+      expect_texts: ['点表导入', '选择文件并预检', '选择文件'], expect_buttons: [],
       settle_ms: 700,
     },
     {
@@ -258,7 +258,7 @@ function pageItems(): PageItem[] {
   const tabItems: Array<[string, string, string, string[], string[]]> = [
     ['connection-tab-points', '连接详情（点位 tab）', '点位', ['代码', '名称', '类型', '状态'], ['搜索']],
     ['connection-tab-realtime', '连接详情（实时数据 tab）', '实时数据', ['代码', '值', '质量', '接收时间', '最后有效时间'], ['搜索']],
-    ['connection-tab-logs', '连接详情（实时日志 tab）', '实时日志', ['时间', '状态', '说明'], []],
+    ['connection-tab-logs', '连接详情（实时日志 tab）', '实时日志', ['时间', '状态', '原因'], []],
     ['connection-tab-status', '连接详情（状态记录 tab）', '状态记录', ['当前运行状态', '点位数量', '最近状态变化'], []],
   ]
   for (const [tid, tname, tab, texts, buttons] of tabItems) {

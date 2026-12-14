@@ -23,6 +23,14 @@ const COLORS: Record<string, string> = {
   steel: "#9db8cc",
 }
 
+// 图标条目按参考站图标族渲染为单色（#2c2c2c 墨色 + 浅灰填充），
+// 与图库/组件面板的单色命令图形保持同族
+const MONO = {
+  ink: "#2c2c2c",   // 描边与实心部件
+  fill: "#f2f2f2",  // 主体浅灰填充
+  shade: "#d9d9d9", // 次级部件
+}
+
 export interface EditorPresetPrimitive {
   type: string
   name?: string
@@ -251,96 +259,96 @@ const iconList: EditorPresetSeed[] = [
   {
     key: "power", label: "电源", glyph: "⏻",
     objects: [
-      ellipse(0, 2, 36, 36, { fill: "transparent", stroke: COLORS.accent, strokeWidth: 2 }),
-      polyline(18, 4, [{ x: 0, y: 0 }, { x: 0, y: 14 }], { stroke: COLORS.accent, strokeWidth: 3 }),
+      ellipse(0, 2, 36, 36, { fill: "transparent", stroke: MONO.ink, strokeWidth: 2 }),
+      polyline(18, 4, [{ x: 0, y: 0 }, { x: 0, y: 14 }], { stroke: MONO.ink, strokeWidth: 3 }),
     ],
   },
   {
     key: "bell", label: "报警铃", glyph: "⌂",
     objects: [
-      polyline(2, 4, [{ x: 2, y: 22 }, { x: 6, y: 16 }, { x: 8, y: 4 }, { x: 18, y: 4 }, { x: 20, y: 16 }, { x: 24, y: 22 }], { fill: COLORS.sun, stroke: COLORS.brown, strokeWidth: 2 }, true),
-      ellipse(9, 22, 8, 8, { fill: COLORS.brown }),
+      polyline(2, 4, [{ x: 2, y: 22 }, { x: 6, y: 16 }, { x: 8, y: 4 }, { x: 18, y: 4 }, { x: 20, y: 16 }, { x: 24, y: 22 }], { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }, true),
+      ellipse(9, 22, 8, 8, { fill: MONO.ink }),
     ],
   },
   {
     key: "gear", label: "齿轮", glyph: "⚙",
     objects: [
-      ellipse(4, 4, 28, 28, { fill: COLORS.soft, stroke: COLORS.line, strokeWidth: 2 }),
-      rect(15, 0, 6, 7, { fill: COLORS.line }),
-      rect(15, 29, 6, 7, { fill: COLORS.line }),
-      rect(0, 15, 7, 6, { fill: COLORS.line }),
-      rect(29, 15, 7, 6, { fill: COLORS.line }),
+      ellipse(4, 4, 28, 28, { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }),
+      rect(15, 0, 6, 7, { fill: MONO.ink }),
+      rect(15, 29, 6, 7, { fill: MONO.ink }),
+      rect(0, 15, 7, 6, { fill: MONO.ink }),
+      rect(29, 15, 7, 6, { fill: MONO.ink }),
     ],
   },
   {
     key: "pipe", label: "管道", glyph: "⌐",
     objects: [
-      polyline(0, 6, [{ x: 0, y: 20 }, { x: 14, y: 20 }, { x: 14, y: 2 }, { x: 32, y: 2 }], { stroke: COLORS.line, strokeWidth: 4 }),
-      rect(0, 15, 6, 10, { fill: COLORS.steel, stroke: COLORS.line, strokeWidth: 1 }),
+      polyline(0, 6, [{ x: 0, y: 20 }, { x: 14, y: 20 }, { x: 14, y: 2 }, { x: 32, y: 2 }], { stroke: MONO.ink, strokeWidth: 4 }),
+      rect(0, 15, 6, 10, { fill: MONO.shade, stroke: MONO.ink, strokeWidth: 1 }),
     ],
   },
   {
     key: "gauge", label: "仪表", glyph: "◔",
     objects: [
-      ellipse(0, 8, 32, 32, { fill: "#ffffff", stroke: COLORS.line, strokeWidth: 2 }),
-      polyline(16, 24, [{ x: 0, y: 0 }, { x: 8, y: -12 }], { stroke: COLORS.warn, strokeWidth: 3 }),
-      ellipse(13, 21, 6, 6, { fill: COLORS.line }),
+      ellipse(0, 8, 32, 32, { fill: "#ffffff", stroke: MONO.ink, strokeWidth: 2 }),
+      polyline(16, 24, [{ x: 0, y: 0 }, { x: 8, y: -12 }], { stroke: MONO.ink, strokeWidth: 3 }),
+      ellipse(13, 21, 6, 6, { fill: MONO.ink }),
     ],
   },
   {
     key: "fan", label: "风机", glyph: "✳",
     objects: [
-      ellipse(4, 4, 28, 28, { fill: "transparent", stroke: COLORS.line, strokeWidth: 2 }),
-      polyline(18, 18, [{ x: 0, y: 0 }, { x: -10, y: -6 }], { stroke: COLORS.line, strokeWidth: 3 }),
-      polyline(18, 18, [{ x: 0, y: 0 }, { x: 10, y: -6 }], { stroke: COLORS.line, strokeWidth: 3 }),
-      polyline(18, 18, [{ x: 0, y: 0 }, { x: 0, y: 11 }], { stroke: COLORS.line, strokeWidth: 3 }),
+      ellipse(4, 4, 28, 28, { fill: "transparent", stroke: MONO.ink, strokeWidth: 2 }),
+      polyline(18, 18, [{ x: 0, y: 0 }, { x: -10, y: -6 }], { stroke: MONO.ink, strokeWidth: 3 }),
+      polyline(18, 18, [{ x: 0, y: 0 }, { x: 10, y: -6 }], { stroke: MONO.ink, strokeWidth: 3 }),
+      polyline(18, 18, [{ x: 0, y: 0 }, { x: 0, y: 11 }], { stroke: MONO.ink, strokeWidth: 3 }),
     ],
   },
   {
     key: "flame", label: "火焰", glyph: "▲",
     objects: [
-      polyline(0, 0, [{ x: 14, y: 0 }, { x: 22, y: 12 }, { x: 26, y: 22 }, { x: 14, y: 32 }, { x: 2, y: 22 }, { x: 6, y: 12 }], { fill: COLORS.flame, stroke: "#a85410", strokeWidth: 2 }, true),
+      polyline(0, 0, [{ x: 14, y: 0 }, { x: 22, y: 12 }, { x: 26, y: 22 }, { x: 14, y: 32 }, { x: 2, y: 22 }, { x: 6, y: 12 }], { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }, true),
     ],
   },
   {
     key: "drop", label: "水滴", glyph: "●",
     objects: [
-      polyline(0, 0, [{ x: 12, y: 0 }, { x: 24, y: 16 }, { x: 18, y: 30 }, { x: 6, y: 30 }, { x: 0, y: 16 }], { fill: COLORS.water, stroke: COLORS.accent, strokeWidth: 2 }, true),
+      polyline(0, 0, [{ x: 12, y: 0 }, { x: 24, y: 16 }, { x: 18, y: 30 }, { x: 6, y: 30 }, { x: 0, y: 16 }], { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }, true),
     ],
   },
   {
     key: "bolt", label: "闪电", glyph: "ϟ",
     objects: [
-      polyline(0, 0, [{ x: 18, y: 0 }, { x: 6, y: 18 }, { x: 14, y: 18 }, { x: 8, y: 32 }, { x: 24, y: 12 }, { x: 16, y: 12 }], { fill: COLORS.sun, stroke: COLORS.brown, strokeWidth: 2 }, true),
+      polyline(0, 0, [{ x: 18, y: 0 }, { x: 6, y: 18 }, { x: 14, y: 18 }, { x: 8, y: 32 }, { x: 24, y: 12 }, { x: 16, y: 12 }], { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }, true),
     ],
   },
   {
     key: "warn", label: "警告", glyph: "!",
     objects: [
-      polyline(0, 2, [{ x: 16, y: 0 }, { x: 32, y: 30 }, { x: 0, y: 30 }], { fill: COLORS.sun, stroke: COLORS.brown, strokeWidth: 2 }, true),
-      polyline(16, 12, [{ x: 0, y: 0 }, { x: 0, y: 10 }], { stroke: COLORS.ink, strokeWidth: 3 }),
-      ellipse(13, 24, 6, 6, { fill: COLORS.ink }),
+      polyline(0, 2, [{ x: 16, y: 0 }, { x: 32, y: 30 }, { x: 0, y: 30 }], { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }, true),
+      polyline(16, 12, [{ x: 0, y: 0 }, { x: 0, y: 10 }], { stroke: MONO.ink, strokeWidth: 3 }),
+      ellipse(13, 24, 6, 6, { fill: MONO.ink }),
     ],
   },
   {
     key: "valve", label: "阀门", glyph: "◇",
     objects: [
-      polyline(0, 6, [{ x: 0, y: 12 }, { x: 10, y: 2 }, { x: 20, y: 12 }, { x: 10, y: 22 }], { fill: COLORS.soft, stroke: COLORS.line, strokeWidth: 2 }, true),
-      polyline(10, 6, [{ x: 0, y: 0 }, { x: 0, y: -6 }], { stroke: COLORS.line, strokeWidth: 2 }),
+      polyline(0, 6, [{ x: 0, y: 12 }, { x: 10, y: 2 }, { x: 20, y: 12 }, { x: 10, y: 22 }], { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }, true),
+      polyline(10, 6, [{ x: 0, y: 0 }, { x: 0, y: -6 }], { stroke: MONO.ink, strokeWidth: 2 }),
     ],
   },
   {
     key: "arrow", label: "方向箭头", glyph: "→",
     objects: [
-      polyline(0, 14, [{ x: 0, y: 0 }, { x: 30, y: 0 }], { stroke: COLORS.line, strokeWidth: 4 }),
-      polyline(30, 14, [{ x: 0, y: -7 }, { x: 9, y: 0 }, { x: 0, y: 7 }], { fill: COLORS.line, stroke: COLORS.line, strokeWidth: 1 }, true),
+      polyline(0, 14, [{ x: 0, y: 0 }, { x: 30, y: 0 }], { stroke: MONO.ink, strokeWidth: 4 }),
+      polyline(30, 14, [{ x: 0, y: -7 }, { x: 9, y: 0 }, { x: 0, y: 7 }], { fill: MONO.ink, stroke: MONO.ink, strokeWidth: 1 }, true),
     ],
   },
   {
     key: "lock", label: "锁定", glyph: "▣",
     objects: [
-      rect(4, 14, 24, 18, { fill: COLORS.soft, stroke: COLORS.line, strokeWidth: 2 }),
-      polyline(8, 14, [{ x: 0, y: 0 }, { x: 0, y: -8 }, { x: 4, y: -12 }, { x: 12, y: -12 }, { x: 16, y: -8 }, { x: 16, y: 0 }], { stroke: COLORS.line, strokeWidth: 2 }),
+      rect(4, 14, 24, 18, { fill: MONO.fill, stroke: MONO.ink, strokeWidth: 2 }),
+      polyline(8, 14, [{ x: 0, y: 0 }, { x: 0, y: -8 }, { x: 4, y: -12 }, { x: 12, y: -12 }, { x: 16, y: -8 }, { x: 16, y: 0 }], { stroke: MONO.ink, strokeWidth: 2 }),
     ],
   },
 ]
