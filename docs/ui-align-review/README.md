@@ -1,8 +1,8 @@
 # UI 对齐比对截图（mini-scada ↔ TopStack）
 
-2026-05 采集的两端实测截图，用于 UI 对齐验收留档。
+两端实测截图，用于 UI 对齐验收留档。
 
-- `mini/`：本项目（对齐后）5 个关键页——总览、设备、报警、组态列表、编辑器
+- `mini/`：本项目（对齐后）5 个关键页——总览、设备、报警、组态列表、编辑器（2026-12 逐页深度对齐后重采：总览 hero/资源概览/应用入口、报警白色工作区、编辑器画布细节）
 - `topstack/`：参考站 http://localhost:8000 同 5 页（admin 登录后采集）
 
 采集环境：Playwright 无头，视口 1440×900。参考站如需重启，见 `C:\Users\depths\Desktop\cnooc\图扑topstack` 的 docker-compose（容器 `topstack`）。
