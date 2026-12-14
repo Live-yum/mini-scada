@@ -28,12 +28,14 @@ const renderer=createRenderer({
 const settle=async()=>{for(let i=0;i<20;i++){await Promise.resolve();await nextTick()}}
 
 test('runtime accepts only bound, well-formed samples and clears them on reconnect',async()=>{
- const original={window:globalThis.window,document:globalThis.document,location:globalThis.location,fetch:globalThis.fetch,samples:globalThis.__runtimeTestSamples,now:Date.now}
+ const original={window:globalThis.window,document:globalThis.document,location:globalThis.location,fetch:globalThis.fetch,samples:globalThis.__runtimeTestSamples,now:Date.now,parse:Date.parse}
  let clock=1_000_000;Date.now=()=>clock
  const win=new EventTarget(),doc=new EventTarget();doc.visibilityState='visible';globalThis.window=win;globalThis.document=doc;globalThis.location={pathname:'/view/test'}
  const id='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',version='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',other='cccccccccccccccccccccccccccccccc'
  const scene={schemaVersion:1,canvas:{width:100,height:100},objects:[{bindings:[{pointIds:[id]}]}]}
- const good={pointId:id,value:false,quality:'good',receivedTime:'2026-12-06T00:00:00Z'}
+ const good={pointId:id,value:false,quality:'good',receivedTime:'2028-02-29T13:15:00.123456789+05:30'}
+ let receiptParses=0
+ Date.parse=value=>{if(value===good.receivedTime)receiptParses++;return original.parse(value)}
  const response=(status,data)=>({status,ok:status===200,headers:{get:key=>key==='X-Scene-Version'?version:null},json:async()=>data})
  let nextItems=[good],pending=false,resolveValues
  globalThis.fetch=async(url)=>{
@@ -44,9 +46,11 @@ test('runtime accepts only bound, well-formed samples and clears them on reconne
  }
  const host=new Node('root'),app=renderer.createApp(Runtime)
  try{
-  app.mount(host);await settle();assert.equal(globalThis.__runtimeTestSamples[id].quality,'good')
+  app.mount(host);await settle()
+  assert.deepEqual(globalThis.__runtimeTestSamples[id],good)
+  assert.equal(receiptParses,1,'the normalized receipt does not need to be parsed again in the runtime')
   nextItems=[{...good,receivedTime:'invalid'}];win.dispatchEvent(new Event('focus'));await settle()
-  assert.equal(globalThis.__runtimeTestSamples[id].quality,'unknown');assert.equal(globalThis.__runtimeTestSamples[id].value,null)
+  assert.deepEqual(globalThis.__runtimeTestSamples[id],{pointId:id,quality:'unknown',value:null,rawQuality:'invalid_received_time'})
   for(const receivedTime of ['0','2026-02-30T00:00:00Z','2026-12-06','2026-12-06T25:00:00Z']){nextItems=[{...good,receivedTime}];win.dispatchEvent(new Event('focus'));await settle();assert.equal(globalThis.__runtimeTestSamples[id].quality,'unknown')}
   nextItems=[{...good,quality:'alien'}];win.dispatchEvent(new Event('focus'));await settle();assert.equal(globalThis.__runtimeTestSamples[id].quality,'unknown')
   nextItems=[{...good,pointId:other}];win.dispatchEvent(new Event('focus'));await settle();assert.deepEqual(globalThis.__runtimeTestSamples,{})
@@ -57,5 +61,5 @@ test('runtime accepts only bound, well-formed samples and clears them on reconne
   pending=true;win.dispatchEvent(new Event('focus'));await settle();assert.deepEqual(globalThis.__runtimeTestSamples,{})
   win.dispatchEvent(new Event('offline'));await settle();resolveValues(response(200,{data:{versionId:version,items:[good]}}));await settle();assert.deepEqual(globalThis.__runtimeTestSamples,{})
   pending=false;win.dispatchEvent(new Event('online'));await settle();assert.equal(globalThis.__runtimeTestSamples[id].quality,'good')
- }finally{app.unmount();Date.now=original.now;Object.assign(globalThis,{window:original.window,document:original.document,location:original.location,fetch:original.fetch,__runtimeTestSamples:original.samples})}
+ }finally{app.unmount();Date.now=original.now;Date.parse=original.parse;Object.assign(globalThis,{window:original.window,document:original.document,location:original.location,fetch:original.fetch,__runtimeTestSamples:original.samples})}
 })
