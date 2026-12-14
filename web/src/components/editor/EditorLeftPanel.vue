@@ -79,6 +79,15 @@ watch(assetPageCount, pages => {assetPage.value = Math.min(assetPage.value, Math
 const screenList = computed(() => Array.isArray(props.screenList) ? props.screenList.filter(item => !!item && typeof item.id === 'string' && typeof item.name === 'string') : [])
 const hasScreenDirectory = computed(() => screenList.value.length > 0)
 const folder = ref('')
+// 参考站图标族：命令条目用单色深灰图形图标，替代文字符号
+const commandIcons: Record<string, string> = {
+  text: 'M7 6h10M12 6v12M9 18h6',
+  rect: 'M5 7h14v10H5z',
+  ellipse: 'M12 7c3.9 0 7 2.2 7 5s-3.1 5-7 5-7-2.2-7-5 3.1-5 7-5z',
+  polyline: 'M4 18l5-8 4 5 6-9',
+  curve: 'M4 12c2.5-5.5 5.5-5.5 8 0s5.5 5.5 8 0',
+  arrow: 'M4 12h14m-5-6 6 6-6 6',
+}
 const rootExpanded = ref(true)
 const expandedFolders = ref(new Set<string>())
 const folderChosen = ref(false)
@@ -289,7 +298,7 @@ async function importFlatSVG(event:Event){
       </div>
       <template v-if="libraryOpen">
        <button v-for="group in libraryFolders" :key="group.name" type="button" :aria-pressed="libraryFilter[activeTab]===group.name" @click="chooseLibrary(group.name)">
-        <svg width="16" height="14" viewBox="0 0 20 16"><path d="M1 2h7l2 2h9v11H1zM1 6h18" stroke="currentColor"/></svg>{{group.name}}
+        <svg width="16" height="14" viewBox="0 0 20 16"><path d="M1 2h7l2 2h9v11H1z" fill="#ffe3c7" stroke="#ffcc99" stroke-width="1.2" stroke-linejoin="round"/><path d="M1 6h18" stroke="#ffcc99" stroke-width="1.2"/></svg>{{group.name}}
        </button>
       </template>
     </nav>
@@ -304,14 +313,14 @@ async function importFlatSVG(event:Event){
             <button v-if="row.hasChildren" type="button" class="folder-toggle" :aria-label="(row.expanded?'收起':'展开')+row.name" :aria-expanded="row.expanded" @click="toggleFolder(row.id)">{{row.expanded?'▾':'▸'}}</button>
             <span v-else class="folder-spacer" aria-hidden="true"></span>
             <button type="button" class="folder-select" :aria-pressed="folder===row.id" @click="selectFolder(row.id)">
-              <svg viewBox="0 0 20 16" width="15" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+              <svg viewBox="0 0 20 16" width="15" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="#ffe3c7" stroke="#ffcc99" stroke-width="1.2" stroke-linejoin="round"/></svg>
               <span>{{row.name}}</span>
             </button>
           </div>
         </div>
         <div class="blueprint-thumbnails" role="group" aria-label="画面缩略图">
           <button v-for="item in visibleFolders" :key="String(item.id)" type="button" class="blueprint-thumbnail folder-thumbnail" :aria-label="'进入目录：'+String(item.name)" @dblclick="selectFolder(String(item.id))" @keydown.enter.prevent="selectFolder(String(item.id))" @keydown.space.prevent="selectFolder(String(item.id))">
-            <svg viewBox="0 0 64 48" width="58" height="44" aria-hidden="true"><path d="M4 8h20l5 6h30v29H4z" fill="#f3c78e"/><path d="M8 18h47v21H8z" fill="#fff8e7" stroke="#e5b06b"/></svg>
+            <svg viewBox="0 0 64 48" width="58" height="44" aria-hidden="true"><path d="M4 8h20l5 6h30v29H4z" fill="#ffcc99"/><path d="M8 18h47v21H8z" fill="#ffffe0" stroke="#f8c694"/></svg>
             <span>{{item.name}}</span>
           </button>
           <button v-for="item in filteredScreens.slice(0,screenLimit)" :key="item.id" type="button" class="blueprint-thumbnail tree-row-button" :class="{active:item.id===screenId}" :aria-label="'打开画面：'+item.name" :title="item.name" @click="openScreen(item.id)">
@@ -360,7 +369,7 @@ async function importFlatSVG(event:Event){
         </button>
         <button v-for="category in catalogIndex" :key="category.id" type="button"
           :aria-pressed="!catalogFilter&&catalogCategory===category.id" @click="showCategory(category.id)">
-          <svg viewBox="0 0 20 16" width="16" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 20 16" width="16" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="#ffe3c7" stroke="#ffcc99" stroke-width="1.2" stroke-linejoin="round"/></svg>
           <span>{{category.label}}</span><span class="catalog-count" aria-hidden="true">{{category.entries.length}}</span>
         </button>
         </template>
@@ -377,8 +386,8 @@ async function importFlatSVG(event:Event){
           <button v-for="category in catalogCategories" :key="category.id" type="button" class="catalog-tile catalog-directory"
             :aria-label="'进入分类 '+category.label" @click="showCategory(category.id)">
             <svg viewBox="0 0 60 52" aria-hidden="true">
-              <path fill="#ffce9c" d="M2 1h21l6 6h29v44H2z"/>
-              <path fill="#fffde5" stroke="#eac38d" d="M7 14h46v32H7z"/>
+              <path fill="#ffcc99" d="M2 1h21l6 6h29v44H2z"/>
+              <path fill="#ffffe0" stroke="#f8c694" d="M7 14h46v32H7z"/>
               <path fill="#fff" d="M8 15h44v12H8z"/>
               <path stroke="#e4e7ed" stroke-width="3" d="M11 20h38"/>
             </svg>
@@ -393,6 +402,7 @@ async function importFlatSVG(event:Event){
             <button type="button" class="catalog-tile" :disabled="!canEdit||pending"
               :title="item.meta" :data-catalog-key="item.key" :draggable="canEdit&&!pending" @dragstart="beginDrag($event,item)" @dragend="emit('cancel-placement')" :aria-pressed="placing===item.key||(!('objects' in item)&&placing===item.kind)" @click="insertCatalogItem(item)">
               <CatalogSymbolPreview v-if="'objects' in item" :objects="item.objects" />
+              <svg v-else-if="commandIcons[item.key]" class="catalog-drawing" viewBox="0 0 24 24" aria-hidden="true"><path :d="commandIcons[item.key]" fill="none" stroke="#2c2c2c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span v-else class="catalog-glyph" aria-hidden="true">{{item.glyph}}</span>
               <span>{{item.label}}</span>
             </button>
@@ -494,7 +504,7 @@ async function importFlatSVG(event:Event){
 .catalog-tile:hover:not(:disabled){border-color:var(--c-primary-active);background:var(--c-primary-soft)}
 .catalog-tile > span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catalog-drawing,.catalog-glyph{width:100%;height:38px}
-.catalog-glyph{display:grid;place-items:center;color:var(--c-primary);font-size:23px}
+.catalog-glyph{display:grid;place-items:center;color:#2c2c2c;font-size:23px}
 .component-text{display:flex;flex-direction:column;min-width:0}
 .component-text strong{font-size:12.5px;color:var(--c-text)}
 .component-text small{font-size:11px;color:var(--c-muted);line-height:1.4}
