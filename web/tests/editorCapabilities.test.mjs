@@ -481,7 +481,12 @@ test('Screens import copy uses real server capabilities: default Go engine needs
 test('画面设置 applies canvas size and background through the editor commit path and stays undoable', async () => {
   const {host,state,close}=await mountScreens(undefined)
   try{
-    const currentDraw=()=>globalThis.__editorTestDraw
+    // Leafer renders the visible window with margins. The page owns the unscaled dimensions and background.
+    const currentDraw=()=>{
+      const styleOf=name=>nodes(host,n=>String(n.props.class||'').split(' ').includes(name))[0].props.style
+      const size=styleOf('canvas-scaler')
+      return {width:parseFloat(size.width),height:parseFloat(size.height),fill:styleOf('canvas-sizer').backgroundColor}
+    }
     assert.equal(currentDraw().width,400,'默认画布宽度来自草稿')
     assert.equal(currentDraw().height,300)
     const openSettings=async()=>{click(button(host,'画面设置'));await settle()}

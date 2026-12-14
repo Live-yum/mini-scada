@@ -112,7 +112,7 @@ func removableBinding(raw json.RawMessage, property, typ string, geometry json.R
 	}
 	for key := range binding {
 		switch key {
-		case "id", "property", "pointIds", "op", "params", "badPolicy":
+		case "id", "property", "pointIds", "op", "params", "badPolicy", "transformScript":
 		default:
 			return errors.New("binding contains unsupported fields")
 		}

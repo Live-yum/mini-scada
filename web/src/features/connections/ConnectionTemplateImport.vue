@@ -65,10 +65,8 @@ async function commit() {
 
 <template>
   <section class="panel">
-    <h2>通道模板导入（Modbus TCP）</h2>
-    <p class="sub">选择HT「Modbus TCP通道导入.xlsx」：主IP/主端口映射为 host/port，读超时(ms) 映射为 timeoutMs；禁用列映射为停用。冗余副站、帧间隔、系列等无等价字段会在预览中列明并忽略。</p>
     <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-    <div v-if="message" class="alert success">{{ message }}</div>
+    <div v-if="message" class="visually-hidden">{{ message }}</div>
     <div class="inline-form">
       <label>选择文件<input type="file" accept=".xlsx" @change="pick"></label>
       <button class="outline" :disabled="!file || busy" @click="inspect">预览</button>

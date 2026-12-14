@@ -150,8 +150,8 @@ test('pointer hits survive centering, window changes, wheel zoom and native scro
  }
  await open(page,drawings.contain)
  await page.mouse.move(200,250);await page.keyboard.down('Control');await page.mouse.wheel(0,-100);await page.keyboard.up('Control')
- await expect(page.locator('.runtime-scene')).toHaveAttribute('data-zoom','1.25')
- await expect.poll(async()=>Math.round((await page.getByRole('img',{name:'组态画面'}).boundingBox())!.width)).toBe(Math.ceil(390*1.25))
+ await expect(page.locator('.runtime-scene')).toHaveAttribute('data-zoom','1.045639553')
+ await expect.poll(async()=>Math.round((await page.getByRole('img',{name:'组态画面'}).boundingBox())!.width)).toBe(Math.ceil(390*1.25**0.2))
  const rect=await page.getByRole('img',{name:'组态画面'}).boundingBox(),scale=rect!.width/800
  await page.mouse.click(rect!.x+180*scale,rect!.y+250*scale)
  await expect(page).toHaveURL(new RegExp(`/view/${drawings.target.slug}\\?version=`))
@@ -268,13 +268,13 @@ test('鼠标长按平移、触控板滚动、双指缩放、复位和全屏保�
  await page.mouse.move(790,460,{steps:6})
  await page.mouse.up()
  await expect.poll(async()=>Math.round((await canvas.boundingBox())!.x-before!.x)).toBe(90)
- // After a 90 px pan only anchors within the native scroll bounds can stay
- // fixed. At x=1140 the desired horizontal scroll is 22.5 px (range 0–60).
+ // Keep the panned drawing anchored through the transition to overflow.
  const moved=(await canvas.boundingBox())!
  await page.mouse.move(1140,480)
  await page.keyboard.down('Control')
- await page.mouse.wheel(0,-100)
+ for(let i=0;i<5;i++)await page.mouse.wheel(0,-100)
  await page.keyboard.up('Control')
+ await expect(view).toHaveAttribute('data-zoom','1.25')
  await expect.poll(async()=>{
   const enlarged=(await canvas.boundingBox())!
   if(enlarged.width<=moved.width)return Infinity
@@ -282,23 +282,24 @@ test('鼠标长按平移、触控板滚动、双指缩放、复位和全屏保�
    Math.abs(enlarged.y+(480-moved.y)*enlarged.height/moved.height-480))
  }).toBeLessThan(1.5)
  await page.keyboard.down('Control')
- await page.mouse.wheel(0,100)
+ for(let i=0;i<5;i++)await page.mouse.wheel(0,100)
  await page.keyboard.up('Control')
  await expect.poll(async()=>{
   const home=(await canvas.boundingBox())!
   return [home.x,home.y,home.width,home.height]
- }).toEqual([before!.x,before!.y,before!.width,before!.height])
+ }).toEqual([moved.x,moved.y,moved.width,moved.height])
  await controls.getByText('适配').click()
  await expect.poll(async()=>Math.round((await canvas.boundingBox())!.x)).toBe(Math.round(before!.x))
  await page.mouse.move(540,350)
  await page.keyboard.down('Control')
- await page.mouse.wheel(0,-100)
+ for(let i=0;i<5;i++)await page.mouse.wheel(0,-100)
  await page.keyboard.up('Control')
  await expect(view).toHaveAttribute('data-zoom','1.25')
  await expect.poll(()=>surface.evaluate(el=>el.scrollTop)).toBeGreaterThan(0)
- const top=await surface.evaluate(el=>el.scrollTop)
- await page.mouse.wheel(0,60)
- await expect.poll(()=>surface.evaluate(el=>el.scrollTop)).toBeGreaterThan(top)
+ await page.mouse.wheel(0,100)
+ await expect.poll(async()=>Number(await view.getAttribute('data-zoom'))).toBeCloseTo(1.25**0.8,6)
+ await page.mouse.wheel(0,-100)
+ await expect(view).toHaveAttribute('data-zoom','1.25')
  await page.locator('.viewer').evaluate(target=>{
   for(const [type,xs] of [['touchstart',[380,580]],['touchmove',[330,630]],['touchend',[]]] as const){
    const touches=xs.map((clientX,i)=>new Touch({identifier:i+1,target,clientX,clientY:360}))

@@ -49,7 +49,7 @@ const importFile = () => emit('import')
    <button v-for="doc in openDocs" :key="doc.id" :aria-pressed="doc.id===activeDocId" :disabled="busy" @click="switchDoc(doc.id)">{{doc.name}}{{(doc.id===activeDocId?activeDraftDirty:doc.dirty)?' •':''}}</button>
   </div>
   <div class="editor-actions">
-  <button class="outline" :disabled="busy||!selected||versionStale" title="导入 MGP/HT/ZIP 到当前画面草稿" @click="importFile" aria-label="导入"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14v5h16v-5M12 3v12m-5-5 5 5 5-5"/></svg><span class="visually-hidden">导入</span></button>
+  <button class="outline" :disabled="busy||!selected" title="从 MGP、JSON 或 ZIP 文件新建图纸" @click="importFile" aria-label="导入"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 14v5h16v-5M12 3v12m-5-5 5 5 5-5"/></svg><span class="visually-hidden">导入</span></button>
   <button class="outline" :disabled="busy||!draftAvailable" @click="emit('show-draft')" title="预览草稿" aria-label="预览草稿"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4v16l15-8z"/></svg><span class="visually-hidden">预览草稿</span></button>
   <button class="outline" :disabled="busy||!selected||versionStale||!selected.publishedVersionId" :title="selected&&!selected.publishedVersionId?'当前画面没有已发布版本，请先发布草稿':'预览发布快照'" @click="showPublished" aria-label="预览发布快照"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h20v14H2zM9 21h6m-3-3v3M10 8l5 3-5 3z"/></svg><span class="visually-hidden">预览发布快照</span></button>
   <label class="editor-auto-save"><input type="checkbox" :checked="autoSave" @change="emit('update:autoSave',($event.target as HTMLInputElement).checked)">自动保存草稿</label>

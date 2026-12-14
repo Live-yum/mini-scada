@@ -126,7 +126,7 @@ const states:Record<string,string>={ready:'待提交',conflict:'冲突，跳过'
     <h2>选择文件并预检</h2>
     <p class="sub">支持 UTF-8 CSV 和 XLSX，文件不超过 4 MiB。</p>
     <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-    <div v-if="message" class="alert success" role="status">{{ message }}</div>
+    <div v-if="message" class="visually-hidden" role="status">{{ message }}</div>
     <div class="inline-form upload-row">
       <label class="file-pick"><span class="visually-hidden">选择文件</span><span class="upload-picker"><input type="file" :disabled="committing" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="picked"><span aria-hidden="true">选择文件</span><span aria-hidden="true" :title="file?.name">{{ file?.name || '未选择文件' }}</span></span></label>
       <button type="button" class="primary" :disabled="!file||previewing||committing" @click="inspect">{{ previewing ? '预检中…' : '预览' }}</button>

@@ -18,7 +18,7 @@ export function color(value: unknown, fallback: string): string { return typeof 
 
 export const ANIMATION_PROPERTIES: string[] = ['blink', 'flow', 'level', 'rotation', 'opacity', 'position']
 export const TYPE_LABELS: Record<string, string> = { rect: '矩形', ellipse: '椭圆', text: '文本', polyline: '折线', image: '图片', group: '组合' }
-export const PROPERTY_LABELS: Record<string, string> = { text: '文本', value: '数值文本', visible: '显隐', fill: '填充颜色', stroke: '描边颜色', level: '液位', rotation: '旋转', opacity: '透明度', blink: '闪烁', flow: '流动', position: '位置偏移' }
+export const PROPERTY_LABELS: Record<string, string> = { x:'横坐标',y:'纵坐标',width:'宽度',height:'高度',text: '文本', value: '数值文本', visible: '显隐', fill: '填充颜色', stroke: '描边颜色', level: '液位', rotation: '旋转', opacity: '透明度', blink: '闪烁', flow: '流动', position: '位置偏移' }
 
 export function typeLabel(value: unknown): string { const key = String(value ?? ''); return TYPE_LABELS[key] || (key || '未知') }
 export function shortId(value: unknown): string { const text = String(value ?? ''); return text.length > 12 ? text.slice(0, 8) + '…' : text }

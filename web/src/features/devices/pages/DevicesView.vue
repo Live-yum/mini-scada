@@ -33,7 +33,6 @@ const pointsPage = ref(1)
 const pointsLoading = ref(false)
 const pointsError = ref('')
 const error = ref('')
-const notice = ref('')
 const busy = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let devicesSeq = 0
@@ -145,11 +144,9 @@ async function refresh() {
   if (busy.value) return
   busy.value = true
   error.value = ''
-  notice.value = ''
   try {
     await loadDevices()
     if (selectedLabel.value) await loadPoints()
-    if (!devicesError.value && !pointsError.value && !missingLabel.value) notice.value = '已刷新设备与测点'
   } finally {
     busy.value = false
   }
@@ -180,7 +177,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       </div>
     </div>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
-    <div v-if="notice" class="alert success">{{ notice }}<button class="text-button" @click="notice = ''">关闭</button></div>
     <div v-if="explainOpen" class="alert warning" role="note">
       设备标签说明：设备不是独立实体，而是按未归档测点的 device_label 聚合出的只读视图；右侧测点仍存放在“测点管理”。
       新建测点、编辑测点或测点批量工具栏都可以设置设备标签，留空会清除标签（测点本身保留，只是不再出现在设备视图）。

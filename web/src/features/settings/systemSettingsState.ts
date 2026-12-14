@@ -139,7 +139,6 @@ export interface SettingsState {
   loading: Ref<boolean>
   readError: Ref<string>
   updatedAt: Ref<Date | null>
-  generalForm: { timezone: string }
   historianForm: { historyRetentionDays: number }
   iotdbForm: { host: string; port: number; username: string; password: string }
   importForm: ImportLimits
@@ -150,7 +149,6 @@ export interface SettingsState {
   dependencyStatus: Ref<string>
   messages: Record<SettingsSection, SettingsMessage>
   refresh: () => Promise<void>
-  saveTimezone: () => Promise<void>
   saveRetention: () => Promise<void>
   saveIoTDB: () => Promise<void>
   clearIoTDB: () => Promise<void>
@@ -165,12 +163,11 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
   const loading = ref(false)
   const readError = ref('')
   const updatedAt = ref<Date | null>(null)
-  const generalForm = reactive({ timezone: 'UTC' })
   const historianForm = reactive({ historyRetentionDays: 365 })
   const iotdbForm = reactive({ host: '', port: 6667, username: '', password: '' })
   const importForm = reactive<ImportLimits>({ ...IMPORT_LIMIT_DEFAULTS })
   const importLimits = ref<ImportLimits | null>(null)
-  const saved = ref<SavedSettings>({ version: 0, timezone: 'UTC', historyRetentionDays: 365, iotdb: null })
+  const saved = ref<SavedSettings>({ version: 0, timezone: 'Asia/Shanghai', historyRetentionDays: 365, iotdb: null })
   const busy = ref(false)
   const dependencyBusy = ref(false)
   const dependencyStatus = ref('')
@@ -212,8 +209,7 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     // Do not rebase a local edit onto a newer server revision without consent.
     const prior = saved.value
     const limits = importLimits.value ?? IMPORT_LIMIT_DEFAULTS
-    if (prior.version && (generalForm.timezone !== prior.timezone ||
-        historianForm.historyRetentionDays !== prior.historyRetentionDays ||
+    if (prior.version && (historianForm.historyRetentionDays !== prior.historyRetentionDays ||
         iotdbForm.host !== (prior.iotdb?.host ?? '') || iotdbForm.port !== (prior.iotdb?.port ?? 6667) ||
         iotdbForm.username !== (prior.iotdb?.username ?? '') || iotdbForm.password ||
         importForm.maxArchiveMB !== limits.maxArchiveMB || importForm.maxJsonMB !== limits.maxJsonMB ||
@@ -228,7 +224,6 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
       historyRetentionDays: system.settings.historyRetentionDays,
       iotdb,
     }
-    generalForm.timezone = system.settings.timezone
     historianForm.historyRetentionDays = system.settings.historyRetentionDays
     iotdbForm.host = iotdb?.host ?? ''
     iotdbForm.port = iotdb?.port ?? 6667
@@ -308,15 +303,6 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     }
   }
 
-  async function saveTimezone(): Promise<void> {
-    await patchSettings('general', { timezone: generalForm.timezone }, '时区已保存并立即应用到界面显示与历史查询；历史保留天数只影响系统状态中 TTL 诊断的比较基准，不会自动修改 IoTDB TTL。', result => {
-      generalForm.timezone = result.settings.timezone
-      saved.value = { ...saved.value, timezone: result.settings.timezone }
-      // 保存成功后立即切换全局时区：已打开页面的时间输入/显示随之更新，无需刷新。
-      setConfiguredTimeZone(result.settings.timezone)
-    })
-  }
-
   async function saveRetention(): Promise<void> {
     await patchSettings('historian', { historyRetentionDays: historianForm.historyRetentionDays }, '历史保留天数已保存；它只影响系统状态中 TTL 诊断的比较基准，不会自动修改 IoTDB TTL。', result => {
       saved.value = { ...saved.value, historyRetentionDays: result.settings.historyRetentionDays }
@@ -392,7 +378,6 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     loading,
     readError,
     updatedAt,
-    generalForm,
     historianForm,
     iotdbForm,
     importForm,
@@ -403,7 +388,6 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     dependencyStatus,
     messages,
     refresh,
-    saveTimezone,
     saveRetention,
     saveIoTDB,
     clearIoTDB,

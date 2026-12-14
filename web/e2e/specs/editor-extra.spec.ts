@@ -210,7 +210,7 @@ test.describe('editor extra 编辑器遗留能力', () => {
   test('marquee-select', async () => {
     await page.locator('.left-tabs button').filter({ hasText: '图纸' }).click()
     await page.waitForTimeout(300)
-    const canvas = page.locator('.canvas').first()
+    const canvas = page.locator('.canvas-sizer').first()
     const cb = await canvas.boundingBox()
     expect(cb, '画布应可见').toBeTruthy()
     const scale = await canvasScale()
@@ -226,7 +226,7 @@ test.describe('editor extra 编辑器遗留能力', () => {
   test('lasso-select', async () => {
     await page.locator('.editor-tools button').filter({ hasText: '套索' }).click()
     await page.waitForTimeout(300)
-    const cb = await page.locator('.canvas').first().boundingBox()
+    const cb = await page.locator('.canvas-sizer').first().boundingBox()
     expect(cb, '画布应可见').toBeTruthy()
     const scale = await canvasScale()
     await page.mouse.move(cb!.x + 10 * scale, cb!.y + 10 * scale)

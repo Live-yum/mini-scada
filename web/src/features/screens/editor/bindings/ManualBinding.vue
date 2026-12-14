@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { request, type Page, type Point } from '../../../../shared/api/client'
+import TransformEditor from './TransformEditor.vue'
+import BindingPointPicker from './BindingPointPicker.vue'
+import {compileTransform} from '../../../../shared/scene/model/valueTransform'
+import {runtimeText} from '../../../../shared/scene/model/runtimeBindings'
+import { request, type Page, type Point, type Sample } from '../../../../shared/api/client'
 import { boundedBindingRequest, validateBindingSave } from './manualBindingRequests'
 import { ANIMATION_RANGE, validateManualBinding, type AnimationProperty } from './manualBindingValidation'
 import { inspectManualBindingRemoval } from './manualBindingRemoval'
 import BindingColorForm from './BindingColorForm.vue'
 import {colorBindingParams,emptyColorBindingDraft,isColorOperator,previewColorBinding} from './colorBindingDraft'
 
+type LayoutField='x'|'y'|'width'|'height'
+const layoutField=(key:string)=>['x','y','width','height'].includes(key)
 type Selection={id:string;type:string;geometry?:unknown;bindings:unknown[]}
 type Saved={screenId:string;versionId:string;screenVersion:number}
-const props=defineProps<{screenId:string;expectedVersion:number;scene:unknown;disabled:boolean;presetObjectId?:string;presetProperty?:AnimationProperty}>()
-const emit=defineEmits<{saved:[value:Saved];uncertain:[id:string];busyChange:[value:boolean]}>()
+const props=defineProps<{screenId:string;expectedVersion:number;scene:unknown;disabled:boolean;presetObjectId?:string;presetProperty?:AnimationProperty|'fill'|'stroke'|'text'|'visible'|LayoutField;local?:boolean}>()
+const emit=defineEmits<{apply:[bindings:unknown[]];cancel:[];saved:[value:Saved];uncertain:[id:string];busyChange:[value:boolean]}>()
 const objects=computed<Selection[]>(()=>{const s=props.scene;if(!s||typeof s!=='object'||!('objects' in s)||!Array.isArray(s.objects))return [];return s.objects.filter((v):v is Selection=>!!v&&typeof v==='object'&&typeof v.id==='string'&&typeof v.type==='string'&&['rect','ellipse','text','polyline','image','group'].includes(v.type)).map(v=>({...v,bindings:Array.isArray(v.bindings)?v.bindings:[]}))})
-const object=ref(''),point=ref(''),property=ref<'text'|'visible'|'fill'|'stroke'|AnimationProperty>('visible'),op=ref('bool'),paramsJSON=ref(''),page=ref(1),items=ref<Point[]>([]),total=ref(0),loading=ref(false),busy=ref(false),error=ref('')
+const object=ref(''),point=ref(''),property=ref<'text'|'visible'|LayoutField|'fill'|'stroke'|AnimationProperty>('visible'),op=ref('bool'),paramsJSON=ref(''),page=ref(1),items=ref<Point[]>([]),total=ref(0),loading=ref(false),busy=ref(false),error=ref('')
 const pointSearch=ref(''),appliedSearch=ref('')
 const authorableProperties=[{key:'visible',label:'布尔可见性'},{key:'text',label:'文本'},{key:'fill',label:'填充颜色'},{key:'stroke',label:'描边颜色'},{key:'level',label:'液位（矩形）'}]
 const disabledReason='请先保存草稿并确认当前版本'
@@ -24,12 +30,14 @@ const position=ref({min:0,max:100,dx:20,dy:0})
 const interval=ref({start:0,end:100,mapped:0,fallback:0,unknown:0})
 const rangeSpec=computed(()=>property.value==='rotation'||property.value==='opacity'||property.value==='level'?ANIMATION_RANGE[property.value]:null)
 function defaultRule(p:typeof property.value){
- return p==='text'?'identity':p==='rotation'||p==='opacity'||p==='level'||p==='position'?'mapRange':p==='visible'||p==='blink'||p==='flow'||p==='spin'?'bool':'rangeColor'
+ return p==='text'||layoutField(p)?'identity':p==='rotation'||p==='opacity'||p==='level'||p==='position'?'mapRange':p==='visible'||p==='blink'||p==='flow'||p==='spin'?'bool':'rangeColor'
 }
 watch(property,value=>{op.value=defaultRule(value)})
 watch(rangeSpec,spec=>{if(spec){const [mapped,fallback,unknown]=spec.defaults;interval.value={start:0,end:100,mapped,fallback,unknown}}},{immediate:true})
 watch(op,value=>{paramsJSON.value=value==='formatNumber'?'{"decimals":2,"suffix":""}':value==='enumText'?'{"map":{"0":"关闭","1":"开启"}}':value==='rangeColor'?'{"ranges":[{"min":0,"max":100,"color":"#00aa00"}],"defaultColor":"#dddddd","unknownColor":"#777777"}':value==='enumColor'?'{"trueColor":"#00aa00","falseColor":"#cc0000","unknownColor":"#777777"}':''})
+const decimals=ref(2),suffix=ref('')
 function currentParams(){
+ if(props.local&&op.value==='formatNumber')return JSON.stringify({decimals:decimals.value,suffix:suffix.value})
  if(property.value==='position')return JSON.stringify({ranges:[position.value]})
  if(colorOperator.value)return JSON.stringify(colorBindingParams(colorOperator.value,colorDraft.value))
  const spec=rangeSpec.value
@@ -37,7 +45,11 @@ function currentParams(){
  const {start,end,mapped,fallback,unknown}=interval.value
  return JSON.stringify({ranges:[{min:start,max:end,[spec.field]:mapped}],[spec.fallback]:fallback,[spec.unknown]:unknown})
 }
-const selection=computed(()=>objects.value.find(v=>v.id===object.value)), selectedPoint=computed(()=>items.value.find(v=>v.id===point.value))
+const original=computed(()=>objects.value.find(v=>v.id===object.value))
+const current=computed(()=>original.value?.bindings.find((b:any)=>b?.property===property.value||(property.value==='text'&&b?.property==='value')) as Record<string,any>|undefined)
+const selection=computed(()=>props.local&&original.value?{...original.value,bindings:original.value.bindings.filter(b=>b!==current.value)}:original.value)
+const linked=ref<Point>()
+const selectedPoint=computed(()=>items.value.find(v=>v.id===point.value)??(linked.value?.id===point.value?linked.value:undefined))
 const colorValid=computed(()=>{
  if(!colorOperator.value)return true
  if(!selection.value||!selectedPoint.value)return false
@@ -48,12 +60,12 @@ const colorValid=computed(()=>{
 })
 const removeProperty=ref('')
 const removableProperties=computed(()=>[...new Set((selection.value?.bindings||[]).flatMap(b=>b&&typeof b==='object'&&'property' in b&&typeof b.property==='string'&&b.property?[b.property]:[]))])
-const chosenRemoval=computed(()=>props.presetProperty||removeProperty.value)
+const chosenRemoval=computed(()=>props.local?current.value?.property:props.presetProperty||removeProperty.value)
 const removal=computed(()=>inspectManualBindingRemoval(props.scene,object.value,chosenRemoval.value))
-const alreadyBound=computed(()=>!!props.presetProperty&&removableProperties.value.includes(props.presetProperty))
+const alreadyBound=computed(()=>!props.local&&!!props.presetProperty&&removableProperties.value.includes(props.presetProperty))
 const isRange=computed(()=>op.value==='mapRange'&&rangeSpec.value!==null)
 watch(object,()=>{removeProperty.value='';error.value=''})
-watch(()=>[props.presetObjectId,props.presetProperty,objects.value] as const,()=>{const preset=props.presetObjectId;if(!preset)return;const target=objects.value.find(item=>item.id===preset);if(!target)return;const fixed=props.presetProperty;if(object.value!==preset||(fixed&&property.value!==fixed)){object.value=preset;property.value=fixed||'fill';op.value=defaultRule(property.value);point.value='';error.value=''}},{immediate:true})
+watch(()=>[props.presetObjectId,props.presetProperty,objects.value] as const,()=>{const preset=props.presetObjectId;if(!preset)return;const target=objects.value.find(item=>item.id===preset);if(!target)return;const fixed=props.presetProperty;if(object.value!==preset||(fixed&&property.value!==fixed)){object.value=preset;property.value=fixed||(target.type==='text'?'text':'fill');op.value=defaultRule(property.value);point.value='';error.value=''}},{immediate:true})
 let active=true, sequence=0, pendingRead:AbortController|undefined
 async function load(next:number,query=appliedSearch.value){
  const ticket=++sequence;pendingRead?.abort();const controller=new AbortController();pendingRead=controller
@@ -72,7 +84,63 @@ function searchPoints(){
  if(new TextEncoder().encode(value).length>120){point.value='';items.value=[];total.value=0;page.value=1;appliedSearch.value='';error.value='搜索条件不能超过 120 字节';return}
  void load(1,value)
 }
-async function save(){if(props.disabled||busy.value||alreadyBound.value||!selection.value||!selectedPoint.value||!colorValid.value)return;try{validateManualBinding({object:selection.value,point:selectedPoint.value,property:property.value,op:op.value,paramsJSON:currentParams()})}catch(e){error.value=e instanceof Error?e.message:'绑定参数无效';return}if(!confirm(`确认将测点“${selectedPoint.value.name}”绑定到图元“${selection.value.id}”的${property.value}属性？此操作会创建新草稿。`))return
+
+const picking=ref(false),expanded=ref(true),source=ref<string>(props.local?current.value?.transformScript??'return value':'return value')
+function choose(p:Point){sequence++;pendingRead?.abort();loading.value=false;linked.value=p;point.value=p.id;picking.value=false;error.value=''}
+const script=computed(()=>/^return\s+value\s*;?$/.test(source.value.trim())?'':source.value)
+const conversion=computed(()=>{
+ if(!script.value)return {}
+ try{return {run:compileTransform(script.value)}}catch(e){return {error:e instanceof Error?e.message:'脚本无效'}}
+})
+const sample=ref<Sample>()
+watch(point,(id,_,cleanup)=>{
+ sample.value=undefined
+ if(!props.local||!id)return
+ const controller=new AbortController()
+ const read=async()=>{
+  try{
+   const data=await request<{items:Sample[]}>('/values/latest','POST',{pointIds:[id]},controller.signal)
+   if(!controller.signal.aborted)sample.value=data.items.find(item=>item.pointId===id)
+  }catch{if(!controller.signal.aborted)sample.value=undefined}
+  if(!controller.signal.aborted)timer=setTimeout(read,1000)
+ }
+ let timer:ReturnType<typeof setTimeout>
+ cleanup(()=>{controller.abort();clearTimeout(timer)})
+ void read()
+})
+const textPreview=computed(()=>{
+ let reading=sample.value
+ if(!reading)return '暂无有效数值'
+ try{
+  if(conversion.value.run)reading={...reading,value:conversion.value.run(reading,point.value,object.value,original.value?.type??'')}
+  if(reading.quality!=='good')return '暂无有效数值'
+  if(property.value!=='text')return String(reading.value)
+  const params=currentParams()
+  const result=runtimeText({property:'text',op:op.value,pointIds:[reading.pointId],...(params?{params:JSON.parse(params)}:{})},{[reading.pointId]:reading})
+  return result.issue||result.text
+ }catch(e){return e instanceof Error?e.message:'请检查格式'}
+})
+const multiRange=computed(()=>current.value?.op==='mapRange'&&current.value.params?.ranges?.length>1)
+const replacingBlocked=computed(()=>props.local&&!!current.value&&(!removal.value.valid||multiRange.value))
+function applyLocal(clear=false){
+ const o=selection.value
+ if(!o||props.disabled||replacingBlocked.value)return
+ if(clear){emit('apply',o.bindings);return}
+ if(!selectedPoint.value)return
+ try{
+  if(conversion.value.error)throw Error(conversion.value.error)
+  const input=selectedPoint.value
+  const booleanOutput=op.value==='bool'&&input.type!=='int64'&&conversion.value.run
+  if(booleanOutput&&sample.value?.quality==='good'&&typeof booleanOutput(sample.value,input.id,o.id,o.type)!=='boolean')throw Error('此属性需要脚本返回布尔值')
+  const rule=validateManualBinding({object:o,point:booleanOutput?{...input,type:'bool'}:input,property:property.value,op:op.value,paramsJSON:currentParams()})
+  const next:Record<string,unknown>={...current.value,property:property.value,pointIds:[selectedPoint.value.id],...rule}
+  if(script.value)next.transformScript=script.value
+  else delete next.transformScript
+  if(rule.params===undefined)delete next.params
+  emit('apply',[...o.bindings,next])
+ }catch(e){error.value=e instanceof Error?e.message:'请检查转换参数'}
+}
+async function save(){if(props.local){applyLocal();return}if(props.disabled||busy.value||alreadyBound.value||!selection.value||!selectedPoint.value||!colorValid.value)return;try{validateManualBinding({object:selection.value,point:selectedPoint.value,property:property.value,op:op.value,paramsJSON:currentParams()})}catch(e){error.value=e instanceof Error?e.message:'绑定参数无效';return}if(!confirm(`确认将测点“${selectedPoint.value.name}”绑定到图元“${selection.value.id}”的${property.value}属性？此操作会创建新草稿。`))return
  if(props.disabled||busy.value||!selection.value||!selectedPoint.value)return
  const target=props.screenId,expected=props.expectedVersion,objectId=object.value,pointId=point.value,selectedProperty=property.value
  let selectedRule;try{selectedRule=validateManualBinding({object:selection.value,point:selectedPoint.value,property:selectedProperty,op:op.value,paramsJSON:currentParams()})}catch(e){error.value=e instanceof Error?e.message:'绑定参数无效';return}
@@ -92,26 +160,68 @@ async function remove(){
  finally{if(active){busy.value=false;emit('busyChange',false)}}
 }
 watch(alreadyBound,(value,previous)=>{if(previous&&!value)void load(1)})
-onMounted(()=>{if(!alreadyBound.value)void load(1)});onBeforeUnmount(()=>{active=false;sequence++;pendingRead?.abort()})
+onMounted(async()=>{
+ if(alreadyBound.value)return
+ const prior=props.local?current.value:undefined
+ const id=prior?.pointIds?.[0]
+ if(!props.local)await load(1)
+ else await Promise.resolve()
+ if(!active||!prior||!id||replacingBlocked.value)return
+ const params=prior.params??{}
+ op.value=prior.op
+ if(prior.op==='formatNumber'){decimals.value=params.decimals;suffix.value=params.suffix??''}
+ if(isColorOperator(prior.op))colorDraft.value={...colorDraft.value,...params,...(params.ranges?{ranges:params.ranges.map((r:any,i:number)=>({...r,id:i+1}))}:{})}
+ if(prior.op==='mapRange'){
+  const r=params.ranges?.[0],spec=rangeSpec.value
+  if(r&&spec)interval.value={start:r.min,end:r.max,mapped:r[spec.field],fallback:params[spec.fallback],unknown:params[spec.unknown]}
+  if(r&&property.value==='position')position.value={...r}
+ }
+ const initial=sequence
+ try{
+  const found=items.value.find(p=>p.id===id)??await request<Point>('/points/'+encodeURIComponent(id))
+  if(!active||sequence!==initial||point.value)return
+  linked.value=found;point.value=id
+  if(prior.op==='enumText')paramsJSON.value=JSON.stringify(params,null,2)
+ }catch{if(active&&sequence===initial)error.value='原测点不可用，可重新选择或清除绑定'}
+});onBeforeUnmount(()=>{active=false;sequence++;pendingRead?.abort()})
 </script>
 <template>
  <section :class="{'preset-binding':presetProperty}">
   <h3 v-if="!presetProperty">手动添加测点绑定</h3>
   <p v-if="disabled" class="sub">请先保存草稿</p>
   <p v-if="error" class="alert error" role="alert">{{error}}</p>
-  <template v-if="!alreadyBound">
-   <form class="inline-form" @submit.prevent="searchPoints"><label>搜索测点<input v-model="pointSearch" maxlength="120" :disabled="disabled||busy||loading"></label><button type="submit" class="outline" :disabled="disabled||busy||loading">搜索绑定测点</button></form>
+  <p v-if="replacingBlocked" class="alert warning">{{multiRange?'已有多段映射，请在高级面板中编辑。':removal.message}}</p>
+  <template v-else-if="!alreadyBound">
+   <template v-if="local">
+    <div class="point-field">测点选择
+     <button type="button" aria-label="测点选择" :disabled="disabled" @click="picking=true">
+      <span>{{selectedPoint?selectedPoint.name+' ('+selectedPoint.code+')':''}}</span>
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"><path d="M2 16V4h6l2 2h6v3M2 16l3-7h13l-3 7z"/></svg>
+     </button>
+    </div>
+    <BindingPointPicker v-if="picking" :initial="selectedPoint" @choose="choose" @cancel="picking=false"/>
+    <div class="convert">
+     <button type="button" :aria-expanded="expanded" @click="expanded=!expanded">数据转换<span></span></button>
+     <TransformEditor v-if="expanded" v-model="source"/>
+     <div v-if="conversion.error" role="alert">{{conversion.error}}</div>
+    </div>
+   </template>
+   <button v-else-if="presetObjectId" type="button" class="outline" :disabled="disabled||busy" @click="picking=true">点位选择</button>
+   <BindingPointPicker v-if="!local&&picking" :initial="selectedPoint" @choose="choose" @cancel="picking=false"/>
+   <form v-if="!local" class="inline-form" @submit.prevent="searchPoints"><label>搜索测点<input v-model="pointSearch" maxlength="120" :disabled="disabled||busy||loading"></label><button type="submit" class="outline" :disabled="disabled||busy||loading">搜索绑定测点</button></form>
+   <component v-if="!layoutField(property)&&(!local||colorProperty||rangeSpec||['position','text','flow'].includes(property))" :is="local?'details':'div'" :class="{rules:local}" :open="property!=='text'||op!=='identity'">
+    <summary v-if="local">显示规则</summary>
    <div class="inline-form">
     <template v-if="!presetProperty">
      <label>图元<select v-model="object" :disabled="disabled||busy"><option value="">请选择</option><option v-for="o in objects" :key="o.id" :value="o.id">{{o.id}} · {{o.type}}</option></select></label>
      <label>属性<select v-model="property" :disabled="disabled||busy"><option v-for="entry in authorableProperties" :key="entry.key" :value="entry.key">{{entry.label}}</option></select></label>
     </template>
     <label v-if="property==='flow'">流向规则<select v-model="op" :disabled="disabled||busy"><option value="bool">布尔启停</option><option value="signedFlow" title="正值正向、负值反向、零或坏质量停止">数值正反向</option></select></label>
-    <label v-if="property==='text'">文本规则<select v-model="op" :disabled="disabled||busy"><option value="identity">原值</option><option value="formatNumber">数值格式</option><option value="enumText">枚举文本</option></select></label>
-    <label v-if="property==='fill'||property==='stroke'">颜色规则<select v-model="op" :disabled="disabled||busy"><option value="rangeColor">数值区间</option><option value="enumColor">布尔颜色</option></select></label>
-    <label>测点<select aria-label="测点" v-model="point" :disabled="disabled||busy||loading"><option value="">{{loading?'正在读取…':error&&!items.length?'读取失败':!items.length?'没有匹配测点':'请选择'}}</option><option v-for="p in items" :key="p.id" :value="p.id">{{p.name}} · {{p.code}} · {{p.type}} · {{p.connectionId}}</option></select></label>
+    <label v-if="property==='text'" :style="local?{order:1}:{}">文本规则<select v-model="op" :disabled="disabled||busy"><option value="identity">原值</option><option value="formatNumber">数值格式</option><option value="enumText">枚举文本</option></select></label>
+    <label v-if="property==='fill'||property==='stroke'" :style="local?{order:1}:{}">颜色规则<select v-model="op" :disabled="disabled||busy"><option value="rangeColor">数值区间</option><option value="enumColor">布尔颜色</option></select></label>
+    <label v-if="!local">测点<select aria-label="测点" v-model="point" :disabled="disabled||busy||loading"><option value="">{{loading?'正在读取…':error&&!items.length?'读取失败':!items.length?'没有匹配测点':'请选择'}}</option><option v-if="linked&&!items.some(p=>p.id===linked?.id)" :value="linked.id">{{linked.name}} · {{linked.code}}</option><option v-for="p in items" :key="p.id" :value="p.id">{{p.name}} · {{p.code}} · {{p.type}}{{local?'':' · '+p.connectionId}}</option></select></label>
    </div>
-   <div class="quick compact"><button class="outline" :disabled="disabled||busy||loading||page<=1" @click="load(page-1)">上一页测点</button><span>{{page}} 页 · {{total}} 点</span><button class="outline" :disabled="disabled||busy||loading||page*100>=total" @click="load(page+1)">下一页测点</button></div>
+   <div v-if="!local" class="quick compact"><button class="outline" :disabled="disabled||busy||loading||page<=1" @click="load(page-1)">上一页测点</button><span>{{page}} 页 · {{total}} 点</span><button class="outline" :disabled="disabled||busy||loading||page*100>=total" @click="load(page+1)">下一页测点</button></div>
    <p v-if="colorOperator&&selectedPoint" class="sub point-meta">测点类型 {{selectedPoint.type}}<span v-if="selectedPoint.unit"> · {{selectedPoint.unit}}</span></p>
    <BindingColorForm v-if="colorOperator&&colorProperty" v-model="colorDraft" :op="colorOperator" :property="colorProperty" :point="selectedPoint" :object="selection" :disabled="disabled||busy" />
    <fieldset v-else-if="property==='position'" class="interval" :disabled="disabled||busy">
@@ -129,8 +239,16 @@ onMounted(()=>{if(!alreadyBound.value)void load(1)});onBeforeUnmount(()=>{active
     <label>默认值<input v-model.number="interval.fallback" type="number" step="any" :min="rangeSpec.min" :max="rangeSpec.max"></label>
     <label>未知值<input v-model.number="interval.unknown" type="number" step="any" :min="rangeSpec.min" :max="rangeSpec.max"></label>
    </fieldset>
+   <div v-else-if="local&&op==='formatNumber'" class="inline-form numeric-fields"><label>小数位数<input v-model.number="decimals" type="number" min="0" max="6"></label><label>单位后缀<input v-model="suffix" maxlength="64"></label></div>
    <label v-else-if="!['identity','bool','signedFlow'].includes(op)" :title="ruleHints[op]">规则参数（JSON）<textarea v-model="paramsJSON" :disabled="disabled||busy" rows="4" spellcheck="false" class="binding-json"></textarea></label>
-   <button class="primary" :title="disabled?disabledReason:undefined" :disabled="disabled||busy||loading||!selection||!selectedPoint||!colorValid" @click="save">确认添加绑定</button>
+   </component>
+   <div v-if="local" class="binding-actions">
+    <span v-if="selectedPoint" class="text-preview">预览 <strong>{{textPreview}}</strong></span>
+    <button type="button" class="primary" :disabled="disabled||loading||!selectedPoint||!colorValid||!!conversion.error" @click="save">确定</button>
+    <button type="button" class="outline clear" :disabled="!current||disabled||loading" @click="applyLocal(true)">清除</button>
+    <button type="button" class="outline" @click="emit('cancel')">取消</button>
+   </div>
+   <button v-else class="primary" :title="disabled?disabledReason:undefined" :disabled="disabled||busy||loading||!selection||!selectedPoint||!colorValid" @click="save">确认添加绑定</button>
   </template>
   <template v-if="selection && (alreadyBound || (!presetProperty && selection.bindings.length))">
    <h3 v-if="!presetProperty">移除已保存的绑定</h3>
@@ -141,6 +259,10 @@ onMounted(()=>{if(!alreadyBound.value)void load(1)});onBeforeUnmount(()=>{active
 </template>
 
 <style scoped>
+.text-preview{display:flex;align-items:center;gap:16px;padding:10px 12px;background:#f4f7fb;color:var(--c-text-2);border-radius:4px;font-size:13px;overflow-wrap:anywhere}
+.text-preview strong{color:var(--c-primary);font-variant-numeric:tabular-nums}
+.preset-binding>.inline-form.numeric-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.binding-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:16px;border-top:1px solid var(--c-line)}
 .preset-binding,.preset-binding>.inline-form,.preset-binding>.inline-form>label{display:grid;gap:7px}
 .preset-binding select,.preset-binding input{min-width:0;width:100%}
 .preset-binding .compact{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11px;flex-wrap:wrap}
@@ -154,4 +276,27 @@ onMounted(()=>{if(!alreadyBound.value)void load(1)});onBeforeUnmount(()=>{active
 .preset-binding>.inline-form{gap:10px}
 .preset-binding .primary{width:100%;min-height:32px}
 .preset-binding :is(input,select):not([type=checkbox]){border-radius:5px}
+.point-field{display:grid;gap:10px;font-size:14px}
+.point-field button,.convert>button{display:flex;align-items:center;justify-content:space-between;width:100%;background:white;color:#606266;font:inherit}
+.point-field button{height:32px;border-radius:2px;border:1px solid #dcdfe6;padding:0 12px}
+.point-field span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.point-field button:hover{border-color:#409eff}
+.convert{border-block:1px solid #ebeef5}
+.convert>button{padding:0 12px 0 0;border:0;height:48px;font-size:13px;color:#303133}
+.convert>button span{border:solid #606266;border-width:0 1px 1px 0;width:7px;height:7px;transform:rotate(-45deg)}
+.convert>button[aria-expanded=true] span{transform:rotate(45deg)}
+.convert>div:last-child{margin-bottom:18px}
+.convert [role=alert]{color:#d33}
+.rules{font-size:13px;min-width:0}
+.rules summary{cursor:pointer}
+.rules[open] summary{margin-bottom:10px}
+.rules .inline-form{margin:6px 0}
+.preset-binding>div:not(.binding-actions):not(.convert):not(.point-field)>.inline-form{display:grid;gap:8px}
+.preset-binding>div>.inline-form>label{display:grid;min-width:0;gap:4px}
+.binding-actions{border:none;gap:12px;align-items:center;padding:0;position:sticky;bottom:0;background:white}
+.binding-actions button{min-width:60px;height:32px;border-radius:2px;padding:0 12px;flex:none;font-size:14px}
+.binding-actions button.primary{background:#409eff;border-color:#409eff;width:auto}
+.binding-actions button.clear{background:#fef0f0;color:#f56c6c;border-color:#fbc4c4;opacity:1}
+.binding-actions .text-preview{margin-right:auto;min-width:0;padding:0;background:none;gap:8px;white-space:nowrap}
+.text-preview strong{overflow:hidden;text-overflow:ellipsis}
 </style>

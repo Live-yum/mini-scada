@@ -616,4 +616,8 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .layer-actions button:enabled:hover,.find-tool:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .layer-actions button:disabled{opacity:.35}
 .layer-actions svg,.find-tool svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.2}
+.bottom-tabs.tabs{padding:0;gap:0;background:#2d2d2d}
+.bottom-tabs.tabs button[role=tab]{flex:1;border:none;margin:0;height:32px;border-radius:0;background:transparent;color:#fff}
+.bottom-tabs.tabs button.active{background:#409eff}
+.bottom-tabs.tabs .panel-collapse{color:white}
 </style>

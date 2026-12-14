@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { request, type Connection, type DeviceLabel, type Page, type Point } from '../../../shared/api/client'
 import {channelQuery,channelReturnLink,workspaceID,type ChannelReturn} from '../../connections/connectionWorkspace'
+import SimulatedPoints from '../../connections/components/SimulatedPoints.vue'
 import RecordEditor from '../components/RecordEditor.vue'
 
 const props=defineProps<{channelContext?:ChannelReturn;maintenancePointId?:string}>()
@@ -15,7 +16,6 @@ const pageSize = 20
 const loading = ref(false)
 const failed = ref(false)
 const error = ref('')
-const notice = ref('')
 const busy = ref(false)
 const searchInput = ref('')
 const appliedSearch = ref('')
@@ -121,7 +121,7 @@ watch([filterConnection, filterType, filterEnabled, filterDevice], () => {
 async function archive(p: Point) {
   if (!confirm('确定归档测点「' + p.name + '」？历史将保留，已绑定画面时将被拒绝。')) return
   busy.value = true
-  try { await request('/points/' + p.id, 'DELETE', { expectedVersion: p.version }); await load(); notice.value = '测点已归档' } catch (e) { msg(e) } finally { busy.value = false }
+  try { await request('/points/' + p.id, 'DELETE', { expectedVersion: p.version }); await load() } catch (e) { msg(e) } finally { busy.value = false }
 }
 // 批量变更摘要：设备标签为空串表示清空标签，必须在确认框里说清楚。
 function batchChangeText(change: { enabled?: boolean; historyMode?: string; historyMs?: number; deviceLabel?: string }): string {
@@ -143,7 +143,6 @@ async function batchPoints(change: { enabled?: boolean; historyMode?: string; hi
     await request('/points/batch', 'POST', { points: chosen.map(p => ({ id: p.id, version: p.version })), ...change })
     selected.value = []
     await Promise.all([load(), loadDeviceLabels()])
-    notice.value = '已提交批量修改'
   } catch (e) { msg(e) } finally { busy.value = false }
 }
 // 设备下拉的标签来源：只用于筛选与候选提示，失败时保留“全部/未设置”两项。
@@ -163,7 +162,16 @@ const opcSource = reactive({ namespaceUri: '', identifier: '' })
 const mqttSource = reactive({ topic: '', jsonPath: '' })
 const httpSource = reactive({ jsonPath: '' })
 const opcType = ref('float64')
-const selectedProtocol = computed(() => connections.value.find(c => c.id === point.connectionId)?.protocol || '')
+const simOpen=ref(false)
+const selectedConnection=computed(()=>connections.value.find(c=>c.id===point.connectionId))
+const selectedProtocol=computed(()=>selectedConnection.value?.protocol || '')
+function simulatedCreated(){
+  simOpen.value=false
+  createOpen.value=false
+  page.value=1
+  resetPoint()
+  void load()
+}
 function simulatorSource() {
   switch (simulation.kind) {
     case 'constant': return { kind: 'constant', value: point.value }
@@ -195,7 +203,6 @@ async function createPoint() {
     createOpen.value = false
     resetPoint()
     await Promise.all([load(), loadDeviceLabels()])
-    notice.value = '测点已创建'
   } catch (e) { msg(e) } finally { busy.value = false }
 }
 onMounted(async () => {
@@ -221,7 +228,6 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
       </div>
     </div>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
-    <div v-if="notice" class="alert success">{{ notice }}<button class="text-button" @click="notice = ''">关闭</button></div>
     <section class="panel flush" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
       <div class="filters" style="border: 0; border-bottom: 1px solid var(--c-line); border-radius: 0">
         <form style="display: contents" @submit.prevent="applySearch">
@@ -294,6 +300,7 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
       </div>
     </section>
 
+    <SimulatedPoints v-if="simOpen&&selectedConnection" :connection-id="selectedConnection.id" :connection-name="selectedConnection.name" :enabled="selectedConnection.enabled" @close="simOpen=false" @created="simulatedCreated"/>
     <RecordEditor v-if="editing" :key="editing" kind="points" :id="editing" @close="editing = ''" @saved="editing = ''; load()" />
 
     <div v-if="createOpen" class="drawer-mask" role="dialog" aria-modal="true" aria-label="新增测点" @click.self="createOpen = false">
@@ -350,6 +357,7 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
           </div>
         </div>
         <footer>
+          <button v-if="selectedProtocol==='simulator'" class="outline" :disabled="busy" @click="simOpen=true">批量创建模拟点</button>
           <button class="outline" :disabled="busy" @click="createOpen = false">取消</button>
           <button class="primary" :disabled="busy || !connections.length" @click="createPoint">{{ busy ? '创建中…' : '创建测点' }}</button>
         </footer>

@@ -66,7 +66,6 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
    <p class="sub">批次 {{flow.stage.id.slice(0,8)}} · 版本 {{flow.stage.version}} · 已保存的候选映射可随批次恢复，当前勾选和预览位置不会保存。<router-link :to="'/imports/'+flow.stage.id">打开批次详情</router-link></p>
    <p class="sub">{{flow.stage.screens.length}} 个画面 · {{flow.stage.screens.reduce((total,screen)=>total+screen.diagnostics.length,0)}} 条画面诊断 · 提交仅生成草稿，不会发布。</p>
    <p v-if="flow.stage.status==='partial'" class="alert warning">转换结果为部分结果：候选点 {{flow.stage.candidateCount||0}} 个待人工确认（问题 {{flow.stage.candidateIssueCount||0}} 条），动态绑定不会自动恢复；请在候选面板逐项确认后再提交或使用。<template v-if="flow.stage.converterVersion"> 转换版本 {{flow.stage.converterVersion}}。</template><template v-if="flow.stage.engine"> 引擎 {{flow.stage.engine}}<template v-if="flow.stage.isolation"> / {{flow.stage.isolation}}</template>。</template></p>
-   <p v-else-if="flow.stage.status==='ok'" class="alert success">转换与暂存未报告部分结果；仍需人工检查预览、占位与绑定。</p>
    <div class="inline-form"><label>目标目录<select v-model="flow.importFolderId"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label></div>
    <div class="inline-form"><a class="outline link-button" :href="'/api/v1/imports/'+flow.stage.id+'/original'">下载原始导入文件</a><a class="outline link-button" :href="'/api/v1/imports/'+flow.stage.id+'/report'">下载导入报告 JSON</a></div>
    <p v-if="flow.stageUncertain" class="alert warning">候选映射或版本状态需要核对，请从上方重新恢复暂存批次。</p>

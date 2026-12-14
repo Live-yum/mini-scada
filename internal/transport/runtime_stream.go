@@ -96,7 +96,7 @@ func (s *server) runtimeStream(c *gin.Context) {
 				return false
 			}
 		}
-		if authorizationExpires == 0 || expires < authorizationExpires {
+		if c.GetString("viewTokenID") != "" || authorizationExpires == 0 || expires < authorizationExpires {
 			authorizationExpires = expires
 		}
 		return now() < authorizationExpires
@@ -208,8 +208,8 @@ func (s *server) runtimeStream(c *gin.Context) {
 			if !alive() {
 				return
 			}
-			// Never extend the deadline of an already-authorized connection;
-			// periodic checks may only shorten it when credentials change.
+			// A scoped display can renew via HTTP. Use its verified deadline
+			// while keeping the original upper bound for admin connections.
 			if !expires.Stop() {
 				select {
 				case <-expires.C:

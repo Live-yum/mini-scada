@@ -22,6 +22,8 @@ import {
 } from '../../features/screens/screensViewMode'
 import { formatInZone } from '../../shared/time/time'
 import { configuredTimeZone } from '../../shared/time/timeZone'
+import AppModal from '../ui/AppModal.vue'
+import ScreensViewTokens from './ScreensViewTokens.vue'
 import type { Folder, Screen } from '../../features/screens/types'
 
 const props = defineProps<{serverPaging?: boolean}>()
@@ -37,6 +39,8 @@ const loadLegacy = host.loadScreens
 const loadFolders = host.loadFolders
 const emit = defineEmits<{ open: [screen: Screen]; 'create-from-files': [folderId:string] }>()
 
+const sharing=ref<Screen|null>(null)
+const cardAccessIcon='M20.5 13a2.5 2.5 0 0 1 2.5 2.5v.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1v-.5a2.5 2.5 0 0 1 2.5-2.5m0 1a1.5 1.5 0 0 0-1.5 1.5v.5h3v-.5a1.5 1.5 0 0 0-1.5-1.5M20 4H2v12h13v2h-2v2h2v2H7v-2h2v-2H2a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2h18a2 2 0 0 1 2 2v7.53c-.59-.34-1.27-.53-2-.53z'
 const cardViewIcon = 'M2 3h20v15h-9v2h5v2H6v-2h5v-2H2zm2 2v11h16V5zm5 2 7 3.5L9 14z'
 const cardEditIcon = 'M3 2h12l5 5v3h-2V8h-5V4H5v16h5v2H3zm9 16 8-8 3 3-8 8-4 1z'
 
@@ -275,7 +279,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
       <dialog ref="foldersDialog" class="screen-create-dialog screen-folders-dialog" aria-labelledby="screen-folders-title" @cancel="busy && $event.preventDefault()">
         <div class="folder-dialog-body"><header><h2 id="screen-folders-title">目录管理</h2><button type="button" class="text-button" aria-label="关闭" :disabled="busy" @click="closeFoldersDialog">×</button></header>
         <p v-if="error" class="alert error" role="alert">{{error}}</p>
-        <p v-else-if="notice" class="alert success" role="status">{{notice}}</p>
+        <p v-else-if="notice" class="visually-hidden" role="status">{{notice}}</p>
         <form class="folder-create-form" @submit.prevent="createFolder">
           <label>新文件夹名称<input v-model.trim="newFolderName" required maxlength="120" autofocus></label>
           <label>父文件夹<select v-model="newFolderParent"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
@@ -327,6 +331,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
               <td class="row-actions"><div class="table-commands">
                 <button type="button" class="text-button" :disabled="busy" @click="openEditor(s)">编辑草稿</button>
                 <router-link class="text-button" :to="'/screens/'+s.id+'/versions'">版本与发布</router-link>
+                <button type="button" class="text-button" :disabled="busy" aria-haspopup="dialog" @click="sharing=s">免登录访问</button>
                 <a v-if="s.publishedVersionId" class="text-button" :href="'/view/'+encodeURIComponent(s.slug)" target="_blank" rel="noopener">打开运行画面</a>
                 <button type="button" class="table-more" :popovertarget="'screen-options-'+s.id" title="更多操作" aria-label="更多" @click="positionOptions"><MoreFilled/></button>
                 <div class="screen-options" popover="auto" :id="'screen-options-'+s.id" @click="dismissOptions">
@@ -357,6 +362,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
             <a v-if="s.publishedVersionId" class="text-button card-icon-action" :href="'/view/'+encodeURIComponent(s.slug)" target="_blank" rel="noopener" title="打开运行画面"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="cardViewIcon"/></svg><span class="visually-hidden">打开运行画面</span></a>
             <button type="button" class="text-button card-icon-action" :disabled="busy" title="编辑草稿" @click="openEditor(s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="cardEditIcon"/></svg><span class="visually-hidden">编辑草稿</span></button>
             <router-link class="text-button card-icon-action" title="版本与发布" :to="'/screens/'+s.id+'/versions'"><Files/><span class="visually-hidden">版本与发布</span></router-link>
+            <button type="button" class="text-button card-icon-action" title="免登录访问" aria-label="免登录访问" aria-haspopup="dialog" :disabled="busy" @click="sharing=s"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="cardAccessIcon"/></svg></button>
             <details class="screen-action-menu" @keydown.esc="closeMenu" @focusout="leaveMenu">
               <summary title="更多操作"><MoreFilled/><span class="visually-hidden">更多</span></summary>
               <div class="screen-action-extra" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
@@ -377,8 +383,19 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
     </section>
   </div>
  </div>
+ <AppModal v-if="sharing" :label="'免登录访问 · '+sharing.name" @dismiss="sharing=null">
+  <div class="modal-card access-dialog">
+   <header><strong>{{sharing.name}}</strong><button type="button" class="text-button" aria-label="关闭免登录访问" @click="sharing=null">×</button></header>
+   <ScreensViewTokens :key="sharing.id" :screen="sharing" :blocked="busy"/>
+   <footer v-if="!sharing.publishedVersionId"><router-link class="primary link-button" :to="'/screens/'+sharing.id+'/versions'">前往发布</router-link></footer>
+  </div>
+ </AppModal>
 </template>
 <style scoped>
+.access-dialog{overflow:auto}
+.access-dialog strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.access-dialog header button{font-size:20px}
+.access-dialog .share-panel{min-height:0;flex:none;border:none;box-shadow:none}
 .screen-picker-page{display:flex;align-items:center;justify-content:flex-end;gap:8px;font-variant-numeric:tabular-nums}
 .screen-workspace{gap:0;margin:6px 4px 0;flex:1 0 auto;min-height:calc(100dvh - var(--topbar-h) - var(--crumb-h) - 32px)}
 .screen-workspace>.pane-tree{width:204px;position:sticky;top:0;min-height:min(350px,45vh);max-height:calc(100dvh - var(--topbar-h) - var(--crumb-h) - 32px);border:0;border-radius:0}
@@ -497,7 +514,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
 .card-title .tag{height:20px;line-height:18px;padding:0 6px;color:#8a6410;border:1px solid #f3d19e;background:var(--c-warn-soft)}
 .card-title .tag.good{color:#4d7c2b;background:var(--c-ok-soft);border-color:#c2e7b0}
 .screen-workspace .card-preview-button .thumb{border:none}
-.screen-workspace .card-actions{display:grid;grid-template-columns:repeat(5,1fr);height:37px;gap:0;padding:0 5px;background:#fff}
+.screen-workspace .card-actions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:37px;gap:0;padding:0 5px;background:#fff}
 .card-actions .card-icon-action,.card-actions summary{display:grid;place-items:center;color:var(--c-text-2);cursor:pointer;height:32px;padding:0;list-style:none}
 .card-actions .card-icon-action:hover:not(:disabled),.card-actions summary:hover{color:var(--c-accent)}
 .card-actions .delete-action:hover:not(:disabled){color:var(--c-bad)}

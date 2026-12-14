@@ -28,7 +28,7 @@ type systemSettingsDoc struct {
 const settingsKey = "system"
 
 func defaultSystemSettings() systemSettingsDoc {
-	return systemSettingsDoc{Timezone: "UTC", HistoryRetentionDays: 365}
+	return systemSettingsDoc{Timezone: "Asia/Shanghai", HistoryRetentionDays: 365}
 }
 
 // validateSystemSettings rejects unknown time zones, out-of-range retention and
@@ -77,6 +77,8 @@ func loadSystemSettings(ctx context.Context, db *sql.DB) (systemSettingsDoc, int
 	if err = validateSystemSettings(doc); err != nil {
 		return systemSettingsDoc{}, 0, err
 	}
+	// Existing stores may still contain the former UTC default.
+	doc.Timezone = "Asia/Shanghai"
 	return doc, version, nil
 }
 
@@ -136,7 +138,10 @@ func (s *server) patchSettings(c *gin.Context) {
 	}()
 	next := current
 	if req.Timezone != nil {
-		next.Timezone = strings.TrimSpace(*req.Timezone)
+		if strings.TrimSpace(*req.Timezone) != "Asia/Shanghai" {
+			fail(c, 400, "VALIDATION_ERROR", "系统固定使用北京时间")
+			return
+		}
 	}
 	if req.HistoryRetentionDays != nil {
 		next.HistoryRetentionDays = *req.HistoryRetentionDays

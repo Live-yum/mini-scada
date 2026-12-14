@@ -96,7 +96,7 @@ onUnmounted(() => { active = false; pending?.abort() })
     <div class="panel-head">
       <div>
         <h2>连接状态事件</h2>
-        <p class="sub">来自既有 GET /logs 接口：只记录固定词表的状态与原因，不含原始报文或凭据；最多保留最近 10,000 条，按 id 游标分页。</p>
+
       </div>
       <div class="panel-tools">
         <select v-model="stateFilter" aria-label="按连接状态筛选" @change="applyFilter">

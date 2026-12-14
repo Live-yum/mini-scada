@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { preparePlacement, placeItems } from '../src/features/screens/editor/editorPlacement'
+import { clickOrigin, preparePlacement, placeItems } from '../src/features/screens/editor/editorPlacement'
 
 const item=(x,y)=>({transform:[1,0,0,1,x,y],geometry:{width:40,height:20}})
 
@@ -32,4 +32,14 @@ test('negative placement keeps world coordinates and leaves source transforms in
  const placed=placeItems(plan,{x:-30000,y:-17500})
  assert.deepEqual(placed.map(o=>o.transform.slice(4)),[[-30000,-17500],[-29940,-17480]])
  assert.deepEqual(source.map(o=>o.transform.slice(4)),[[10,20],[70,40]])
+})
+
+test('toolbar shapes keep their top left from hover through drag and release',()=>{
+ const start={x:128,y:92}
+ for(const key of ['rect','ellipse','node','rounded','triangle','hexagon','star','sector']){
+  const plan=preparePlacement(key,[item(10,20)])
+  for(const [origin,end] of [[clickOrigin(plan,start),undefined],[start,{x:132,y:97}],[start,{x:560,y:400}]]){
+   assert.deepEqual(placeItems(plan,origin,end)[0].transform.slice(4),[128,92],key)
+  }
+ }
 })

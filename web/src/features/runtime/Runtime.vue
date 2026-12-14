@@ -147,7 +147,7 @@ function tokenFragmentChanged(){
  if(disposed||tokenFragment()===null)return
  // Invalidate every old producer before exposing the new authorization state.
  // An aborted transport may still finish, so all reads also retain their gate.
- authReads.cancel();reads.cancel();stopStream();closeInteractions()
+ stopRenewal();authReads.cancel();reads.cancel();stopStream();closeInteractions()
  if(timer)clearTimeout(timer)
  timer=undefined
  authenticated.value=false;loading.value=true;loginBusy.value=false
@@ -272,6 +272,27 @@ async function reloadScene(message:string){
   void refresh()
  }catch(e){if(current(operation)){streamState.value='idle';error.value=e instanceof Error?e.message:'画面重新加载失败';schedulePoll()}}
 }
+// A live WebSocket may run for days without making an HTTP request.
+// Renew the HttpOnly view cookie separately, without retaining the link secret.
+let renewal:ReturnType<typeof setTimeout>|undefined
+function stopRenewal(){
+ if(renewal!==undefined)clearTimeout(renewal)
+ renewal=undefined
+}
+function scheduleRenewal(operation:Operation,delay=60*60*1000){
+ stopRenewal()
+ renewal=setTimeout(async()=>{
+  if(!current(operation)||!authenticated.value)return
+  let retry=false
+  try{
+   const {response}=await timelyJSON('/api/v1/runtime/'+encodeURIComponent(slug)+'/renew',{method:'POST',cache:'no-store'},operation.signal)
+   if(!current(operation)||!authenticated.value)return
+   if(response.status===401||response.status===403){detailExpired();return}
+   retry=!response.ok
+  }catch{retry=true}
+  if(current(operation)&&authenticated.value)scheduleRenewal(operation,retry?60000:undefined)
+ },delay)
+}
 async function boot() {
  const operation=authReads.begin(),fragmentToken=tokenFragment()
  try {
@@ -282,6 +303,7 @@ async function boot() {
    history.replaceState(null,'',location.pathname+location.search)
    if(!exchange.response.ok)throw new Error(exchange.data.error?.message || '画面令牌无效')
    authenticated.value=true;initialized.value=true;loading.value=false
+   scheduleRenewal(operation)
    const zone=(exchange.data as {data?:{timezone?:unknown}}|undefined)?.data?.timezone
    if(!applyServerTimeZone(zone))reportTimeZoneUnavailable('画面令牌会话未提供有效的服务端时区配置')
    await refresh()
@@ -304,6 +326,7 @@ async function boot() {
   // A scoped view cookie survives a page reload while the one-time token does
   // not; recover the authorized scene before showing the admin login form.
   if(await tryRestoreViewSession(operation)){
+   scheduleRenewal(operation,0)
    await refresh()
    if(current(operation)&&authenticated.value&&!streamClient)startStream()
   }
@@ -418,7 +441,7 @@ function selectPoint(value:SceneClickPayload){
 }
 function chooseDetail(){const value=choice.value;choice.value=null;if(value&&isSelectable(value))selectedPoint.value=value}
 function closeInteractions(){selectedPoint.value=null;choice.value=null;historyObject.value='';popupObject.value='';cancelNavigation();navigationError.value=''}
-function detailExpired(){closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
+function detailExpired(){stopRenewal();closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
 function detailInvalidated(){closeInteractions();reads.cancel();void reloadScene('发布版本已变化或测点绑定不可用，正在重新加载')}
 watch([scene,samples,version],()=>{
  if(selectedPoint.value&&!isSelectable(selectedPoint.value))selectedPoint.value=null
@@ -428,7 +451,7 @@ watch([scene,samples,version],()=>{
  if(activeNavigation&&!isNavigable(activeNavigation)){cancelNavigation();navigationError.value='图元状态已变化，跳转已取消'}
 },{flush:'sync'})
 onMounted(()=>{window.addEventListener('hashchange',tokenFragmentChanged);window.addEventListener('offline',offline);window.addEventListener('online',online);window.addEventListener('focus',revalidate);document.addEventListener('visibilitychange',revalidate);void boot()})
-onUnmounted(()=>{disposed=true;stopStream();if(timer)clearTimeout(timer);window.removeEventListener('hashchange',tokenFragmentChanged);window.removeEventListener('offline',offline);window.removeEventListener('online',online);window.removeEventListener('focus',revalidate);document.removeEventListener('visibilitychange',revalidate);reads.cancel();authReads.cancel();cancelNavigation()})
+onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(timer);window.removeEventListener('hashchange',tokenFragmentChanged);window.removeEventListener('offline',offline);window.removeEventListener('online',online);window.removeEventListener('focus',revalidate);document.removeEventListener('visibilitychange',revalidate);reads.cancel();authReads.cancel();cancelNavigation()})
 </script>
 <template>
  <main class="runtime" :data-connection="streamState" :data-version="version" :aria-busy="loading">
@@ -449,7 +472,7 @@ onUnmounted(()=>{disposed=true;stopStream();if(timer)clearTimeout(timer);window.
    <p v-if="error" class="runtime-notice error" :data-tone="browserOffline ? 'unavailable' : 'invalid'" role="alert">{{error}}</p>
    <p v-if="authenticated&&streamNotice" class="runtime-notice warning" :data-tone="browserOffline ? 'unavailable' : streamState === 'connecting' ? 'info' : 'warning'" role="status">{{streamNotice}}</p>
    <p v-if="authenticated&&qualityNotice" class="runtime-notice warning" data-tone="warning" role="status">{{qualityNotice}}</p>
-   <p v-if="authenticated&&timeZoneError" class="runtime-notice warning" data-tone="warning" role="status">未能读取服务端时区配置，历史时间按 UTC 显示（{{timeZoneError}}）</p>
+   <p v-if="authenticated&&timeZoneError" class="runtime-notice warning" data-tone="warning" role="status">未能读取服务端时区配置，历史时间按北京时间显示（{{timeZoneError}}）</p>
    <p v-if="navigationBusy" class="runtime-notice warning" data-tone="info" role="status">正在检查跳转目标…</p>
    <p v-if="navigationError" class="runtime-notice error" data-tone="invalid" role="alert">{{navigationError}}</p>
   </aside>

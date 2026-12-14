@@ -6,7 +6,7 @@ export const TOKEN_ISSUED_NOTICE: string = '令牌明文只显示一次；请立
 export const TOKEN_REVOKED_NOTICE: string = '令牌已撤销'
 export const TOKEN_REVOKE_CONFIRM: string = '撤销该令牌？已交换的会话会立即失效。'
 export const TOKEN_COPIED_NOTICE: string = '分享链接已复制'
-export const TOKEN_CLIPBOARD_DENIED_NOTICE: string = '浏览器未允许剪贴板，请手动复制上方令牌'
+export const TOKEN_CLIPBOARD_DENIED_NOTICE: string = '浏览器未允许剪贴板，请手动复制上方链接'
 
 /** 解析有效期小时数：必须是 1–8760 的整数，否则抛出与原实现一致的错误。 */
 export function parseTokenHours(value: unknown): number {
@@ -25,4 +25,14 @@ export function validateTokenResponse(result: unknown): result is { id: string; 
 /** 构造只读分享链接：slug 缺省时保留 /view/ 路径，令牌放在片段中避免进入服务端日志。 */
 export function viewTokenLink(origin: string, slug: string | undefined, token: string): string {
   return `${origin}/view/${encodeURIComponent(slug || '')}#token=${token}`
+}
+
+export function linkStatus(item: {revoked:boolean;expiresMs?:number}, now:number) {
+  if(item.revoked) return '已撤销'
+  return item.expiresMs != null && item.expiresMs <= now ? '已过期' : '有效'
+}
+
+// The API treats an omitted expiry as unlimited. Empty or invalid input must never imply that choice.
+export function linkRequest(hours: unknown, unlimited: boolean) {
+  return unlimited === true ? {} : { expiresInHours: parseTokenHours(hours) }
 }

@@ -42,6 +42,7 @@ import { createPipeFlowEvaluation } from './pipeFlow'
 // 的做法。
 import { numericBindingRegistry, type NumericBindingPlan, type NumericBindingRange } from './bindingRegistry'
 import { rotationPivot, rotationPivotValid } from './sceneRotation'
+import {compileTransform} from './valueTransform'
 import { composeWorldMatrix, validMatrix } from './sceneMatrix'
 import { primitiveSymbol, PRIMITIVE_SYMBOLS } from './symbolRegistry'
 import { compileVisibilityBinding, evaluateVisibilityBinding, type VisibilityPlan, type VisibilityResult } from './visibilityBinding'
@@ -167,6 +168,27 @@ export interface CompiledEntryBase {
   guard: SceneGuard | null
 }
 export interface ExcludedEntry extends CompiledEntryBase { included: false }
+interface Conversion {
+ id:string
+ run:ReturnType<typeof compileTransform>|null
+ objectId:string
+ type:string
+}
+// Each converted binding gets its own sample slot, even when multiple
+// properties use the same point with different conversions.
+function convertedBindings(object:SceneRecord, conversions:Map<string,Conversion>){
+ if(!Array.isArray(object.bindings)||!object.bindings.some(b=>b?.transformScript))return object
+ const bindings=object.bindings.map(b=>{
+  if(!b?.transformScript||!onePoint(b))return b
+  const slot='@transform/'+conversions.size
+  let run:Conversion['run']=null
+  try{run=compileTransform(b.transformScript)}catch{/* invalid imported scripts yield a bad sample */}
+  conversions.set(slot,{id:b.pointIds[0],run,objectId:text(object.id),type:text(object.type)})
+  return {...b,pointIds:[slot]}
+ })
+ return {...object,bindings}
+}
+
 export interface IncludedEntry extends CompiledEntryBase {
   included: true
   type: string
@@ -178,6 +200,9 @@ export interface IncludedEntry extends CompiledEntryBase {
   geometryBase: Readonly<SceneRecord>
   styleBase: Readonly<SceneRecord>
   matrix: Readonly<SceneMatrix6>
+  layout?:{fields:{key:string;id:string}[];local:SceneMatrix6;parents:SceneMatrix6[]}
+  conversions?:Map<string,Conversion>
+  sampleKeys?:Set<string>
   chainInfo: ChainItem[]
   ownPointId: string
   navigateId: string
@@ -266,7 +291,7 @@ export interface CompiledScene {
 // 常量
 // ---------------------------------------------------------------------------
 const MAX_CHAIN = 1000
-const RESERVED_BINDING_PROPERTIES = new Set<string>(['visible', 'fill', 'stroke', 'blink', 'flow', 'spin', 'level', 'rotation', 'opacity', 'position'])
+const RESERVED_BINDING_PROPERTIES = new Set<string>(['x','y','width','height','visible', 'fill', 'stroke', 'blink', 'flow', 'spin', 'level', 'rotation', 'opacity', 'position'])
 const COLOR_PROPERTIES: ReadonlyArray<'fill' | 'stroke'> = ['fill', 'stroke']
 const EMPTY: readonly never[] = Object.freeze([])
 
@@ -646,6 +671,7 @@ function guardOf(object: unknown): SceneGuard | null {
 // ---------------------------------------------------------------------------
 
 function visitEntryPointIDs(entry: IncludedEntry, visit: (id: string) => void): void {
+ for(const field of entry.layout?.fields??[])visit(field.id)
  const dynamic = entry.dynamic
  if (!dynamic) return
  const visitPlan = (plan: AnyPlan | null): void => {
@@ -730,7 +756,12 @@ export function compileScene(value: unknown): CompiledScene | null {
   if (!primitiveSymbol(type)) postIssues.push('存在未支持的图元')
   if (type === 'image' && !/^[0-9a-f]{64}$/.test(text(obj(o.geometry).assetHash))) postIssues.push('图片资源无效')
 
-  const {info, hasVisibility, hasFill, hasStroke, hasRotation, hasLevel, hasBlink, hasFlow, hasOpacity} = compileChainInfo(world.chain, lookup)
+  const scripted=world.chain.some(item=>Array.isArray(item.bindings)&&item.bindings.some(b=>b?.transformScript))
+  const conversions=scripted?new Map<string,Conversion>():null
+  const chain=conversions?world.chain.map(item=>convertedBindings(item,conversions)):world.chain
+  const own=chain[0]
+  const fields=Array.isArray(own.bindings)?own.bindings.filter(b=>b?.op==='identity'&&['x','y','width','height'].includes(b.property)&&onePoint(b)).map(b=>({key:b.property,id:b.pointIds[0]})):[]
+  const {info, hasVisibility, hasFill, hasStroke, hasRotation, hasLevel, hasBlink, hasFlow, hasOpacity} = compileChainInfo(chain, lookup)
   // 几何/样式做深快照：编译结果不与输入 scene 共享可变容器或嵌套数组，
   // 就地修改 scene.objects[i].geometry/style 不会泄漏进后续构建（F-04）。
   const geometryBase = snapshotRecord(o.geometry)
@@ -762,7 +793,7 @@ export function compileScene(value: unknown): CompiledScene | null {
   const popup = ownPopupClick(o) || popupTrend
   const dbl = ownDblClickAction(o, navigation?.dblclick)
   const actionUnsupported = Array.isArray(o.actions) && o.actions.length > 0 && !navigateId && !back && !history && !dbl && !popup
-  const ownPosition=Array.isArray(o.bindings)?o.bindings.map(obj).filter(binding=>binding.property==='position'):[]
+  const ownPosition=Array.isArray(own.bindings)?own.bindings.map(obj).filter(binding=>binding.property==='position'):[]
   let position:PositionPlan|null=null
   if(ownPosition.length){
    const binding=ownPosition[0]
@@ -770,8 +801,8 @@ export function compileScene(value: unknown): CompiledScene | null {
     ? parsePositionRanges(binding.params) : null
    position=ranges?{kind:'position',id:(binding.pointIds as string[])[0],ranges}:{kind:'invalid'}
   }
-  const textPlan = compileTextPlan(o, type)
-  const spin=type==='polyline'&&geometryBase.closed===true&&Array.isArray(o.bindings)?selectBindings(o.bindings,'spin',compileBooleanAnimation):null
+  const textPlan = compileTextPlan(own, type)
+  const spin=type==='polyline'&&geometryBase.closed===true&&Array.isArray(own.bindings)?selectBindings(own.bindings,'spin',compileBooleanAnimation):null
   const dynamic: DynamicPlan | null = (spin !== null || position !== null || textPlan !== null || hasVisibility || hasFill || hasStroke || hasRotation || hasLevel || hasBlink || hasFlow || hasOpacity) ? {
    visibility: hasVisibility ? info.map(item => item.vis) : null,
    fill: hasFill ? {items: info.map(item => item.fill), supported: fillSupported} : null,
@@ -795,6 +826,8 @@ export function compileScene(value: unknown): CompiledScene | null {
    // 这里始终复制一份，消除 model.matrix 与场景 transform 的别名（F-04）。
    matrix:Object.freeze(world.matrix.slice() as SceneMatrix6),
    chainInfo:info,
+   ...(fields.length?{layout:{fields,local:[...o.transform as SceneMatrix6] as SceneMatrix6,parents:chain.slice(1).map(item=>[...item.transform as SceneMatrix6] as SceneMatrix6)}}:{}),
+   ...(conversions?.size?{conversions,sampleKeys:new Set<string>()}:{}),
    ownPointId:ownPointID(o), navigateId, back, history, popup, dbl:dbl && Object.freeze(dbl),
    safeAncestors, parentUnsupported, actionUnsupported, staticFlag,
    dynamic:freezeCompiledPlan(dynamic),
@@ -829,7 +862,11 @@ export function compileScene(value: unknown): CompiledScene | null {
  }
  for (let slot = 0; slot < included.length; slot += 1) {
   indexedSlot = slot
-  visitEntryPointIDs(included[slot], addIndexedPointID)
+  const entry=included[slot]
+  visitEntryPointIDs(entry, key=>{
+   entry.sampleKeys?.add(key)
+   addIndexedPointID(entry.conversions?.get(key)?.id??key)
+  })
  }
 
  return {

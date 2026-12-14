@@ -3,6 +3,7 @@
 // 创建并发布一张含标题文本的画面 → 签发只读视图令牌 → 写 .runtime.json。
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync, openSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,6 +65,7 @@ export default async function globalSetup() {
   const scratch = resolve(dataDir, 'tmp')
   mkdirSync(scratch, { recursive: true })
   env.TMP = env.TEMP = env.TMPDIR = scratch
+  if(process.env.SCADA_TEST_LOGIN==='1')env.MINISCADA_MASTER_KEY=randomBytes(32).toString('base64')
   env.MINISCADA_DATA = dataDir
   env.MINISCADA_LISTEN = `127.0.0.1:${port}`
   // 矩阵/视图类用例会集中交换视图令牌，放开本机限流额度（生产默认 5/分钟不变）。

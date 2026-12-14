@@ -1,23 +1,8 @@
-// Single-screen editor import: uploads one MGP/HT/ZIP to POST /screens/:id/import
-// and polls the task until it settles. This replaces the four-step import
-// wizard for the common "open screen -> import source -> edit" flow.
-//
-// Stale-response guards: every call bumps a generation counter and attaches an
-// AbortController, so superseding imports or an aborted run never write their
-// outcome into the editor state.
+// Editor and screen manager both create independent drafts, never targeting an open screen.
 import { ref } from 'vue'
 import { request, upload } from '../../shared/api/client'
 
 export type ScreenImportPhase = 'idle' | 'uploading' | 'converting' | 'committing' | 'done' | 'error' | 'cancelled'
-
-export interface ScreenImportOutcome {
-  status: 'completed' | 'failed' | 'cancelled'
-  draftVersionId: string
-  screenVersion: number
-  batchId: string
-  error: string
-  diagnosticSummary: Record<string, number> | null
-}
 
 export interface BatchImportResultFile {
   file: string
@@ -36,23 +21,11 @@ export interface BatchImportOutcome {
   results: BatchImportResultFile[]
 }
 
-export interface ScreenImportOptions {
-  mode?: string
-  expectedVersion: number
-  replace?: boolean
-  width?: number
-  height?: number
-}
-
 interface ImportTaskPayload {
   id: string
   status: string
   stage?: string
-  batchId?: string
-  draftVersionId?: string
-  screenVersion?: number
   error?: string
-  diagnosticSummary?: Record<string, number>
 }
 
 const POLL_INTERVAL_MS = 500
@@ -64,71 +37,9 @@ function sleep(ms: number): Promise<void> {
 export function useScreenImport() {
   const phase = ref<ScreenImportPhase>('idle')
   const error = ref('')
-  const summary = ref<Record<string, number> | null>(null)
   const taskId = ref('')
   let generation = 0
   let controller: AbortController | null = null
-
-  const settled = (status: ScreenImportOutcome['status'], message: string, extra: Partial<ScreenImportOutcome> = {}): ScreenImportOutcome => ({
-    status,
-    draftVersionId: extra.draftVersionId || '',
-    screenVersion: extra.screenVersion || 0,
-    batchId: extra.batchId || '',
-    error: message,
-    diagnosticSummary: extra.diagnosticSummary ?? null,
-  })
-
-  async function importToScreen(screenId: string, file: File, options: ScreenImportOptions): Promise<ScreenImportOutcome> {
-    const gen = ++generation
-    controller = new AbortController()
-    const signal = controller.signal
-    phase.value = 'uploading'
-    error.value = ''
-    summary.value = null
-    taskId.value = ''
-    try {
-      const body = new FormData()
-      body.append('file', file, file.name)
-      body.append('mode', options.mode || 'editable')
-      body.append('expectedVersion', String(options.expectedVersion))
-      if (options.replace) body.append('replace', 'true')
-      if (options.width) body.append('width', String(options.width))
-      if (options.height) body.append('height', String(options.height))
-      const created = await upload<{ id: string; targetScreenId: string }>(`/screens/${encodeURIComponent(screenId)}/import`, body, signal)
-      if (gen !== generation) return settled('cancelled', '导入已被新的操作取代')
-      taskId.value = created.id
-      for (;;) {
-        await sleep(POLL_INTERVAL_MS)
-        if (gen !== generation) return settled('cancelled', '导入已被新的操作取代')
-        const task = await request<ImportTaskPayload>(`/import-tasks/${encodeURIComponent(created.id)}`, 'GET', undefined, signal)
-        if (gen !== generation) return settled('cancelled', '导入已被新的操作取代')
-        if (task.stage === 'converting') phase.value = 'converting'
-        else if (task.stage === 'committing') phase.value = 'committing'
-        if (task.status === 'completed') {
-          phase.value = 'done'
-          summary.value = task.diagnosticSummary ?? null
-          return settled('completed', '', {
-            draftVersionId: task.draftVersionId,
-            screenVersion: task.screenVersion,
-            batchId: task.batchId,
-            diagnosticSummary: task.diagnosticSummary ?? null,
-          })
-        }
-        if (task.status === 'failed' || task.status === 'cancelled') {
-          phase.value = task.status === 'cancelled' ? 'cancelled' : 'error'
-          const message = task.error || (task.status === 'cancelled' ? '任务已取消' : '导入失败')
-          error.value = message
-          return settled(task.status, message, { batchId: task.batchId, diagnosticSummary: task.diagnosticSummary ?? null })
-        }
-      }
-    } catch (e) {
-      if (gen !== generation) return settled('cancelled', '导入已被新的操作取代')
-      phase.value = signal.aborted ? 'cancelled' : 'error'
-      const message = signal.aborted ? '导入已取消' : (e instanceof Error ? e.message : '导入失败')
-      error.value = message
-      return settled(signal.aborted ? 'cancelled' : 'failed', message)
-    }
-  }
 
   // cancelImport aborts the local poller and asks the server to cancel the task.
   async function cancelImport(): Promise<void> {
@@ -147,7 +58,6 @@ export function useScreenImport() {
     const signal = controller.signal
     phase.value = 'uploading'
     error.value = ''
-    summary.value = null
     taskId.value = ''
     const settle = (status: BatchImportOutcome['status'], message: string, created = 0, failed = 0, results: BatchImportResultFile[] = []): BatchImportOutcome => ({ status, error: message, created, failed, results })
     try {
@@ -192,9 +102,8 @@ export function useScreenImport() {
     controller = null
     phase.value = 'idle'
     error.value = ''
-    summary.value = null
     taskId.value = ''
   }
 
-  return { phase, error, summary, taskId, importToScreen, importBatch, cancelImport, reset }
+  return { phase, error, taskId, importBatch, cancelImport, reset }
 }

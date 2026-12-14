@@ -91,7 +91,7 @@ onBeforeUnmount(()=>{active=false;sequence++;pending?.abort();exportPending?.abo
     <div class="panel-head"><div><h3>画面版本</h3><p class="sub">恢复只生成新草稿，不影响线上版本。</p></div><button type="button" class="outline" :disabled="listBusy || restoring" @click="refresh">刷新版本</button></div>
     <p v-if="error" class="alert error" role="alert">{{error}}<template v-if="loaded">；下方仍为上次成功读取的版本。</template></p>
     <p v-if="exportError" class="alert error" role="alert">{{exportError}}</p>
-    <p v-if="notice" class="alert success">{{notice}}</p>
+    <p v-if="notice" class="visually-hidden">{{notice}}</p>
     <p v-if="loaded && listVersion !== expectedVersion" class="alert warning">画面版本已变化，请重新选择画面并核对后再恢复。</p>
     <p v-else-if="!Number.isSafeInteger(expectedVersion+1)" class="alert warning">画面版本号超出浏览器安全范围，无法恢复。</p>
     <p v-else-if="!canRestore" class="sub">请先保存或放弃当前修改，并确认画面版本状态，然后再恢复。</p>

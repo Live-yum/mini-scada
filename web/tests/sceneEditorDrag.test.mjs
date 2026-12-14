@@ -19,7 +19,7 @@ const virtual = {
     export class Leafer { constructor(){this.shapes=[];globalThis.__editorTestDraw=this} add(s){this.shapes.push(s)} remove(s){const i=this.shapes.indexOf(s);if(i>=0)this.shapes.splice(i,1)} destroy(){} }
     class Shape { constructor(p){Object.assign(this,p);this.handlers={}} on(k,f){this.handlers[k]=f} }
     export class Rect extends Shape {} export class Ellipse extends Shape {} export class Text extends Shape {} export class Image extends Shape {} export class Line extends Shape {} export class Group extends Shape { children=[];add(child){this.children.push(child)} }
-    export const PointerEvent={DOWN:'down'}, DragEvent={END:'end'}
+    export const PointerEvent={DOWN:'down'}, DragEvent={DRAG:'drag',END:'end'}
   `,
   'vue-router': `export function useRouter(){return globalThis.__editorTestRouter}`,
   'test-api': `export function request(...args){return globalThis.__editorTestRequest(...args)} export function upload(){throw Error('unexpected upload')}`,
@@ -110,8 +110,15 @@ test('dragging a rotated object adds the world delta to transform[4]/[5] and kee
     assert.equal(leader.y, 5)
     leader.handlers.down()
     await settle()
-    leader.x += 10
-    leader.y += 5
+    const overlays=canvas.shapes.filter(s=>!s.name).map(s=>({s,x:s.x,y:s.y}))
+    assert.ok(overlays.some(({s})=>s.cursor?.includes('resize')))
+    for(const [dx,dy] of [[4,-3],[10,5]]){
+      leader.x=55+dx;leader.y=5+dy;leader.handlers.drag()
+      for(const {s,x,y} of overlays){
+        assert.equal(s.x,x+dx)
+        assert.equal(s.y,y+dy)
+      }
+    }
     leader.handlers.end()
     await settle()
     const redrawn = shapeOf(rotatedID)
@@ -222,7 +229,14 @@ test('multi-select drag uses the leader world delta and moves every movable obje
     await settle()
     leader.handlers.down({shiftKey: true})
     await settle()
+    leader.handlers.down()
+    await settle()
+    const grips=canvas.shapes.filter(s=>!s.name).map(s=>[s,s.x])
+    assert.ok(grips.length>=3)
     leader.x += 10
+    leader.handlers.drag()
+    assert.equal(follower.x,20)
+    for(const [s,x] of grips)assert.equal(s.x,x+10)
     leader.handlers.end()
     await settle()
     assert.equal(globalThis.__editorTestDraw, canvas)

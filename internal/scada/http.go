@@ -698,6 +698,12 @@ func cleanRuntimeBindings(value any) []any {
 				} else {
 					unsupported = true
 				}
+			case "transformScript":
+				if source, ok := value.(string); ok && len(source) <= 16384 {
+					clean[key] = source
+				} else {
+					unsupported = true
+				}
 			case "property", "pointIds", "op", "badPolicy":
 				clean[key] = cleanRuntime(value)
 			default:

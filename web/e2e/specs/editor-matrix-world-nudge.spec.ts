@@ -25,7 +25,7 @@ test('旋转缩放父组下实际位置命中，微移与拖动只改子图元�
  await expect(surface).toBeVisible({timeout:25_000})
  const original=await surface.elementHandle()
  const worldPoint=async(x:number,y:number)=>{
-  const box=await surface.boundingBox()
+  const box=await page.locator('.canvas-sizer').boundingBox()
   if(!box)throw Error('没有可用画布')
   return {x:box.x+x*box.width/500,y:box.y+y*box.height/400}
  }
@@ -35,7 +35,9 @@ test('旋转缩放父组下实际位置命中，微移与拖动只改子图元�
  }
  // Verify the same precise world location is painted and then hit-tested.
  await expect.poll(()=>surface.evaluate((canvas:HTMLCanvasElement)=>{
-  const x=Math.floor(canvas.width*235/500),y=Math.floor(canvas.height*110/400)
+  const b=canvas.getBoundingClientRect(),page=canvas.closest('.canvas-sizer')!.getBoundingClientRect()
+  const x=Math.floor((page.x-b.x+page.width*235/500)*canvas.width/b.width)
+  const y=Math.floor((page.y-b.y+page.height*110/400)*canvas.height/b.height)
   return [...canvas.getContext('2d')!.getImageData(x,y,1,1).data]
  })).toEqual([41,75,102,255])
  await clickWorld(235,110)

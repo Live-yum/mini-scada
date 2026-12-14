@@ -45,6 +45,8 @@ var Actions = map[string]Action{
 	"PATCH /api/v1/connections/:id":                        {"connection_edit", "connection"},
 	"PUT /api/v1/connections/:id/credentials":              {"connection_credentials", "connection"},
 	"DELETE /api/v1/connections/:id":                       {"connection_delete", "connection"},
+	"POST /api/v1/connections/:id/simulated-points":        {"simulator_create", "connection"},
+	"POST /api/v1/connections/:id/import-points":           {"opcua_point_import", "connection"},
 	"POST /api/v1/connections/:id/start":                   {"connection_start", "connection"},
 	"POST /api/v1/connections/:id/stop":                    {"connection_stop", "connection"},
 	"POST /api/v1/connections/:id/restart":                 {"connection_restart", "connection"},

@@ -205,7 +205,7 @@ function pageItems(): PageItem[] {
       path: '/#/screens/{{simpleId}}/versions',
       ready_sel: '.app-shell', title_sel: '.app-main h2',
       title_expect: '版本与发布：' + SCREEN_SIMPLE.name,
-      expect_texts: ['只读分享令牌', '返回画面管理'], expect_buttons: ['发布草稿', '取消发布'],
+      expect_texts: ['免登录访问', '返回画面管理'], expect_buttons: ['发布草稿', '取消发布'],
       notes: ['选择画面后本页主标题为 h2“版本与发布：<画面名>”。'],
       settle_ms: 900,
     },
@@ -231,13 +231,13 @@ function pageItems(): PageItem[] {
     },
   ]
   const settings: Array<[string, string, string, string[]]> = [
-    ['general', '基础设置', '保存时区', ['时区', '允许配置的范围']],
+    ['general', '基础设置', '刷新', ['北京时间', '常用设置']],
     ['historian', '历史数据库', '刷新状态', ['当前连接与健康状态', '历史保留策略']],
-    ['limits', '采集与导入限制', '保存导入限制', ['导入上限', '有效值与生效方式', '采集限制']],
-    ['status', '运行状态', '刷新状态', ['系统运行状态', '资源与原件回收（GC）']],
+    ['limits', '采集与导入限制', '保存导入限制', ['导入上限', '当前限制', '采集限制']],
+    ['status', '运行状态', '刷新状态', ['系统运行状态', '连接状态事件']],
     ['logs', '日志', '刷新', ['管理操作记录']],
-    ['backup', '备份恢复', '创建完整备份', ['在线备份任务', '能力范围与限制']],
-    ['security', '管理员安全', '修改密码', ['修改管理员密码', '会话与账号说明']],
+    ['backup', '备份恢复', '创建完整备份', ['在线备份任务', '备份内容与恢复要求']],
+    ['security', '管理员安全', '修改密码', ['修改管理员密码', '账号与会话']],
   ]
   for (const [section, title, button, extra] of settings) {
     items.push({

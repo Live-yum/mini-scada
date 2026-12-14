@@ -52,6 +52,7 @@ const emit = defineEmits<{
   align: [position: typeof alignmentTools[number][0]]
   'update:tab': [tab: InspectorTab]
   'toggle-collapse': []
+  'edit-binding':[id:string,bindings:unknown[]]
   'open-binding-audit': []
   'apply-flow-appearance': [id:string,value:PipeFlowAppearance]
   change: [key: string, event: Event]
@@ -140,8 +141,8 @@ function selectGroup(direction: 'parent' | 'children') { emit('select-group', di
         <div><dt><label for="canvas-inline-overflow">滚动条</label></dt><dd><select id="canvas-inline-overflow" v-editor-value="viewport.overflow" aria-label="超出画面" :disabled="!scene||pending" @change="canvasChange('overflow',$event)"><option v-for="[value,label] in overflowOptions" :key="value" :value="value">{{label}}</option></select></dd></div>
       </dl>
     </div>
-    <InspectorStylePanel :filtering="!!propertySearch.trim()&&!pending" v-else-if="activeTab==='style'" :scene="scene" :selected="selected" :selected-ids="selectedIds" :pending="pending" @change="forwardChange" @finish-input="forwardFinishInput" @reset-pivot="resetPivot" @toggle-visible="toggleVisible" @toggle-locked="toggleLocked" @remove="removeObject" @select-group="selectGroup" @open-advanced="forwardAdvanced"/>
-    <InspectorDataPanel v-else :tab="activeTab" :selected="selected" :scene="scene" :screen-id="screenId" :expected-version="expectedVersion" :disabled="bindingDisabled" :flow-appearance-disabled="pending||!selected||!objectPropertiesEditable(scene,selected)" @apply-flow-appearance="(id,value)=>emit('apply-flow-appearance',id,value)" @open-advanced="forwardAdvanced" @binding-saved="forwardSaved" @binding-uncertain="forwardUncertain" @binding-busy="forwardBusy"/>
+    <InspectorStylePanel @edit-binding="(id,bindings)=>emit('edit-binding',id,bindings)" :filtering="!!propertySearch.trim()&&!pending" v-else-if="activeTab==='style'" :scene="scene" :selected="selected" :selected-ids="selectedIds" :pending="pending" @change="forwardChange" @finish-input="forwardFinishInput" @reset-pivot="resetPivot" @toggle-visible="toggleVisible" @toggle-locked="toggleLocked" @remove="removeObject" @select-group="selectGroup" @open-advanced="forwardAdvanced"/>
+    <InspectorDataPanel v-else @edit-binding="(id,bindings)=>emit('edit-binding',id,bindings)" :tab="activeTab" :selected="selected" :scene="scene" :screen-id="screenId" :expected-version="expectedVersion" :disabled="bindingDisabled" :flow-appearance-disabled="pending||!selected||!objectPropertiesEditable(scene,selected)" @apply-flow-appearance="(id,value)=>emit('apply-flow-appearance',id,value)" @open-advanced="forwardAdvanced" @binding-saved="forwardSaved" @binding-uncertain="forwardUncertain" @binding-busy="forwardBusy"/>
   </div>
 </template>
 
@@ -184,4 +185,11 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .simplified .canvas-properties dl>div:has(#canvas-inline-overflow),
 .simplified .canvas-properties dl>div:has(#canvas-inline-align),
 .simplified :deep(.advanced-field-group){display:none}
+.property-tools{height:32px}
+.tabs.inspector-tabs{display:flex;gap:0;padding:0;background:#2d2d2d;border:0;height:32px}
+.tabs.inspector-tabs button{margin:0;padding:0 8px;border:none;border-radius:0;color:white;background:transparent;font:12px/32px "Microsoft YaHei",sans-serif}
+.tabs.inspector-tabs button[role=tab]{flex:1;white-space:nowrap}
+.tabs.inspector-tabs button.active{background:#409eff}
+.tabs.inspector-tabs button:hover:not(.active){background:#444}
+.inspector-body{padding-top:4px;scrollbar-width:thin}
 </style>

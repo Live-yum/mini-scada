@@ -65,16 +65,16 @@ onUnmounted(() => { active = false })
   <div class="settings-section">
     <div class="settings-grid">
       <section class="panel">
-        <div class="panel-head"><div><h2>修改管理员密码</h2><p class="sub">成功后服务端删除全部会话并清除登录 Cookie；包括当前页面在内的所有会话都需要重新登录。</p></div></div>
+        <div class="panel-head"><div><h2>修改管理员密码</h2><p class="sub">修改后，所有管理员会话都需重新登录。</p></div></div>
         <p v-if="meError" class="alert warning">{{ meError }}</p>
         <p v-if="error" class="alert error" role="alert">{{ error }}</p>
-        <p v-if="notice" class="alert success">{{ notice }}</p>
+        <p v-if="notice" class="visually-hidden">{{ notice }}</p>
         <form v-if="!changed" class="form-grid" @submit.prevent="submit">
           <label>当前账号<input :value="username || '（未读取）'" disabled autocomplete="username"></label>
           <label>原密码<input v-model="form.oldPassword" type="password" required maxlength="256" autocomplete="current-password"></label>
           <label>新密码<input v-model="form.newPassword" type="password" required maxlength="256" autocomplete="new-password"></label>
           <label>确认新密码<input v-model="form.confirm" type="password" required maxlength="256" autocomplete="new-password"></label>
-          <p class="sub span-2">密码要求：12–256 字节（按 UTF-8 字节计）；不满足时服务端返回校验错误，本页与前端提示一致。连续失败受服务端 5 次/分钟限流。</p>
+          <p class="sub span-2">密码长度为 12–256 个 UTF-8 字节。</p>
           <div class="quick">
             <button class="primary" :disabled="busy">{{ busy ? '提交中…' : '修改密码' }}</button>
             <span class="sub">当前新密码 {{ newPasswordBytes }} 字节</span>
@@ -87,15 +87,11 @@ onUnmounted(() => { active = false })
       </section>
 
       <section class="panel">
-        <div class="panel-head"><div><h2>会话与账号说明</h2><p class="sub">当前实现的真实行为；未实现的多用户/角色能力不在此提供入口。</p></div></div>
+        <div class="panel-head"><div><h2>账号与会话</h2></div></div>
         <dl class="kv settings-kv">
           <dt>当前账号</dt><dd>{{ username || '—' }}（单管理员）</dd>
-          <dt>会话有效期</dt><dd>12 小时（服务端固定，HttpOnly 会话 Cookie）</dd>
-          <dt>CSRF</dt><dd>每个会话有独立 CSRF 令牌；非 GET 请求必须携带，GET /auth/csrf 可刷新令牌</dd>
-          <dt>改密影响</dt><dd>服务端删除全部会话并清空登录 Cookie；其他浏览器/标签页同样失效</dd>
+          <dt>会话有效期</dt><dd>12 小时</dd>
           <dt>登录与改密限流</dt><dd>5 次/分钟（按 IP；登录另按账号计数），超出返回 429</dd>
-          <dt>未实现</dt><dd>多用户、角色/权限体系、登录设备管理、会话单独撤销（本次不新增）</dd>
-          <dt>只读边界</dt><dd>本系统不提供控制写入、设备下发或任意脚本执行</dd>
         </dl>
       </section>
     </div>

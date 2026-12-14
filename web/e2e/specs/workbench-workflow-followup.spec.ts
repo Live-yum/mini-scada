@@ -16,11 +16,11 @@ function session(){
   const auth=(page:Page)=>page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
   return {base:rt.baseURL,api,auth}
 }
-test('画面列表和编辑器共用文件向导；取消无任务，确认只改变草稿',async({page})=>{
+test('画面列表和编辑器共用文件向导；取消无任务，确认新建独立图纸',async({page})=>{
   test.setTimeout(100_000)
   const {base,api,auth}=session()
   const folder=await api('/screens/folders','POST',{name:'导入验收目录',parentId:''})
-  const screen=await api('/screens','POST',{name:'导入替换验收',slug:'import-wizard-safe',mode:'editable'})
+  const screen=await api('/screens','POST',{name:'原图保留验收',slug:'import-wizard-safe',mode:'editable'})
   const path='/screens/'+screen.id
   await api(path+'/draft','PUT',{expectedVersion:screen.version,scene:drawing()})
   await api(path+'/publish','POST',{expectedVersion:screen.version+1,confirmWarnings:true})
@@ -38,17 +38,27 @@ test('画面列表和编辑器共用文件向导；取消无任务，确认只�
     await expect(modal.getByText('MGP',{exact:true})).toBeVisible()
   }
   await choose('导入')
-  await expect(modal.getByText(/将替换当前草稿/)).toBeVisible()
+  await expect(modal.getByText(/不会覆盖已有图纸/)).toBeVisible()
+  await expect(modal.getByLabel('目标目录')).toHaveValue('')
+  await expect(modal.getByText(/替换当前草稿/)).toHaveCount(0)
   await modal.getByRole('button',{name:'取消',exact:true}).click()
   await expect(modal).toHaveCount(0)
   expect(requests).toHaveLength(0)
   expect((await api(path)).draftVersionId).toBe(before.draftVersionId)
 
   await choose('导入')
-  await modal.getByRole('button',{name:'替换当前草稿',exact:true}).click()
+  await modal.getByRole('button',{name:'新建图纸',exact:true}).click()
   await expect(page.getByText(/已导入「fixture_rect.mgp」/)).toBeVisible({timeout:40_000})
   const after=await api(path)
-  expect(after.draftVersionId).not.toBe(before.draftVersionId)
+  expect(after.draftVersionId).toBe(before.draftVersionId)
+  expect(after.version).toBe(before.version)
+  const importedPath=new URL(page.url()).hash.slice(1,-5)
+  expect(importedPath).not.toBe(path)
+  const imported=await api(importedPath)
+  expect(imported.draftVersionId).toBeTruthy()
+  expect(imported.publishedVersionId).toBeFalsy()
+  await expect(page.getByRole('tab',{name:'原图保留验收'})).toBeVisible()
+  expect(requests[0]).toMatch(/\/screens\/import-batch$/)
   expect(after.publishedVersionId).toBe(before.publishedVersionId)
   expect(requests).toHaveLength(1)
 

@@ -15,7 +15,7 @@ func TestValidateOptionsAuthMode(t *testing.T) {
 			t.Fatalf("auth mode %q rejected: %v", mode, e)
 		}
 	}
-	// Username authentication must never be accepted on a None or Sign-only channel.
+	// Username authentication on a None or Sign-only channel needs separate consent.
 	for _, mode := range []string{"none", "sign"} {
 		o := base
 		o.AuthMode = "username"
@@ -79,25 +79,25 @@ func TestNewClientAuth(t *testing.T) {
 }
 
 func TestRequireUsernameTokenRejectsDowngrade(t *testing.T) {
-	endpoint := func(tokens ...*ua.UserTokenPolicy) *ua.EndpointDescription {
-		return &ua.EndpointDescription{UserIdentityTokens: tokens}
+	endpoint := func(mode ua.MessageSecurityMode, tokens ...*ua.UserTokenPolicy) *ua.EndpointDescription {
+		return &ua.EndpointDescription{SecurityPolicyURI: ua.SecurityPolicyURIBasic256Sha256, SecurityMode: mode, UserIdentityTokens: tokens}
 	}
-	if err := requireUsernameToken(endpoint(&ua.UserTokenPolicy{TokenType: ua.UserTokenTypeAnonymous}), "Basic256Sha256", ua.MessageSecurityModeSignAndEncrypt); err == nil {
+	if err := selectIdentity(endpoint(ua.MessageSecurityModeSignAndEncrypt, &ua.UserTokenPolicy{TokenType: ua.UserTokenTypeAnonymous}), ua.UserTokenTypeUserName, false); err == nil {
 		t.Fatal("anonymous-only endpoint accepted")
 	}
-	if err := requireUsernameToken(endpoint(&ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURINone}), "Basic256Sha256", ua.MessageSecurityModeSign); err == nil {
+	if err := selectIdentity(endpoint(ua.MessageSecurityModeSign, &ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURINone}), ua.UserTokenTypeUserName, false); err == nil {
 		t.Fatal("username token with policy None accepted on Sign")
 	}
-	if err := requireUsernameToken(endpoint(&ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURINone}), "Basic256Sha256", ua.MessageSecurityModeSignAndEncrypt); err != nil {
+	if err := selectIdentity(endpoint(ua.MessageSecurityModeSignAndEncrypt, &ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURINone}), ua.UserTokenTypeUserName, false); err != nil {
 		t.Fatalf("None token policy on an encrypted channel rejected: %v", err)
 	}
-	if err := requireUsernameToken(endpoint(&ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURIBasic128Rsa15}), "Basic256Sha256", ua.MessageSecurityModeSignAndEncrypt); err == nil {
+	if err := selectIdentity(endpoint(ua.MessageSecurityModeSignAndEncrypt, &ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURIBasic128Rsa15}), ua.UserTokenTypeUserName, false); err == nil {
 		t.Fatal("username token with a different policy accepted")
 	}
-	if err := requireUsernameToken(endpoint(&ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURIBasic256Sha256}), "Basic256Sha256", ua.MessageSecurityModeSignAndEncrypt); err != nil {
+	if err := selectIdentity(endpoint(ua.MessageSecurityModeSignAndEncrypt, &ua.UserTokenPolicy{TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURIBasic256Sha256}), ua.UserTokenTypeUserName, false); err != nil {
 		t.Fatalf("valid username token rejected: %v", err)
 	}
-	if err := requireUsernameToken(nil, "Basic256Sha256", ua.MessageSecurityModeSignAndEncrypt); err == nil {
+	if err := selectIdentity(nil, ua.UserTokenTypeUserName, false); err == nil {
 		t.Fatal("nil endpoint accepted")
 	}
 }

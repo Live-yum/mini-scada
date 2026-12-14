@@ -238,7 +238,7 @@ test('历史查询默认 UTC，并保持开始包含/结束排除与 DST 范围�
 // D11: the configured zone is applied from an authorized server response and a
 // failed load is explicit, never a silent "success" with UTC pretending to be
 // the configured value.
-test('受限会话从响应应用 IANA 时区，非法值与失败回退 UTC 且明确标记', () => {
+test('受限会话从响应应用 IANA 时区，非法值与失败回退北京时间 且明确标记', () => {
   const {applyServerTimeZone, reportTimeZoneUnavailable, configuredTimeZone, timeZoneLoaded, timeZoneError, timeZoneLabel} = timeZoneState
   assert.equal(applyServerTimeZone('Asia/Shanghai'), true)
   assert.equal(configuredTimeZone.value, 'Asia/Shanghai')
@@ -256,10 +256,10 @@ test('受限会话从响应应用 IANA 时区，非法值与失败回退 UTC 且
     assert.equal(applyServerTimeZone(bad), false)
   }
   assert.equal(configuredTimeZone.value, 'America/New_York')
-  // An explicit failure marker resets to the documented UTC fallback but stays
+  // An explicit failure marker resets to the Beijing fallback but stays
   // visible to the page (unsatisfied load, not a fake success).
   reportTimeZoneUnavailable('画面令牌会话未提供有效的服务端时区配置')
-  assert.equal(configuredTimeZone.value, 'UTC')
+  assert.equal(configuredTimeZone.value, 'Asia/Shanghai')
   assert.equal(timeZoneLoaded.value, false)
   assert.match(timeZoneError.value, /时区配置/)
 })
@@ -281,7 +281,7 @@ test('管理员设置读取成功应用时区，失败保留明确错误', async
   // A 401 from the admin API never produces a "loaded" marker for a view page.
   globalThis.__tzRequest = async () => { throw Error('请先登录或使用有效的画面令牌') }
   reportTimeZoneUnavailable('画面令牌会话未提供有效的服务端时区配置')
-  assert.equal(configuredTimeZone.value, 'UTC')
+  assert.equal(configuredTimeZone.value, 'Asia/Shanghai')
   assert.equal(timeZoneLoaded.value, false)
   delete globalThis.__tzRequest
 })

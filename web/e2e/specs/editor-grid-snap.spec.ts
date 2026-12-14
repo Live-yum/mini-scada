@@ -31,7 +31,7 @@ test('网格吸附在缩放画布按屏幕像素生效，多选保持间距并�
   await expect.poll(readPositions).toEqual(positions)
  }
  const drag=async(x:number,y:number,dx:number,control=false)=>{
-  const b=await canvas.boundingBox();expect(b).not.toBeNull()
+  const b=await page.locator('.canvas-sizer').boundingBox();expect(b).not.toBeNull()
   const zoom=b!.width/320
   await page.mouse.move(b!.x+x*zoom,b!.y+y*zoom)
   await page.mouse.down()

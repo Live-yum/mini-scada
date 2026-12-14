@@ -20,7 +20,8 @@ test('画布右键保留多选并支持层级、复制粘贴和撤销',async({pa
 
  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
  await page.goto(rt.baseURL+'/#'+root+'/edit')
- const canvas=page.locator('.editor-center canvas').first()
+ const canvas=page.locator('.canvas-sizer')
+ await expect(canvas.locator('canvas').first()).toBeVisible()
  await expect(canvas).toBeVisible()
  const menu=page.getByRole('menu',{name:'画布操作'})
  const item=(name:string)=>menu.getByRole('menuitem',{name:new RegExp('^'+name+'( |$)')})

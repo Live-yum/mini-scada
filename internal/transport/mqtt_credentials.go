@@ -18,13 +18,14 @@ import (
 // connections and bound to the expected version.
 func (s *server) updateMQTTCredentials(c *gin.Context) {
 	var req struct {
-		ExpectedVersion int    `json:"expectedVersion"`
-		Action          string `json:"action"`
-		Username        string `json:"username"`
-		Password        string `json:"password"`
-		Token           string `json:"token"`
-		Mode            string `json:"mode"`
-		ClientKey       string `json:"clientKey"`
+		ExpectedVersion          int    `json:"expectedVersion"`
+		Action                   string `json:"action"`
+		Username                 string `json:"username"`
+		Password                 string `json:"password"`
+		Token                    string `json:"token"`
+		Mode                     string `json:"mode"`
+		ClientKey                string `json:"clientKey"`
+		AllowUnencryptedPassword bool   `json:"allowUnencryptedPassword"`
 	}
 	if !readPatch(c, &req) {
 		return
@@ -147,23 +148,16 @@ func (s *server) updateMQTTCredentials(c *gin.Context) {
 		}
 		if req.Action == "clear" {
 			options.AuthMode = "none"
+			options.AllowUnencryptedPassword = false
 		} else {
-			if !validCredentialValue(req.Username) || !validCredentialValue(req.Password) {
-				fail(c, 400, "VALIDATION_ERROR", "用户名和密码均不能为空且不超过 1024 字节")
-				return
+			options.AuthMode = req.Mode
+			if options.AuthMode == "" {
+				options.AuthMode = "username"
 			}
-			box, err := secret.FromBase64(os.Getenv("MINISCADA_MASTER_KEY"))
-			if err != nil {
-				fail(c, 503, "KEY_UNAVAILABLE", "主密钥未配置或无效，无法保存凭据")
-				return
-			}
-			if sealed, err = box.SealOPCUA(x.ID, secret.OPCUACredentials{Username: req.Username, Password: req.Password, ClientKey: req.ClientKey}); err != nil {
-				fail(c, 400, "VALIDATION_ERROR", "凭据格式或长度无效")
-				return
-			}
-			options.AuthMode = "username"
-			if err = opcua.ValidateOptions(options); err != nil {
-				fail(c, 400, "VALIDATION_ERROR", "用户名凭据要求签名加密连接："+err.Error())
+			options.AllowUnencryptedPassword = req.AllowUnencryptedPassword
+			var ok bool
+			sealed, ok = sealOPCIdentity(c, x.ID, options, opcIdentity{req.Username, req.Password, req.ClientKey})
+			if !ok {
 				return
 			}
 		}
@@ -207,4 +201,41 @@ func (s *server) updateMQTTCredentials(c *gin.Context) {
 
 func validCredentialValue(value string) bool {
 	return len(value) > 0 && len(value) <= 1024 && utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
+}
+
+type opcIdentity struct {
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	ClientKey string `json:"clientKey"`
+}
+
+func sealOPCIdentity(c *gin.Context, id string, o opcua.Options, identity opcIdentity) ([]byte, bool) {
+	if opcua.ValidateOptions(o) != nil {
+		fail(c, 400, "VALIDATION_ERROR", "请检查 OPC UA 签名加密配置或明确允许非加密登录")
+		return nil, false
+	}
+	if o.AuthMode == "username" {
+		if !validCredentialValue(identity.Username) || !validCredentialValue(identity.Password) {
+			fail(c, 400, "VALIDATION_ERROR", "用户名和密码均不能为空且不超过 1024 字节")
+			return nil, false
+		}
+	} else if identity.Username != "" || identity.Password != "" {
+		fail(c, 400, "VALIDATION_ERROR", "登录方式与凭据不匹配")
+		return nil, false
+	}
+	if err := opcua.CheckClientKey(o, identity.ClientKey); err != nil {
+		fail(c, 400, "VALIDATION_ERROR", "请检查客户端证书与私钥是否匹配")
+		return nil, false
+	}
+	box, err := secret.FromBase64(os.Getenv("MINISCADA_MASTER_KEY"))
+	if err != nil {
+		fail(c, 503, "KEY_UNAVAILABLE", "服务端未配置有效主密钥，无法保存登录凭据")
+		return nil, false
+	}
+	sealed, err := box.SealOPCUA(id, secret.OPCUACredentials{Username: identity.Username, Password: identity.Password, ClientKey: identity.ClientKey})
+	if err != nil {
+		fail(c, 400, "VALIDATION_ERROR", "凭据格式或长度无效")
+		return nil, false
+	}
+	return sealed, true
 }

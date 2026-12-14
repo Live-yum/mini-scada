@@ -4,7 +4,8 @@ import SceneCanvas from '../../shared/scene/renderer/SceneCanvas.vue'
 import type {SceneClickPayload} from '../../shared/scene/renderer/sceneCanvas'
 import {buildSceneModel,changedSamplePointIDs} from '../../shared/scene/model/sceneModel'
 import type {SceneModel} from '../../shared/scene/model/sceneModel'
-import {dragScroll,pinchZoom,readViewportSettings,touchDistance,zoomStep} from '../../shared/scene/model/sceneViewport'
+import {createWheelZoom} from '../../shared/scene/renderer/wheelZoom'
+import {VIEW_MIN_ZOOM,VIEW_MAX_ZOOM,pinchZoom,readViewportSettings,touchDistance,zoomStep} from '../../shared/scene/model/sceneViewport'
 type SceneSamples=Record<string,{value:unknown;quality:string}>
 // model 是可选的共享模型：Runtime.vue 已在 scene/samples 变化时构建一次并经这个 prop
 // 传入，组件直接复用（F-03：避免每帧重复构建并重置 SceneCanvas 的 delta 基线）。
@@ -86,11 +87,13 @@ function closeControls(){
 }
 onMounted(()=>{if(typeof document!=='undefined')document.addEventListener?.('fullscreenchange',fullscreenChanged)})
 onBeforeUnmount(()=>{
+ wheel.cancel()
  clearTimeout(hideTools)
  if(typeof document!=='undefined')document.removeEventListener?.('fullscreenchange',fullscreenChanged)
  if(restoreFrame)cancelAnimationFrame(restoreFrame)
 })
 async function toggleFullscreen(){
+ wheel.cancel()
  notice.value=''
  try{
   const root=viewerRoot()
@@ -105,15 +108,29 @@ async function toggleFullscreen(){
   }
  }catch{if(!fullscreen.value)beforeFullscreen=null;notice.value='浏览器未允许全屏，请使用浏览器的全屏功能'}
 }
-let anchor:{x:number;y:number;u:number;v:number}|null=null
+type ZoomAnchor={x:number;y:number;u:number;v:number}
+let anchor:ZoomAnchor|null=null, wheelAnchor:ZoomAnchor|null=null
+const wheel=createWheelZoom((value,x,y,newAnchor)=>{
+ if(newAnchor||!wheelAnchor){
+  setZoom(value,x,y)
+  wheelAnchor=anchor
+ }else if(value!==zoom.value){
+  anchor=wheelAnchor
+  zoom.value=value
+ }
+})
 function changeZoom(value:number,x?:number,y?:number){
+ wheel.cancel()
+ setZoom(value,x,y)
+}
+function setZoom(value:number,x?:number,y?:number){
  if(value===zoom.value)return
  const box=viewer.value?.querySelector('.canvas')?.getBoundingClientRect()
  const surface=scrollSurface()
  if(box?.width&&box.height&&surface&&viewport.value.overflow==='auto'){
-  const rect=surface.getBoundingClientRect()
+  const rect=viewer.value!.getBoundingClientRect()
   const px=x??rect.left+rect.width/2,py=y??rect.top+rect.height/2
-  anchor={x:px,y:py,u:(px-box.left)/box.width,v:(py-box.top)/box.height}
+  anchor={x:px,y:py,u:(px-box.left)/zoom.value,v:(py-box.top)/zoom.value}
  }
  zoom.value=value
 }
@@ -122,23 +139,19 @@ function restoreAnchor(){
  const point=anchor
  anchor=null
  if(!surface||!point||!box)return
- // The old translation is already in the bounding box. Each axis uses one
- // mechanism at a time, including when a fitting diagram becomes scrollable.
- const left=surface.scrollLeft+box.left-offset.value.x+point.u*box.width-point.x
- const top=surface.scrollTop+box.top-offset.value.y+point.v*box.height-point.y
- const scrollX=surface.scrollWidth>surface.clientWidth,scrollY=surface.scrollHeight>surface.clientHeight
- surface.scrollLeft=scrollX?left:0
- surface.scrollTop=scrollY?top:0
- // At the published scale a fitting axis returns to the configured alignment.
- // In particular, wheel zoom out must not carry a translation into a later resize.
- const home=Math.abs(zoom.value-1)<1e-8
- offset.value={
-  x:scrollX||home?0:clampOffset(-left,surface.clientWidth),
-  y:scrollY||home?0:clampOffset(-top,surface.clientHeight),
- }
+ const left=surface.scrollLeft+box.left-offset.value.x+point.u*zoom.value-point.x
+ const top=surface.scrollTop+box.top-offset.value.y+point.v*zoom.value-point.y
+ positionView(surface,left,top)
 }
-function clampOffset(value:number,size:number){return Math.min(size/2,Math.max(-size/2,value))}
+// Native scrolling chooses the visible raster. Translate only the remainder
+// beyond the edge, including subpixels. Both axes stay continuous at the edge.
+function positionView(surface:HTMLElement,left:number,top:number){
+ surface.scrollLeft=left
+ surface.scrollTop=top
+ offset.value={x:surface.scrollLeft-left,y:surface.scrollTop-top}
+}
 function resetView(fit?:'contain'|'none'){
+ wheel.cancel()
  anchor=null
  offset.value={x:0,y:0}
  fitOverride.value=fit
@@ -154,18 +167,10 @@ function beginPan(x:number,y:number):PanStart|null{
 function pan(state:PanStart,x:number,y:number){
  const surface=scrollSurface()
  if(!surface||viewport.value.overflow==='hidden'||Math.hypot(x-state.x,y-state.y)<5&&!suppressClickAfterPan)return false
- const next=dragScroll(state.left,state.top,state.x,state.y,x,y)
- if(!next)return false
+ if(!Number.isFinite(x)||!Number.isFinite(y))return false
  if(!suppressClickAfterPan)runtimeCanvas.value?.cancelInteractions(true)
  suppressClickAfterPan=true
- surface.scrollLeft=next.left
- surface.scrollTop=next.top
- // If a drawing fits, allow the operator to move it away from a panel.
- // Keep a visible strip accessible. Overflowing axes use native scrollbars.
- offset.value={
-  x:surface.scrollWidth<=surface.clientWidth?clampOffset(state.dx+x-state.x,surface.clientWidth):0,
-  y:surface.scrollHeight<=surface.clientHeight?clampOffset(state.dy+y-state.y,surface.clientHeight):0,
- }
+ positionView(surface,state.left-state.dx+state.x-x,state.top-state.dy+state.y-y)
  return true
 }
 function beginInteraction(){
@@ -175,6 +180,7 @@ function beginInteraction(){
  suppressClickAfterPan=false
 }
 function onMousePointerDown(event:PointerEvent){
+ wheel.cancel()
  if(event.pointerType!=='mouse'||event.button!==0)return
  beginInteraction()
  const start=beginPan(event.clientX,event.clientY)
@@ -202,6 +208,7 @@ function onClickCapture(event:MouseEvent){
  event.stopPropagation()
 }
 function onTouchStart(event:TouchEvent){
+ wheel.cancel()
  const [first,second]=Array.from(event.touches)
  if(second){
   runtimeCanvas.value?.cancelInteractions(true)
@@ -217,7 +224,7 @@ function onTouchMove(event:TouchEvent){
  if(second){
   if(!pinchStartDistance){onTouchStart(event);return}
   if(event.cancelable)event.preventDefault()
-  changeZoom(pinchZoom(pinchStartDistance,touchDistance(first,second),pinchStartZoom),
+  changeZoom(pinchZoom(pinchStartDistance,touchDistance(first,second),pinchStartZoom,VIEW_MIN_ZOOM,VIEW_MAX_ZOOM),
    (first.clientX+second.clientX)/2,(first.clientY+second.clientY)/2)
  }else if(first&&dragStart&&pan(dragStart,first.clientX,first.clientY)&&event.cancelable)event.preventDefault()
 }
@@ -227,9 +234,9 @@ function onTouchEnd(event:TouchEvent){
  dragStart=touch?beginPan(touch.clientX,touch.clientY):null
 }
 function onWheel(event:WheelEvent){
- if(!(event.ctrlKey||event.metaKey)||!event.deltaY)return
+ if(!event.deltaY||event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY))return
  if(event.cancelable)event.preventDefault()
- changeZoom(zoomStep(zoom.value,event.deltaY<0?1:-1),event.clientX,event.clientY)
+ wheel.push(event,zoom.value,VIEW_MIN_ZOOM,VIEW_MAX_ZOOM)
 }
 watch(()=>[props.slug,props.version],()=>{
  pinchStartDistance=0;dragStart=null;mousePan=null;mousePanning.value=false;beginInteraction()
@@ -255,9 +262,9 @@ watch(()=>[props.slug,props.version],()=>{
      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6V3h3m6 0h3v3m0 6v3h-3m-6 0H3v-3m3-3h6m-3-3v6"/></svg>
    </button>
    <div v-show="controlsOpen" class="view-tools" id="runtime-view-tools" role="group" aria-label="运行视图控制">
-    <button type="button" aria-label="缩小" title="缩小" @click="changeZoom(zoomStep(zoom,-1))">−</button>
-    <button type="button" aria-label="恢复发布视图" title="恢复发布视图" @click="resetView()">{{Math.round(zoom*100)}}%</button>
-    <button type="button" aria-label="放大" title="放大" @click="changeZoom(zoomStep(zoom,1))">＋</button>
+    <button type="button" aria-label="缩小" title="缩小" @click="changeZoom(zoomStep(zoom,-1,VIEW_MIN_ZOOM,VIEW_MAX_ZOOM))">−</button>
+    <button type="button" aria-label="恢复发布视图" title="恢复发布视图" @click="resetView()">{{Number((zoom*100).toFixed(zoom<0.1?2:0))}}%</button>
+    <button type="button" aria-label="放大" title="放大" @click="changeZoom(zoomStep(zoom,1,VIEW_MIN_ZOOM,VIEW_MAX_ZOOM))">＋</button>
     <button type="button" title="完整显示并居中" @click="resetView('contain')">适配</button>
     <button type="button" title="按图纸原始尺寸显示" @click="resetView('none')">原寸</button>
     <button type="button" @click="toggleFullscreen">{{fullscreen?'退出全屏':'全屏'}}</button>
@@ -268,7 +275,8 @@ watch(()=>[props.slug,props.version],()=>{
 </template>
 <style scoped>
 .runtime-scene{position:absolute;inset:0;min-width:0;min-height:0}
-.viewer{width:100%;height:100%;min-height:0;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.viewer.mouse-panning{cursor:grabbing}
+.viewer{width:100%;height:100%;min-height:0;overflow:clip;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.viewer.mouse-panning{cursor:grabbing}
+.viewer :deep(.scene-viewport){scrollbar-width:none;overflow-anchor:none;overscroll-behavior:none}
 .scene-empty{padding:16px;color:#a52f2f;background:#fff}
 .scene-diagnostics{position:absolute;top:8px;right:8px;z-index:3;max-width:min(600px,calc(100% - 16px));padding:8px 12px;background:var(--c-warn-soft);color:#8a6410;border:1px solid #f3d19e;font-size:13px;pointer-events:none}
 .view-controls{position:absolute;right:14px;bottom:14px;z-index:4;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid #ffffff42;background:#262f3eed;border-radius:4px;box-shadow:0 2px 8px #13223830;opacity:0;pointer-events:none;transition:opacity .15s}

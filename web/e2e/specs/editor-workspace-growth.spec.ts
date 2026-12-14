@@ -31,15 +31,16 @@ test('缩放只改变工作区，拖放扩展画面且一次可撤销',async({pa
  await page.locator('.zoom-readout').selectOption('50')
  const size=page.locator('.canvas-strip-size')
  await expect(size).toHaveText('320 × 260')
- const start=(await canvas.boundingBox())!
+ const start=(await page.locator('.canvas-sizer').boundingBox())!
  expect(start.width).toBe(160)
  const tool=(name:string)=>page.locator('.editor-tools').getByRole('button',{name,exact:true})
  await tool('矩形').click()
+ // The click anchors the top-left at (-120, -90) at 50% zoom.
  await page.mouse.click(start.x-60,start.y-45)
  await expect(page.locator('.placement-overlay')).toHaveCount(0)
- await expect(size).toHaveText('455 × 365')
+ await expect(size).toHaveText('440 × 350')
  await tool('撤销').click()
- await expect(size).toHaveText('455 × 365')
+ await expect(size).toHaveText('440 × 350')
  await expect(page.locator('.object-row')).toHaveCount(2)
  await page.getByRole('tab',{name:'组件',exact:true}).click()
  await page.getByRole('button',{name:'设备与容器',exact:true}).click()
@@ -48,7 +49,7 @@ test('缩放只改变工作区，拖放扩展画面且一次可撤销',async({pa
  await page.locator('[data-catalog-key="tank"]').dragTo(workspace,{targetPosition:{
   x:viewport.width-140,y:viewport.height-150}})
  await expect(page.locator('.object-row')).toHaveCount(9)
- const expanded=(await canvas.boundingBox())!
+ const expanded=(await page.locator('.canvas-sizer').boundingBox())!
  expect(expanded.width).toBeGreaterThan(start.width)
  expect(expanded.height).toBeGreaterThan(start.height)
  await page.getByRole('button',{name:'保存草稿',exact:true}).first().click()
@@ -136,10 +137,11 @@ test('Ctrl wheel expands the editor independently of published content',async({p
  const before=await anchor()
  await page.keyboard.down('Control')
  try{
-  for(let i=0;i<16&&!(await size.innerText()).includes('4000');i++){
+  for(let i=0;i<36&&!(await size.innerText()).includes('4000');i++){
    const last=await zoom.inputValue()
    await page.mouse.wheel(0,120)
    await expect(zoom).not.toHaveValue(last)
+   await expect.poll(async()=>Math.abs(Number(await zoom.inputValue())-Number(last)/1.25**0.2)).toBeLessThan(0.02)
   }
  }finally{await page.keyboard.up('Control')}
  await expect(size).toHaveText('4000 × 4000')
@@ -256,4 +258,39 @@ test('a distant negative backplate and a small positive diagram share one fitted
  const r=(await canvas.boundingBox())!
  expect(r.width).toBe(1440)
  expect(Math.abs(r.height-1440*18580/30920)).toBeLessThan(1)
+})
+
+test('moving beyond the original page keeps the whole shape painted before and after drop',async({page})=>{
+ const {rt,api}=setup()
+ const s=await api('/screens','POST',{name:'跨边界拖动',slug:'margin-'+Date.now().toString(36),mode:'editable'})
+ const root='/screens/'+s.id
+ const object={id:'move',type:'rect',layerId:'main',z:0,transform:[1,0,0,1,60,60],
+  geometry:{width:120,height:80},style:{fill:'#246586'},bindings:[],actions:[]}
+ await api(root+'/draft','PUT',{expectedVersion:s.version,scene:{schemaVersion:1,mode:'editable',
+  canvas:{width:240,height:200},layers:[{id:'main',visible:true}],objects:[object],assets:[]}})
+ await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
+ await page.goto(rt.baseURL+'/#'+root+'/edit')
+ const canvas=page.locator('.editor-center canvas').first()
+ await expect(canvas).toBeVisible()
+ await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
+ await page.locator('.zoom-readout').selectOption('100')
+ const r=(await page.locator('.canvas-sizer').boundingBox())!
+ const painted=(x:number,y:number)=>canvas.evaluate((c:HTMLCanvasElement,{x,y})=>{
+  const b=c.getBoundingClientRect()
+  return [[8,8],[112,8],[8,72],[112,72]].map(([dx,dy])=>
+   Array.from(c.getContext('2d')!.getImageData((x+dx-b.x)*c.width/b.width,(y+dy-b.y)*c.height/b.height,1,1).data))
+ },{x,y})
+ let x=r.x+60,y=r.y+60
+ const colors=Array(4).fill([36,101,134,255])
+ await expect.poll(()=>painted(x,y)).toEqual(colors)
+ for(const [a,b] of [[-50,-50],[170,160]]){
+  await page.mouse.move(x+32,y+25)
+  await page.mouse.down()
+  x=r.x+a;y=r.y+b
+  await page.mouse.move(x+32,y+25,{steps:12})
+  await expect.poll(()=>painted(x,y)).toEqual(colors)
+  await page.mouse.up()
+  await expect(page.locator('[data-editor-key="move:x"]')).toHaveValue(String(a))
+  await expect.poll(()=>painted(x,y)).toEqual(colors)
+ }
 })

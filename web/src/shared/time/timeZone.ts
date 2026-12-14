@@ -1,17 +1,17 @@
 // 全局“配置时区”状态：界面所有时间输入/显示都从这里读取 IANA 时区名。
 // 唯一来源是服务端设置（GET /settings 的 data.system.settings.timezone）；没有读到
-// 或读到非法值时回退到与服务端默认值一致的 UTC（internal/transport/settings.go）。
+// 或读到非法值时回退到与服务端默认值一致的 北京时间（internal/transport/settings.go）。
 // 保存设置成功后由 systemSettingsState 直接写入，已打开页面无需刷新即可重新渲染；
 // 登录/启动时由 App.vue、运行时入口 main.ts 拉取一次。
 import { computed, readonly, ref } from 'vue'
 import { request } from '../api/client'
-import { DEFAULT_TIMEZONE, isValidTimeZone, normalizeTimeZone, zoneLabel } from './time'
+import { isValidTimeZone, normalizeTimeZone, zoneLabel } from './time'
 
 interface SettingsTimezoneResponse {
   system?: { settings?: { timezone?: string } }
 }
 
-const timeZoneState = ref(DEFAULT_TIMEZONE)
+const timeZoneState = ref('Asia/Shanghai')
 
 // 只读导出：避免任何页面在本地“猜”一个时区覆盖服务端配置。
 export const configuredTimeZone = readonly(timeZoneState)
@@ -40,18 +40,18 @@ export function applyServerTimeZone(value: unknown): boolean {
   return true
 }
 
-// Mark the configured zone as unavailable. The UI keeps displaying UTC but gets
+// Mark the configured zone as unavailable. The UI keeps displaying Beijing time but gets
 // a non-empty error so it can say so instead of presenting the fallback as the
 // real configuration.
 export function reportTimeZoneUnavailable(message: string): void {
-  timeZoneState.value = DEFAULT_TIMEZONE
+  timeZoneState.value = 'Asia/Shanghai'
   timeZoneLoaded.value = false
   timeZoneError.value = message
 }
 
 let inflight: Promise<string> | null = null
 
-// 从 GET /settings 读取当前配置时区。失败不抛错：页面继续用 UTC 显示，
+// 从 GET /settings 读取当前配置时区。失败不抛错：页面继续用 北京时间 显示，
 // 由设置页的正常错误提示负责暴露服务端问题。并发调用共享同一次请求。
 export async function loadConfiguredTimeZone(force = false): Promise<string> {
   if (inflight) return inflight

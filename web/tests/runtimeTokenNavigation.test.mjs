@@ -54,6 +54,7 @@ async function mount(){
  globalThis.WebSocket=Socket
  globalThis.fetch=async(url,options={})=>{
   calls.push({url,options})
+  if(url==='/api/v1/runtime/demo/renew')return response({data:{}},state.renewStatus??200)
   if(url==='/api/v1/runtime/demo/exchange'){
    const token=JSON.parse(options.body).token
    if(token===badToken)return response({error:{message:'测试令牌无效'}},401)
@@ -162,5 +163,22 @@ test('an old exchange cannot erase a newer token fragment before its queued hash
   f.hash('#token='+nextToken);await settle()
   assert.equal(main(f.host).props['data-version'],nextVersion)
   assert.match(byID(f.host,'runtime-samples').text,/"value":77/)
+ }finally{await f.close()}
+})
+
+test('a display renews without replaying its token or restarting its socket and stops on revocation',async()=>{
+ const f=await mount()
+ try{
+  const first=f.sockets[0];f.snapshot(first,42,firstVersion);await settle()
+  for(let hour=0;hour<25;hour++){f.fire(3600000);await settle()}
+  const renewals=f.calls.filter(c=>c.url.endsWith('/renew'))
+  assert.equal(renewals.length,25)
+  assert.ok(renewals.every(c=>c.options.method==='POST'&&!c.options.body))
+  assert.equal(f.sockets.length,1)
+  assert.equal(main(f.host).props['data-connection'],'live')
+  f.state.renewStatus=503;f.fire(3600000);await settle()
+  f.state.renewStatus=401;f.fire(60000);await settle()
+  assert.equal(byID(f.host,'runtime-screen'),undefined)
+  assert.ok(first.closeCalls.length)
  }finally{await f.close()}
 })

@@ -21,11 +21,12 @@ export function inspectManualBindingRemoval(scene: unknown, objectId: string, pr
   if (matches.length !== 1 || (matches[0] as { property?: unknown }).property !== property) return fail('绑定不存在或属性语义重复，请核对 Scene JSON')
   const b = matches[0] as Record<string, unknown>
   const pointIds = b.pointIds
-  if (!Object.keys(b).every(k => ['id', 'property', 'op', 'pointIds', 'params', 'badPolicy'].includes(k)) || (b.id !== undefined && (typeof b.id !== 'string' || new TextEncoder().encode(b.id).length > 256)) || !Array.isArray(pointIds) || pointIds.length !== 1 || typeof pointIds[0] !== 'string' || !/^[0-9a-f]{32}$/.test(pointIds[0] as string) || (b.badPolicy !== undefined && b.badPolicy !== 'placeholder')) return fail('绑定包含未知字段或不支持的语义，请核对 Scene JSON')
+  if (!Object.keys(b).every(k => ['id', 'property', 'op', 'pointIds', 'params', 'badPolicy', 'transformScript'].includes(k)) || (b.id !== undefined && (typeof b.id !== 'string' || new TextEncoder().encode(b.id).length > 256)) || !Array.isArray(pointIds) || pointIds.length !== 1 || typeof pointIds[0] !== 'string' || !/^[0-9a-f]{32}$/.test(pointIds[0] as string) || (b.badPolicy !== undefined && b.badPolicy !== 'placeholder')) return fail('绑定包含未知字段或不支持的语义，请核对 Scene JSON')
   const samples: Record<string, { quality: string; value: unknown }> = { [pointIds[0] as string]: { quality: 'good', value: true } }
   let valid = false
   const objectType = object.type
-  if (isAnimationProperty(String(b.property))) {
+  if(['x','y','width','height'].includes(String(b.property)))valid=b.op==='identity'&&b.params===undefined
+  else if (isAnimationProperty(String(b.property))) {
     try {
       validateManualBinding({object:{id:objectId,type:String(objectType),geometry:object.geometry,bindings:[]}, point:{id:pointIds[0],type:b.property==='blink'||b.property==='flow'||b.property==='spin'?'bool':'float64'}, property:String(b.property), op:String(b.op), paramsJSON: b.params===undefined ? '' : JSON.stringify(b.params)})
       valid = true

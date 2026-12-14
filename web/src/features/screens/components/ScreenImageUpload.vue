@@ -64,7 +64,7 @@ onBeforeUnmount(()=>{active=false;reset()})
   <h3>上传图片资源</h3>
   <p class="sub">选择 PNG 或 JPEG 图片（最大 50 MiB）。运行画面单张图片最多 1600 万像素，全部图片合计最多 3200 万像素。上传后将资源条目合并到 Scene 顶层 assets，将图元条目合并到 objects；按实际画面修改图层 ID、图元 ID、位置与大小，然后保存草稿。上传不会自动保存或发布画面。</p>
   <div class="inline-form"><label>选择图片<input :key="inputKey" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" :disabled="busy||disabled" @change="pick"></label><button type="button" class="outline" :disabled="!file||busy||disabled" @click="send">{{busy?'上传中…':'上传图片'}}</button></div>
-  <p v-if="error" class="alert error" role="alert">{{error}}</p><p v-if="notice" class="alert success">{{notice}}</p>
+  <p v-if="error" class="alert error" role="alert">{{error}}</p><p v-if="notice" class="visually-hidden">{{notice}}</p>
   <template v-if="result"><p>SHA-256：<code>{{result.hash}}</code> · {{result.mime}} · {{result.width}} × {{result.height}} · {{result.size}} 字节</p><p v-if="result.width*result.height>16000000" class="alert warning">图片超过当前画面渲染的 1600 万像素限制，无法在画面中显示；请缩小后重新上传。</p><label>Scene JSON 引用<textarea readonly :value="reference" aria-label="Scene JSON 图片引用" style="display:block;width:100%;min-height:260px;font:13px monospace"></textarea></label><button type="button" class="outline" @click="copy">复制引用</button></template>
  </section>
 </template>

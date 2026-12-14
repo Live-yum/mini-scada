@@ -69,3 +69,19 @@ test('high DPI zoom keeps the logical extent within the backing-store budget',()
   }
   assert.throws(()=>canvasPixelRatio(NaN,1080,1),RangeError)
 })
+
+test('runtime zoom admits tiny and extreme scales while keeping the raster bounded',async()=>{
+ const {VIEW_MIN_ZOOM:min,VIEW_MAX_ZOOM:max,wheelZoom,rasterWindow}=await import('../src/shared/scene/model/sceneViewport')
+ const settings=readViewportSettings({})
+ for(const zoom of [min,.02,8,100,max]){
+  const layout=layoutSceneViewport(1600,900,1600,900,settings,zoom)
+  assert.equal(layout.scale,zoom)
+  const tile=rasterWindow(layout.width,layout.height,1600,900,layout.width/2,layout.height/2)
+  assert.ok(tile.width<=1984&&tile.height<=1284)
+ }
+ assert.equal(wheelZoom(max,-100,0,min,max),max)
+ assert.equal(zoomStep(min,-1,min,max),min)
+ assert.equal(pinchZoom(1,1000,1,min,max),max)
+ assert.ok(wheelZoom(4,-100,0,min,max)>4)
+ assert.ok(wheelZoom(.25,100,0,min,max)<.25)
+})

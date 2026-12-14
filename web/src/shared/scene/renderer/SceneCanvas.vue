@@ -113,21 +113,26 @@ function render(){
   const layout=props.viewport ? layoutSceneViewport(sceneWidth,sceneHeight,(fitWindow?surface?.offsetWidth:surface?.clientWidth)||1,(fitWindow?surface?.offsetHeight:surface?.clientHeight)||1,props.viewport,Number(props.zoom ?? 1)) : null
   const scale=layout?.scale ?? base*clampZoom(Number(props.zoom ?? 1))
   const fullWidth=Math.max(1,Math.ceil(sceneWidth*scale-1e-7)),fullHeight=Math.max(1,Math.ceil(sceneHeight*scale-1e-7))
+  hostElement.style.left=(layout?.left ?? 0)+'px';hostElement.style.top=(layout?.top ?? 0)+'px'
+  hostElement.style.width=fullWidth+'px'
+  hostElement.style.height=fullHeight+'px'
+  // Restore the zoom anchor before choosing the visible bitmap. A single
+  // zoom step can move the viewport beyond the entire overscan area.
+  if(!leafer||scale!==lastScale)emit('viewport-change')
+  const previousWindow=scrollWindow
   const {width:actualWidth,height:actualHeight,x,y}=rasterWindow(fullWidth,fullHeight,surface?.clientWidth||0,surface?.clientHeight||0,
     (surface?.scrollLeft||0)-(layout?.left??0),(surface?.scrollTop||0)-(layout?.top??0),screenDensity())
   scrollWindow=actualWidth<fullWidth||actualHeight<fullHeight
     ? {width:fullWidth,height:fullHeight,left:layout?.left??0,top:layout?.top??0,x,y} : null
   raster.value.style.left=x+'px'
   raster.value.style.top=y+'px'
-  hostElement.style.left=(layout?.left ?? 0)+'px';hostElement.style.top=(layout?.top ?? 0)+'px'
+  const shifted=x!==(previousWindow?.x??0)||y!==(previousWindow?.y??0)
   const requestedDpr=screenDensity()
   const dpr=canvasPixelRatio(actualWidth,actualHeight,requestedDpr)
   densityLimited.value=dpr<requestedDpr
   const resized=scale!==lastScale||actualWidth!==lastWidth||actualHeight!==lastHeight||dpr!==lastDpr
   const fill=model.background==='none'?'transparent':model.background
   const backgroundChanged=lastBackground!==model.background
-  hostElement.style.width=fullWidth+'px'
-  hostElement.style.height=fullHeight+'px'
   // Draw at the original model scale. A native viewport matrix is shared by
   // rendering, subsequent data patches and hit testing throughout the gesture.
   const recreate=!leafer||(resized&&typeof leafer.resize!=='function')
@@ -149,14 +154,14 @@ function render(){
   leafer.x=-(frame?.x??0)*scale-x
   leafer.y=-(frame?.y??0)*scale-y
   lastScale=scale;lastWidth=actualWidth;lastHeight=actualHeight;lastDpr=dpr;lastBackground=model.background
-  if(resized||recreate)emit('viewport-change')
+  const redraw=resized||shifted||backgroundChanged
   // Query in world coordinates only when the raster moves. The compiled
   // bounds include all position ranges, so live data can reuse these slots.
   const key=scrollWindow&&frame ? [x,y,actualWidth,actualHeight,scale].join('/') : ''
   const moved=windowKey!==key
   if(!recreate&&!moved&&model===lastModel&&imageURLs===lastImages){
    patchQueue.reset(lastModel)
-   if(resized||backgroundChanged)leafer.forceRender?.(undefined,true)
+   if(redraw)leafer.forceRender?.(undefined,true)
    return
   }
   // Coalesce continuous changes before rAF; missing ancestry requires full reconciliation.
@@ -208,7 +213,7 @@ function render(){
    patch={objectIds:patch.objectIds.filter(id=>slots.has(id)),shapeById:patch.shapeById}
   }
   if(patch?.objectIds.length===0){
-   if(resized||backgroundChanged)leafer.forceRender?.(undefined,true)
+   if(redraw)leafer.forceRender?.(undefined,true)
    lastModel=model;lastImages=imageURLs;patchQueue.reset(model)
    return
   }
@@ -220,7 +225,7 @@ function render(){
   const patchIds=patch?.objectIds??null
   animations.sync(state,drawn,patchIds)
   spin.sync(state.spin,patchIds)
-  if(!recreate&&(resized||backgroundChanged))leafer.forceRender?.(undefined,true)
+  if(!recreate&&redraw)leafer.forceRender?.(undefined,true)
   error.value=''
   lastModel=model;lastImages=imageURLs;patchQueue.reset(model)
  }catch{
@@ -230,7 +235,13 @@ function render(){
 }
 function schedule(){if(disposed||raf)return;raf=requestAnimationFrame(()=>{raf=0;render()})}
 watch(()=>props.model,model=>{patchQueue.offer(model);void nextTick(schedule)},{flush:'sync'})
-watch(()=>props.zoom,()=>void nextTick(schedule))
+// Runtime wheel interpolation already runs once per animation frame.
+// Commit the new matrix before the browser paints or the next input samples it.
+watch(()=>props.zoom,()=>{
+ if(props.assetScope?.kind!=='runtime'){schedule();return}
+ if(raf){cancelAnimationFrame(raf);raf=0}
+ render()
+},{flush:'post'})
 watch(()=>props.viewport,()=>void nextTick(schedule),{deep:true})
 watch(imageKey,resetImages,{flush:'sync'})
 let stopWatchingFonts: (()=>void) | undefined
@@ -244,7 +255,7 @@ onMounted(async()=>{
 onBeforeUnmount(()=>{disposed=true;stopWatchingFonts?.();animations.stop();spin.stop();assets.clear();if(raf)cancelAnimationFrame(raf);observer?.disconnect();patchQueue.reset();window.removeEventListener('resize',schedule);cancelInteractions();leafer?.destroy()})
 </script>
 <template>
- <div class="scene-wrap" @scroll.passive="onScroll" :class="{'scene-viewport':!!viewport}" :style="viewport?{overflow:viewport.overflow,background:model.background==='none'?'transparent':model.background}:undefined">
+ <div class="scene-wrap" @scroll.passive="onScroll" :class="{'scene-viewport':!!viewport}" :style="viewport?{overflow:viewport.overflow,background:assetScope?.kind==='runtime'||model.background==='none'?'transparent':model.background}:undefined">
   <p v-if="error" class="scene-warning" role="alert">{{error}}</p>
   <p v-if="densityLimited&&!error" class="scene-warning" role="status">已达到画布像素上限，缩小可恢复清晰度。</p>
   <p v-if="imageMissing" class="scene-warning" role="status">{{imageIntegrityMissing ? '无法校验图片完整性，已显示占位。请使用本机地址或受信任的 HTTPS。' : '部分图片不可用，已显示占位。'}}</p>

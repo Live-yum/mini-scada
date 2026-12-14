@@ -59,7 +59,7 @@ for(const [index,sample] of all.entries()) {
    expect(createHash('sha256').update(bytes).digest('hex'),'manifest SHA-256').toBe(sample.sha256)
    setStage('create')
    const screen=await api('/screens','POST',{name:'全量验收 '+(index+1),slug,mode:'editable'})
-   const route='/screens/'+screen.id
+   let route='/screens/'+screen.id
    await page.goto(base+'/#'+route+'/edit')
    await expect(page.locator('.scene-editor')).toBeVisible()
    setStage('import')
@@ -67,12 +67,15 @@ for(const [index,sample] of all.entries()) {
    await expect(importButton).toBeEnabled({timeout:25_000})
    const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:25_000}),importButton.click({timeout:25_000})])
    await chooser.setFiles(sample.path)
-   await page.getByRole('dialog',{name:'导入图纸'}).getByRole('button',{name:/^(导入为草稿|替换当前草稿)$/}).click()
+   await page.getByRole('dialog',{name:'导入图纸'}).getByRole('button',{name:'新建图纸',exact:true}).click()
    // Wait for a definite terminal state, so parser failures retain their actual error text.
-   const success=page.locator('.alert.success').filter({hasText:'已导入「'+filename+'」'})
+   const success=page.locator('.editor-status .status-message').filter({hasText:'已导入「'+filename+'」'})
    const failure=page.locator('.alert.error')
    await expect(success.or(failure).first()).toBeVisible({timeout:50_000})
    if(await failure.count())throw Error((await failure.allTextContents()).join('; '))
+   expect((await api(route)).draftVersionId).toBeFalsy()
+   route=new URL(page.url()).hash.slice(1,-5)
+   expect(route).not.toBe('/screens/'+screen.id)
    const imported=await api(route+'/draft')
    result.importNotice=(await success.innerText()).trim()
    result.importCount=imported.scene.objects.length
@@ -102,12 +105,13 @@ for(const [index,sample] of all.entries()) {
    await expect.poll(async()=> (await api(route)).publishedVersionId,{timeout:25_000}).toBe(persisted.versionId)
    const head=await api(route)
    expect(head.publishedVersionId).toBe(persisted.versionId)
-   const published=await capture('/runtime/'+slug+'/scene')
+   result.slug=head.slug
+   const published=await capture('/runtime/'+head.slug+'/scene')
    expect(published.headers.get('X-Scene-Version')).toBe(persisted.versionId)
    expect(published.data.objects.find((o:any)=>o.id===object.id)?.geometry?.text).toBe(marker)
    result.versionVerified=true
    setStage('runtime')
-   await page.goto(base+'/view/'+slug)
+   await page.goto(base+'/view/'+head.slug)
    await expect(page.getByRole('img',{name:/^(组态画面|只读运行画面)$/}).locator('canvas').first()).toBeVisible({timeout:20_000})
    expect(errors).toEqual([])
    setStage('done')

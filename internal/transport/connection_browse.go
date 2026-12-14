@@ -30,6 +30,7 @@ func (s *server) browseConnection(c *gin.Context) {
 		return
 	}
 	var req struct {
+		All    bool   `json:"all"`
 		NodeID string `json:"nodeId"`
 		Depth  int    `json:"depth"`
 		Limit  int    `json:"limit"`
@@ -96,7 +97,14 @@ func (s *server) browseConnection(c *gin.Context) {
 		}
 		s.browseMu.Unlock()
 	}()
-	nodes, truncated, err := opcua.BrowseWithCredentials(ctx, options, credentials, req.NodeID, req.Depth, req.Limit)
+	var nodes []opcua.BrowseNode
+	var truncated bool
+	var err error
+	if req.All {
+		nodes, truncated, err = opcua.BrowseVariables(ctx, options, credentials, req.NodeID)
+	} else {
+		nodes, truncated, err = opcua.BrowseWithCredentials(ctx, options, credentials, req.NodeID, req.Depth, req.Limit)
+	}
 	if err != nil {
 		if ctx.Err() != nil && c.Request.Context().Err() == nil {
 			fail(c, 409, "CONFLICT", "浏览已取消")

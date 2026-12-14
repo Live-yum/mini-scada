@@ -32,7 +32,7 @@ test('单次拖动只产生一条命令；两次位移可独立撤销与重做�
   const surface = page.locator('.editor-center canvas').first()
   await expect(surface).toBeVisible()
   const onScreen = async (sceneX: number, sceneY: number) => {
-    const box = await surface.boundingBox()
+    const box = await page.locator('.canvas-sizer').boundingBox()
     if (!box) throw new Error('未找到编辑器画布')
     return { x: box.x + sceneX * box.width / 620, y: box.y + sceneY * box.height / 465 }
   }
@@ -96,7 +96,7 @@ test('多选组合与普通图元整体移动，含锁定对象时不发生部�
   await page.context().addCookies([{name:'session',value:runtime.session,domain:'127.0.0.1',path:'/'}])
   await page.goto(base+'/#'+endpoint+'/edit')
   const canvas=page.locator('.editor-center canvas').first();await expect(canvas).toBeVisible()
-  async function pt(x:number,y:number){const box=await canvas.boundingBox();if(!box)throw Error('画布不可见');return {x:box.x+x*box.width/500,y:box.y+y*box.height/300}}
+  async function pt(x:number,y:number){const box=await page.locator('.canvas-sizer').boundingBox();if(!box)throw Error('画布不可见');return {x:box.x+x*box.width/500,y:box.y+y*box.height/300}}
   let first=await pt(60,60),other=await pt(190,60),end=await pt(80,75)
   await page.mouse.click(first.x,first.y)
   await page.keyboard.down('Shift');await page.mouse.click(other.x,other.y);await page.keyboard.up('Shift')

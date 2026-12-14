@@ -83,17 +83,17 @@ func TestViewTimezoneFromExchangeAndSceneHeader(t *testing.T) {
 	h := newViewHarness(t)
 	screenID, _ := h.publishTestScreen("时区画面", "timezone-screen")
 
-	// Default configuration is UTC and is available without admin rights.
+	// Default configuration is Beijing time and is available without admin rights.
 	token := viewTimezoneToken(t, h, screenID)
 	payload, viewCookie := viewTimezoneExchange(t, h, "timezone-screen", token)
-	if payload.Timezone != "UTC" {
+	if payload.Timezone != "Asia/Shanghai" {
 		t.Fatalf("default exchange timezone: %+v", payload)
 	}
 	scene := h.do("GET", "/api/v1/runtime/timezone-screen/scene", nil, false, viewCookie)
 	if scene.Code != 200 {
 		t.Fatalf("runtime scene: %d %s", scene.Code, scene.Body)
 	}
-	if got := scene.Header().Get("X-System-Timezone"); got != "UTC" {
+	if got := scene.Header().Get("X-System-Timezone"); got != "Asia/Shanghai" {
 		t.Fatalf("scene timezone header: %q", got)
 	}
 	// The view cookie must never reach the admin settings API that requires it.
@@ -124,17 +124,19 @@ func TestViewTimezoneFromExchangeAndSceneHeader(t *testing.T) {
 		t.Fatalf("admin scene timezone header: %q", got)
 	}
 
-	// A DST timezone round-trips as the IANA name; conversion is a presentation
+	// The fixed timezone cannot be changed. Conversion is a presentation
 	// concern and must not change the absolute UTC times served by the API.
 	versionID := viewTimezoneBindPoint(t, h, screenID)
-	viewTimezonePatch(t, h, 1, "America/New_York")
+	if res := h.do("PATCH", "/api/v1/settings", map[string]any{"expectedVersion": 1, "timezone": "America/New_York"}, true); res.Code != 400 {
+		t.Fatalf("unexpected timezone change: %d", res.Code)
+	}
 	payload, viewCookie = viewTimezoneExchange(t, h, "timezone-screen", token)
-	if payload.Timezone != "America/New_York" {
-		t.Fatalf("DST exchange timezone: %+v", payload)
+	if payload.Timezone != "Asia/Shanghai" {
+		t.Fatalf("fixed exchange timezone: %+v", payload)
 	}
 	scene = h.do("GET", "/api/v1/runtime/timezone-screen/scene", nil, false, viewCookie)
-	if got := scene.Header().Get("X-System-Timezone"); got != "America/New_York" {
-		t.Fatalf("DST scene timezone header: %q", got)
+	if got := scene.Header().Get("X-System-Timezone"); got != "Asia/Shanghai" {
+		t.Fatalf("fixed scene timezone header: %q", got)
 	}
 	h.s.mu.Lock()
 	h.s.values[strings.Repeat("ef", 16)] = gin.H{"pointId": strings.Repeat("ef", 16), "value": 42.5, "quality": "good", "receivedTime": "2026-12-10T00:00:00Z"}

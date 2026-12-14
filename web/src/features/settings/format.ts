@@ -15,8 +15,6 @@ export function formatCount(value?: number | null): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('zh-CN') : '—'
 }
 
-// 按系统配置的 IANA 时区展示（服务端字段均为 UTC/RFC3339），不再固定北京时间；
-// 读取响应式 configuredTimeZone，保存时区后已打开页面会就地重新格式化。
 export function formatDate(value?: string | Date | null, timeZone?: string): string {
   if (!value) return '—'
   const parsed = value instanceof Date ? value : new Date(value)

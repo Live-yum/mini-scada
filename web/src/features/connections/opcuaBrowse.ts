@@ -48,7 +48,14 @@ export function pointDraftFromNode(node: unknown, type: string, used: Set<string
   const source = node as { nodeId?: unknown; namespaceUri?: unknown; displayName?: unknown; browseName?: unknown }
   const identifier = sourceIdentifier(source.nodeId)
   const namespaceUri = typeof source.namespaceUri === 'string' && source.namespaceUri ? source.namespaceUri : STANDARD_URI
-  const name = String(source.displayName || source.browseName || identifier || '').trim().slice(0, 120)
+  let name = ''
+  const encoder=new TextEncoder()
+  let bytes=0
+  for(const char of String(source.displayName || source.browseName || identifier || '').trim()){
+    bytes+=encoder.encode(char).length
+    if(bytes>120)break
+    name+=char
+  }
   if (!identifier || !name) return null
   const pointType = TYPES.has(type) ? type : 'float64'
   const code = uniquePointCode(source.browseName || source.displayName || identifier, used)

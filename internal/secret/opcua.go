@@ -51,11 +51,18 @@ func validClientKey(value string) bool {
 	return len(value) > 0 && len(value) <= maxClientKeyBytes && utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
 }
 
+func validOPCUAIdentity(c OPCUACredentials) bool {
+	if c.Username == "" && c.Password == "" {
+		return validClientKey(c.ClientKey)
+	}
+	return validOPCUAValue(c.Username) && validOPCUAValue(c.Password)
+}
+
 // SealOPCUA encrypts the fields together, bound to the immutable connection ID,
 // protocol and field. Returned errors contain no credential data.
 func (b *Box) SealOPCUA(id string, credentials OPCUACredentials) ([]byte, error) {
 	context, ok := opcuaContext(id)
-	if !ok || !validOPCUAValue(credentials.Username) || !validOPCUAValue(credentials.Password) {
+	if !ok || !validOPCUAIdentity(credentials) {
 		return nil, ErrOPCUAInvalid
 	}
 	if credentials.ClientKey != "" && !validClientKey(credentials.ClientKey) {
@@ -98,7 +105,7 @@ func (b *Box) OpenOPCUA(id string, data []byte) (OPCUACredentials, error) {
 	ul := int(binary.BigEndian.Uint16(plain[1:3]))
 	pl := int(binary.BigEndian.Uint16(plain[3:5]))
 	kl := int(binary.BigEndian.Uint16(plain[5:7]))
-	if ul == 0 || ul > maxCredentialBytes || pl == 0 || pl > maxCredentialBytes || kl > maxClientKeyBytes || 7+ul+pl+kl != len(plain) {
+	if ul > maxCredentialBytes || pl > maxCredentialBytes || kl > maxClientKeyBytes || 7+ul+pl+kl != len(plain) {
 		return OPCUACredentials{}, ErrOPCUAUnavailable
 	}
 	value := OPCUACredentials{
@@ -106,7 +113,7 @@ func (b *Box) OpenOPCUA(id string, data []byte) (OPCUACredentials, error) {
 		Password:  string(plain[7+ul : 7+ul+pl]),
 		ClientKey: string(plain[7+ul+pl:]),
 	}
-	if !validOPCUAValue(value.Username) || !validOPCUAValue(value.Password) || (value.ClientKey != "" && !validClientKey(value.ClientKey)) {
+	if !validOPCUAIdentity(value) || (value.ClientKey != "" && !validClientKey(value.ClientKey)) {
 		return OPCUACredentials{}, ErrOPCUAUnavailable
 	}
 	return value, nil

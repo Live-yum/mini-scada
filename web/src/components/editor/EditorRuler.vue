@@ -44,5 +44,5 @@ const ticks=computed(()=>{
 .ruler.vertical .tick{top:auto;left:0;right:0;bottom:auto;width:auto;height:1px}
 .ruler.vertical .tick::after{left:auto;right:0;top:0;bottom:auto;width:5px;height:1px}
 .ruler.vertical .tick.major::after{width:10px}
-.ruler.vertical .tick em{top:-5px;left:2px}
+.ruler.vertical .tick em{top:-2px;left:1px;transform-origin:top left;transform:rotate(-90deg) translateX(-100%)}
 </style>

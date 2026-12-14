@@ -92,13 +92,17 @@ test('5000 图元编辑、文字换行、多选、显隐和结构更新保留绘
   await expect(surface).toBeVisible()
   const original=await surface.elementHandle()
   const ink=()=>surface.evaluate((el:HTMLCanvasElement)=>{
-    const x=el.width/620,y=el.height/440
-    const data=el.getContext('2d')!.getImageData(Math.round(x*62),Math.round(y*40),Math.round(x*120),Math.round(y*85)).data
+    const b=el.getBoundingClientRect(),page=el.closest('.canvas-sizer')!.getBoundingClientRect()
+    const ox=(page.x-b.x)*el.width/b.width,oy=(page.y-b.y)*el.height/b.height
+    const x=page.width/620*el.width/b.width,y=page.height/440*el.height/b.height
+    const data=el.getContext('2d')!.getImageData(Math.round(ox+x*62),Math.round(oy+y*40),Math.round(x*120),Math.round(y*85)).data
     return data.reduce((n,v,i)=>n+(i%4===3&&v>0&&data[i-3]<130?1:0),0)
   })
   const lowerLineInk=()=>surface.evaluate((el:HTMLCanvasElement)=>{
-    const x=el.width/620,y=el.height/440
-    const data=el.getContext('2d')!.getImageData(Math.round(x*64),Math.round(y*74),Math.round(x*115),Math.round(y*32)).data
+    const b=el.getBoundingClientRect(),page=el.closest('.canvas-sizer')!.getBoundingClientRect()
+    const ox=(page.x-b.x)*el.width/b.width,oy=(page.y-b.y)*el.height/b.height
+    const x=page.width/620*el.width/b.width,y=page.height/440*el.height/b.height
+    const data=el.getContext('2d')!.getImageData(Math.round(ox+x*64),Math.round(oy+y*74),Math.round(x*115),Math.round(y*32)).data
     let ink=0
     // Count the label's #123456 fill, not the nearby blue selection guides.
     for(let i=0;i<data.length;i+=4){
@@ -219,7 +223,7 @@ test('5000 图元编辑、文字换行、多选、显隐和结构更新保留绘
   await button('放大').click()
   await expect.poll(()=>surface.evaluate((el:HTMLCanvasElement)=>Math.abs(el.width-el.clientWidth*devicePixelRatio))).toBeLessThanOrEqual(1)
   expect(await surface.evaluate((el,original)=>el===original,original)).toBe(true)
-  const box=await surface.boundingBox()
+  const box=await page.locator('.canvas-sizer').boundingBox()
   await page.mouse.click(box!.x+82*box!.width/620,box!.y+54*box!.height/440)
   await expect(field('pump-a:fontSize')).toHaveValue('27')
   await expect(row('pump-a')).toHaveClass(/active/)
@@ -573,7 +577,7 @@ for(const pipeTool of ['直角管线','节点管道'] as const)test(pipeTool+'�
  expect(path.pipeTopology).toMatchObject({version:1,start:{objectId:'tank-a',side:'right'},end:{objectId:'tank-b',side:'left'}})
  expect(endpoints(path)).toEqual([[170,135],[295,205]])
 
- box=(await page.locator('.editor-center .canvas').boundingBox())!
+ box=(await page.locator('.canvas-sizer').boundingBox())!
  await page.mouse.move(...at(125,130))
  await page.mouse.down()
  await page.mouse.move(...at(158,151),{steps:6})

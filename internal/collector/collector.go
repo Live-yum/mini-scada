@@ -69,27 +69,28 @@ type Options struct {
 	// ClientID is the materialized MQTT client identifier. runMQTT derives the
 	// deterministic default from the immutable connection id only for a pre-D14
 	// row that still has no explicit identity.
-	ClientID              string              `json:"clientId,omitempty"`
-	KeepaliveSec          int                 `json:"keepaliveSec,omitempty"`
-	CleanSession          *bool               `json:"cleanSession,omitempty"`
-	URL                   string              `json:"url,omitempty"`
-	Method                string              `json:"method,omitempty"`
-	Body                  string              `json:"body,omitempty"`
-	Headers               []httpdriver.Header `json:"headers,omitempty"`
-	AllowedCIDRs          []string            `json:"allowedCidrs,omitempty"`
-	AuthMode              string              `json:"authMode,omitempty"`
-	SecurityMode          string              `json:"securityMode,omitempty"`
-	SecurityPolicy        string              `json:"securityPolicy,omitempty"`
-	ServerCertFingerprint string              `json:"serverCertFingerprint,omitempty"`
-	ClientCertPEM         string              `json:"clientCertPem,omitempty"`
-	ServerCRLPEM          string              `json:"serverCrlPem,omitempty"`
-	ServerCACertPEM       string              `json:"serverCaCertPem,omitempty"`
-	SerialPort            string              `json:"serialPort,omitempty"`
-	BaudRate              int                 `json:"baudRate,omitempty"`
-	DataBits              int                 `json:"dataBits,omitempty"`
-	Parity                string              `json:"parity,omitempty"`
-	StopBits              int                 `json:"stopBits,omitempty"`
-	FrameDelayMS          int                 `json:"frameDelayMs,omitempty"`
+	ClientID                 string              `json:"clientId,omitempty"`
+	KeepaliveSec             int                 `json:"keepaliveSec,omitempty"`
+	CleanSession             *bool               `json:"cleanSession,omitempty"`
+	URL                      string              `json:"url,omitempty"`
+	Method                   string              `json:"method,omitempty"`
+	Body                     string              `json:"body,omitempty"`
+	Headers                  []httpdriver.Header `json:"headers,omitempty"`
+	AllowedCIDRs             []string            `json:"allowedCidrs,omitempty"`
+	AllowUnencryptedPassword bool                `json:"allowUnencryptedPassword,omitempty"`
+	AuthMode                 string              `json:"authMode,omitempty"`
+	SecurityMode             string              `json:"securityMode,omitempty"`
+	SecurityPolicy           string              `json:"securityPolicy,omitempty"`
+	ServerCertFingerprint    string              `json:"serverCertFingerprint,omitempty"`
+	ClientCertPEM            string              `json:"clientCertPem,omitempty"`
+	ServerCRLPEM             string              `json:"serverCrlPem,omitempty"`
+	ServerCACertPEM          string              `json:"serverCaCertPem,omitempty"`
+	SerialPort               string              `json:"serialPort,omitempty"`
+	BaudRate                 int                 `json:"baudRate,omitempty"`
+	DataBits                 int                 `json:"dataBits,omitempty"`
+	Parity                   string              `json:"parity,omitempty"`
+	StopBits                 int                 `json:"stopBits,omitempty"`
+	FrameDelayMS             int                 `json:"frameDelayMs,omitempty"`
 }
 type point struct {
 	ID              string
@@ -1343,7 +1344,7 @@ func (m *Manager) runMQTT(ctx context.Context, c config, generation uint64) {
 }
 
 func opcOptions(options Options) opcdriver.Options {
-	return opcdriver.Options{Endpoint: options.Endpoint, TimeoutMS: options.TimeoutMS, AllowInsecure: options.AllowInsecure, AuthMode: options.AuthMode, SecurityMode: options.SecurityMode, SecurityPolicy: options.SecurityPolicy, ServerCertFingerprint: options.ServerCertFingerprint, ClientCertPEM: options.ClientCertPEM, ServerCRLPEM: options.ServerCRLPEM, ServerCACertPEM: options.ServerCACertPEM, SubscriptionVerifyMS: options.SubscriptionVerifyMS}
+	return opcdriver.Options{Endpoint: options.Endpoint, TimeoutMS: options.TimeoutMS, AllowInsecure: options.AllowInsecure, AuthMode: options.AuthMode, AllowUnencryptedPassword: options.AllowUnencryptedPassword, SecurityMode: options.SecurityMode, SecurityPolicy: options.SecurityPolicy, ServerCertFingerprint: options.ServerCertFingerprint, ClientCertPEM: options.ClientCertPEM, ServerCRLPEM: options.ServerCRLPEM, ServerCACertPEM: options.ServerCACertPEM, SubscriptionVerifyMS: options.SubscriptionVerifyMS}
 }
 
 // runOPCUASubscription keeps one read-only monitored subscription alive and

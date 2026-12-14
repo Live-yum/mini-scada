@@ -204,7 +204,7 @@ onUnmounted(() => {
       <div class="panel-head">
         <div>
           <h2>在线备份任务</h2>
-          <p class="sub">创建 SQLite 配置库 + 画面资源 + 导入原件的在线归档（VACUUM INTO）。任务列表与状态完全来自 GET /backups；运行中任务每 3 秒轮询，页面不会伪造完成或进度百分比。</p>
+
         </div>
         <div class="panel-tools">
           <span v-if="running" class="tag warn">运行中，自动刷新</span>
@@ -213,8 +213,8 @@ onUnmounted(() => {
         </div>
       </div>
       <p v-if="listError" class="alert error" role="alert">{{ listError }}<template v-if="loaded">；下方仍为上次成功读取的任务。</template></p>
-      <p v-if="message" class="alert" :class="messageKind === 'error' ? 'error' : 'success'" role="alert">{{ message }}</p>
-      <p class="sub">备份过程不停止采集；任务在服务端后台执行。请以“已完成”状态作为可下载条件。</p>
+      <p v-if="message" :class="messageKind === 'error' ? 'alert error' : 'visually-hidden'" role="alert">{{ message }}</p>
+
       <div class="table-wrap">
         <table>
           <thead><tr><th>任务 ID</th><th>类型</th><th>状态</th><th>创建时间</th><th>耗时</th><th>大小</th><th>IoTDB 快照</th><th>操作</th></tr></thead>
@@ -226,28 +226,25 @@ onUnmounted(() => {
               <td>{{ formatDate(new Date(task.createdMs)) }}</td>
               <td>{{ durationText(task) }}</td>
               <td>{{ formatSize(task) }}</td>
-              <td>{{ task.kind === 'full' ? (task.hasIoTDBSnapshot ? '含 IoTDB 快照' : '不含 IoTDB 历史') : '—' }}</td>
+              <td>{{ task.kind === 'full' ? (task.hasIoTDBSnapshot ? '含 IoTDB 快照' : '不含历史') : '—' }}</td>
               <td class="task-actions">
                 <button v-if="task.kind === 'full'" type="button" class="text-button" :disabled="task.status !== 'completed' || !!downloading" @click="downloadBackup(task)">{{ downloading === task.id ? '下载中…' : '下载 ZIP' }}</button>
                 <button v-if="task.kind === 'full'" type="button" class="text-button" :disabled="task.status !== 'completed'" @click="openRestore(task)">恢复到新目录</button>
                 <span v-if="task.kind === 'restore' && task.destination" class="sub">目标：{{ task.destination }}</span>
               </td>
             </tr>
-            <tr v-if="!items.length"><td colspan="8" class="empty">{{ loading ? '正在读取…' : '本服务进程尚未创建备份任务（任务列表在进程内存中，重启后清空；磁盘归档不会自动列出）' }}</td></tr>
+            <tr v-if="!items.length"><td colspan="8" class="empty">{{ loading ? '正在读取…' : '暂无备份任务' }}</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="sub">任务记录最多保留最近 20 个；列表只包含本进程创建的任务，历史归档文件需在数据目录 backups/ 下由运维管理。</p>
+      <p class="sub">仅显示本次启动后的最近 20 个任务。</p>
     </section>
 
     <section class="panel">
-      <div class="panel-head"><div><h2>能力范围与限制</h2><p class="sub">已实现与未实现能力逐项标注；恢复是危险操作，需停止服务并人工核验。</p></div></div>
+      <div class="panel-head"><div><h2>备份内容与恢复要求</h2></div></div>
       <dl class="kv settings-kv">
-        <dt>已实现</dt><dd>创建完整备份、查询任务状态（排队/运行/完成/失败）、下载 ZIP、恢复到新目录（需确认应用与 IoTDB 已停止）。</dd>
         <dt>归档内容</dt><dd>SQLite 配置库、画面资源、导入原件（若目录存在）；不包含 IoTDB 历史快照，主密钥与 IoTDB 密码不写入归档，需另行安全保管。</dd>
-        <dt>任务列表</dt><dd>保存在服务进程内存中，重启后清空；最多保留最近 20 个任务记录；磁盘上的归档文件不会自动列出。</dd>
         <dt>恢复限制</dt><dd>目标目录必须不存在且不能位于当前数据目录内；恢复只解包到新目录，不会自动替换当前数据、不会重启服务；IoTDB 历史需按官方流程单独恢复；SQLite、资源与 IoTDB 之间没有跨库事务。</dd>
-        <dt>未实现</dt><dd>定时/计划备份、归档删除与清理、备份上传、恢复自动应用、IoTDB 快照制作、跨卷与生产停机演练自动化。</dd>
       </dl>
     </section>
 
@@ -279,7 +276,7 @@ onUnmounted(() => {
 <style scoped>
 .settings-kv { margin-top: 10px; }
 .task-error { margin-top: 2px; overflow-wrap: anywhere; }
-.task-actions { white-space: nowrap; }
+.tag, td:nth-child(2), td:nth-child(6), .task-actions { white-space: nowrap; }
 .task-actions .text-button + .text-button { margin-left: 8px; }
 .confirm-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; font-size: 12.5px; color: var(--c-text-2); }
 .confirm-line input { margin-top: 3px; }

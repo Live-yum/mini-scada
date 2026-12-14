@@ -222,7 +222,7 @@ test('device page renders the aggregated list and the selected device points fro
     click(button(view.host,'刷新'))
     await settle()
     assert.ok(calls.length>beforeRefresh,'refresh reloads devices')
-    assert.match(text(view.host),/已刷新设备与测点/)
+    assert.doesNotMatch(text(view.host),/已刷新设备与测点/)
   }finally{view.close()}
 })
 

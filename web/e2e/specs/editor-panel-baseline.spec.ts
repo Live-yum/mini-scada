@@ -49,6 +49,7 @@ test('编辑器使用已测量的左右栏宽度，并保留手动调整与复�
   await geometry.click()
 
   const viewport = (await page.locator('.canvas-scroll').boundingBox())!
+  await expect(page.locator('.canvas-sizer')).toHaveCSS('outline-style','none')
   const drawing = (await page.locator('.canvas-sizer').boundingBox())!
   expect(Math.abs(drawing.x + drawing.width/2 - viewport.x - viewport.width/2)).toBeLessThan(2)
   expect(Math.abs(drawing.y + drawing.height/2 - viewport.y - viewport.height/2)).toBeLessThan(2)
@@ -130,7 +131,7 @@ test('1280×720 工作台只有一套文档标签与设置入口，保留用户�
  await expect(surface.getByRole('tab')).toHaveCount(1)
  await expect(page.getByRole('tablist',{name:'已打开画面'}).getByRole('tab')).toHaveCount(1)
  await expect(list).toBeVisible()
- expect((await list.boundingBox())!.height).toBeCloseTo(300,0)
+ expect((await list.boundingBox())!.height).toBeCloseTo(120,0)
  expect((await surface.boundingBox())!.width).toBeGreaterThan(630)
  await sidebar.locator('button.object-row[title="box"]').click()
  await expect(sidebar.getByRole('tab',{name:'样式'})).toHaveAttribute('aria-selected','true')
@@ -145,7 +146,7 @@ test('1280×720 工作台只有一套文档标签与设置入口，保留用户�
  await expect(list).toBeVisible()
  expect((await list.boundingBox())!.height).toBeCloseTo(208,0)
  await page.getByRole('separator',{name:'调整下部面板高度'}).dblclick()
- expect((await list.boundingBox())!.height).toBeCloseTo(300,0)
+ expect((await list.boundingBox())!.height).toBeCloseTo(120,0)
 })
 
 test('选择工具只预览，拖动放置与缩放分次撤销，鹰眼保持抓取偏移', async ({page})=>{
@@ -171,8 +172,12 @@ test('选择工具只预览，拖动放置与缩放分次撤销，鹰眼保持�
   const box=(await overlay.boundingBox())!
   const move=(x:number,y:number)=>page.mouse.move(box.x+x,box.y+y,{steps:6})
   await move(100,100)
+  const preview=overlay.locator('g')
+  await expect(preview).toHaveAttribute('transform','translate(100 100)')
   await page.mouse.down()
   await move(260,180)
+  await expect(preview.locator('rect')).toHaveAttribute('width','160')
+  await expect(preview).toHaveAttribute('transform','translate(100 100)')
   expect(await count()).toBe(initial)
   await page.mouse.up()
   await expect(overlay).toHaveCount(0)
@@ -253,7 +258,7 @@ test('资源栏支持折叠、视图切换和拖放，画布外松手取消，�
   await expect(input).toHaveValue('')
 })
 
-test('单击居中插入、节点、查找替换、图层增删与属性切换',async({page})=>{
+test('单击左上角定位、节点、查找替换、图层增删与属性切换',async({page})=>{
   const rt=loadRuntime()
   await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
   await page.goto(rt.baseURL+'/#/screens/'+rt.screenId+'/edit')
@@ -264,7 +269,7 @@ test('单击居中插入、节点、查找替换、图层增删与属性切换',
   for(const name of ['矩形','椭圆']){
     await tool(name).click()
     await page.locator('.placement-overlay').click({position:{x:200,y:200}})
-    for(const [key,value] of [['width','30'],['height','30'],['x','185'],['y','185']])
+    for(const [key,value] of [['width','30'],['height','30'],['x','200'],['y','200']])
       await expect(page.locator('input[data-editor-key$=":'+key+'"]')).toHaveValue(value)
     await tool('撤销').click()
   }
@@ -344,7 +349,8 @@ test('节点拖线、自由管道的斜段与双击提交、曲线反向拖绘',
   const tool=(name:string)=>page.locator('.editor-tools').getByRole('button',{name,exact:true})
   const overlay=page.locator('.placement-overlay')
   const pipe=page.locator('.pipe-tool-overlay')
-  for(const [x,y] of [[160,180],[370,298]]){
+  // Anchor the 30px nodes by their top-lefts so ports remain at (175,180) and (355,298).
+  for(const [x,y] of [[145,165],[355,283]]){
     await tool('矩形').click()
     await overlay.click({position:{x,y}})
   }

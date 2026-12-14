@@ -3,7 +3,7 @@ import {computed, onBeforeUnmount, ref} from 'vue'
 import {composeWorldMatrix} from '../../shared/scene/model/sceneMatrix'
 type Obj=Record<string,any>
 type Rect={x:number;y:number;width:number;height:number}
-const props=withDefaults(defineProps<{scene:unknown;workspaceSize?:{width:number;height:number;x?:number;y?:number};maxWidth?:number;maxHeight?:number;view?:Rect|null;interactive?:boolean;label?:string}>(),{maxWidth:280,maxHeight:150,view:null,interactive:false,label:'画面缩略预览'})
+const props=withDefaults(defineProps<{scene:unknown;workspaceSize?:{width:number;height:number;x?:number;y?:number};maxWidth?:number;maxHeight?:number;view?:Rect|null;interactive?:boolean;thumbnail?:boolean;label?:string}>(),{maxWidth:280,maxHeight:150,view:null,interactive:false,label:'画面缩略预览'})
 const emit=defineEmits<{locate:[point:{x:number;y:number}]}>()
 const record=(value:unknown):Obj=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Obj:{}
 const num=(value:unknown,fallback=0)=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=100000?value:fallback
@@ -116,8 +116,8 @@ function end(event:PointerEvent){
 onBeforeUnmount(cancel)
 </script>
 <template>
- <div class="minimap" :class="{interactive,dragging}" :style="{width:size.width+'px',height:size.height+'px'}" :title="label">
-  <svg :viewBox="'0 0 '+width+' '+height" preserveAspectRatio="none" role="img" :aria-label="label" @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="cancel" @lostpointercapture="cancel">
+ <div class="minimap" :class="{interactive,dragging,thumbnail}" :style="thumbnail?undefined:{width:size.width+'px',height:size.height+'px'}" :title="label">
+  <svg :viewBox="'0 0 '+width+' '+height" :preserveAspectRatio="thumbnail?'xMidYMid meet':'none'" role="img" :aria-label="label" @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="cancel" @lostpointercapture="cancel">
    <rect class="mini-bg" x="0" y="0" :width="width" :height="height" :fill="background"/>
    <g v-memo="[shapes,ox,oy]" :transform="'translate('+(-ox)+' '+(-oy)+')'" pointer-events="none">
    <g v-for="shape in shapes" :key="shape.key" :transform="shape.matrix">
@@ -135,6 +135,7 @@ onBeforeUnmount(cancel)
 </template>
 <style scoped>
 .minimap{position:relative;flex:none;overflow:hidden;background:var(--c-panel);border:1px solid var(--c-line);border-radius:var(--radius)}
+.minimap.thumbnail{width:100%;height:100%;border:0;border-radius:0;background:transparent}
 .minimap.interactive{cursor:crosshair}
 .minimap svg{display:block;width:100%;height:100%}
 .mini-shape{vector-effect:non-scaling-stroke}

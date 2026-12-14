@@ -71,6 +71,22 @@ test('编辑器按图纸目录筛选并通过缩略图切换画面',async ({page
  await expect(gallery.getByRole('button',{name:'打开画面：同目录图纸9'})).toBeVisible()
  await expect(gallery.getByRole('button',{name:'打开画面：仪表图纸'})).toHaveCount(0)
  await expect(gallery.getByRole('button',{name:'进入目录：仪表子目录'})).toBeVisible()
+ const slider=resources.getByRole('slider',{name:'缩略图大小'})
+ await slider.press('End')
+ await expect(slider).toHaveValue('112')
+ const other=gallery.getByRole('button',{name:'打开画面：同目录图纸9',exact:true})
+ await other.scrollIntoViewIfNeeded()
+ const geometry=()=>other.evaluate(b=>{
+  const grid=b.parentElement!
+  const box=(el:Element)=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}
+  return [grid.scrollTop,box(grid),box(b),box(b.firstElementChild!),box(b.lastElementChild!)]
+ })
+ const before=await geometry()
+ await other.click()
+ await expect(page.getByRole('tab',{name:'同目录图纸9',exact:true})).toHaveAttribute('aria-selected','true')
+ await expect(slider).toHaveValue('112')
+ await expect.poll(geometry).toEqual(before)
+ await expect(other.getByRole('img',{name:'当前画面缩略图'})).toHaveAttribute('preserveAspectRatio','xMidYMid meet')
  await directory.getByRole('button',{name:'展开测试工艺区'}).click()
  await expect(directory.getByRole('button',{name:'仪表子目录',exact:true})).toBeVisible()
  await directory.getByRole('button',{name:'收起测试工艺区'}).click()
@@ -82,4 +98,5 @@ test('编辑器按图纸目录筛选并通过缩略图切换画面',async ({page
  await expect(thumbnail).toBeVisible()
  await thumbnail.click()
  await expect(page.getByRole('tablist',{name:'已打开画面'}).getByRole('tab',{name:'仪表图纸'})).toHaveAttribute('aria-selected','true')
+ await expect(slider).toHaveValue('112')
 })

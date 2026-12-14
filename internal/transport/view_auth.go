@@ -36,8 +36,8 @@ func (s *server) setViewTimezoneHeader(c *gin.Context) {
 	}
 }
 
-// viewSessionTTL caps one exchanged view session even when its token never
-// expires, so a leaked cookie cannot live forever.
+// Open displays renew this lease while their published link remains valid.
+// Without renewal an idle cookie expires even for a non-expiring link.
 const viewSessionTTL = 12 * 60 * 60 * 1000
 
 // frameAncestorsValue resolves the CSP frame-ancestors directive. Default is
@@ -75,6 +75,11 @@ func (s *server) viewAuth(c *gin.Context) {
 		c.Next()
 		return
 	}
+	s.viewCookieAuth(c)
+}
+
+// Renewal requires the scoped cookie even when an administrator is signed in.
+func (s *server) viewCookieAuth(c *gin.Context) {
 	slug := c.Param("slug")
 	if slug == "" {
 		fail(c, http.StatusUnauthorized, "UNAUTHORIZED", "请先登录或使用有效的画面令牌")
@@ -100,6 +105,7 @@ func (s *server) viewAuth(c *gin.Context) {
 		return
 	}
 	c.Set("viewTokenID", viewTokenID)
+	c.Set("viewTokenExpiry", tokenExpires)
 	c.Set("viewScreenID", screenID)
 	s.setViewTimezoneHeader(c)
 	c.Next()

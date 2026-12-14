@@ -22,7 +22,7 @@ test('大型画面修改文字及坐标时保留画布，实际重绘并支持�
   const host = page.locator('.editor-center .canvas').first(), surface = host.locator('canvas').first()
   await expect(surface).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  const box = await surface.boundingBox(); expect(box).toBeTruthy()
+  const box = await page.locator('.canvas-sizer').boundingBox(); expect(box).toBeTruthy()
   await page.mouse.click(box!.x + box!.width * 45 / 600, box!.y + box!.height * 42 / 400)
   const input = page.locator('input[data-editor-key="label:text"]')
   await expect(input).toHaveValue('旧文字')

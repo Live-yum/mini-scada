@@ -20,7 +20,7 @@ const virtual = {
     export const PointerEvent={DOWN:'down'}, DragEvent={END:'end'}
   `,
   'vue-router': `export function useRouter(){return globalThis.__editorTestRouter}`,
-  'test-api': `export function request(...args){return globalThis.__editorTestRequest(...args)} export function upload(){throw Error('unexpected upload')}`,
+  'test-api': `export function request(...args){return globalThis.__editorTestRequest(...args)} export function upload(...args){return globalThis.__editorTestUpload(...args)}`,
   'test-stub': `export default {render(){return null}}`,
 }
 const result = await build({
@@ -308,3 +308,95 @@ async function placeShape(host,tool){
   canvas.props.onKeydown({target:canvas,currentTarget:canvas,key:'Enter',preventDefault(){}})
   await settle()
 }
+
+test('editor ZIP import creates a new tab and never sends the active draft as a target',async()=>{
+ const folderId='5'.repeat(32)
+ const current={id:screenID,name:'tes',folderId,slug:'tes',version:10,mode:'editable',draftVersionId:draftID,publishedVersionId:'6'.repeat(32)}
+ const created={...current,id:'3'.repeat(32),name:'ESP控制间空调',slug:'esp',version:1,draftVersionId:'4'.repeat(32),publishedVersionId:''}
+ const screens=[current],routes=[],uploads=[],writes=[]
+ globalThis.window={addEventListener(){},removeEventListener(){}}
+ globalThis.document={activeElement:null}
+ globalThis.HTMLInputElement=Input
+ globalThis.__editorTestRouter={beforeEach(){return()=>{}},replace(path){routes.push(path)}}
+ globalThis.__editorTestUpload=async(path,body)=>{uploads.push({path,body});return {id:'new-drawing'}}
+ globalThis.__editorTestRequest=async(path,method='GET')=>{
+  if(method!=='GET')writes.push(path)
+  if(path==='/screens/folders')return {items:[{id:folderId,name:'工艺'}]}
+  if(path.startsWith('/screens?'))return {items:[...screens],total:screens.length,page:1,pageSize:200}
+  if(path==='/import-tasks/new-drawing'){
+   screens.push(created)
+   return {status:'completed',result:{created:1,failed:0,results:[{status:'committed',screenId:created.id,name:created.name}]}}
+  }
+  for(const s of screens){
+   if(path==='/screens/'+s.id)return s
+   if(path==='/screens/'+s.id+'/draft')return {scene:structuredClone(baseScene),versionId:s.draftVersionId,screenVersion:s.version}
+  }
+  throw Error('unexpected '+path)
+ }
+ const host=new Node('root'),app=renderer.createApp(Screens,{section:'editor',screenId:screenID})
+ try{
+  app.mount(host);await settle();await settle()
+  const picker=nodes(host,n=>n.type==='input'&&n.props.type==='file'&&n.props.multiple!=null)[0]
+  assert.ok(picker)
+  picker.click=()=>picker.props.onChange({target:{files:[new File(['fixture'],'ESP控制间空调.zip')]}})
+  click(button(host,'导入'));await settle()
+  const dialog=nodes(host,n=>n.props['aria-label']==='导入图纸')[0]
+  assert.ok(dialog)
+  assert.doesNotMatch(label(dialog),/替换当前草稿|当前图纸/)
+  assert.ok(button(dialog,'新建图纸'))
+  nodes(dialog,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}})
+  await new Promise(resolve=>setTimeout(resolve,550));await settle()
+  assert.equal(uploads.length,1)
+  const {path,body}=uploads[0]
+  assert.equal(path,'/screens/import-batch')
+  assert.equal(body.get('folderId'),folderId)
+  assert.equal(body.get('conflict'),'rename')
+  assert.equal(body.get('files').name,'ESP控制间空调.zip')
+  assert.equal(body.has('replace'),false)
+  assert.deepEqual(writes,[])
+  assert.equal(routes.at(-1),'/screens/'+created.id+'/edit')
+  assert.match(label(host),/tes/)
+  assert.match(label(host),/已新建图纸「ESP控制间空调」/)
+ }finally{
+  app.unmount()
+  for(const key of ['__editorTestRouter','__editorTestRequest','__editorTestUpload','__editorTestDraw','window','document','HTMLInputElement'])delete globalThis[key]
+ }
+})
+
+test('thumbnail size, scroll and preview framing survive switching drawings',async()=>{
+ const screens=['tes','DCS_COMMON'].map((name,index)=>({name,id:String(index+1).repeat(32),slug:name,mode:'editable',version:1,draftVersionId:String(index+4).repeat(32)}))
+ globalThis.window={addEventListener(){},removeEventListener(){}}
+ globalThis.document={activeElement:null}
+ globalThis.HTMLInputElement=Input
+ globalThis.__editorTestRouter={beforeEach(){return()=>{}},replace(){}}
+ globalThis.__editorTestRequest=async path=>{
+  if(path==='/screens/folders')return {items:[]}
+  if(path.startsWith('/screens?'))return {items:screens,total:2,page:1,pageSize:200}
+  for(const s of screens){
+   if(path==='/screens/'+s.id)return s
+   if(path==='/screens/'+s.id+'/draft')return {scene:structuredClone(baseScene),versionId:s.draftVersionId,screenVersion:1}
+  }
+  throw Error('unexpected '+path)
+ }
+ const host=new Node('root'),app=renderer.createApp(Screens,{section:'editor',screenId:screens[0].id})
+ const byLabel=text=>nodes(host,n=>n.props['aria-label']===text)[0]
+ try{
+  app.mount(host);await settle();await settle()
+  const slider=byLabel('缩略图大小')
+  slider.value='112'
+  for(const listener of slider.listeners.input)listener({target:slider})
+  await nextTick()
+  byLabel('画面缩略图').scrollTop=127
+  for(const name of ['DCS_COMMON','tes']){
+   click(byLabel('打开画面：'+name))
+   await settle();await settle()
+   assert.equal(Number(byLabel('缩略图大小').value),112)
+   assert.equal(byLabel('画面缩略图').scrollTop,127)
+   assert.equal(byLabel('当前画面缩略图').props.preserveAspectRatio,'xMidYMid meet')
+   assert.equal(byLabel('当前画面缩略图').parent.parent.parent.props.title,name)
+  }
+ }finally{
+  app.unmount()
+  for(const key of ['__editorTestRouter','__editorTestRequest','__editorTestDraw','window','document','HTMLInputElement'])delete globalThis[key]
+ }
+})

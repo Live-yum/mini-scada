@@ -319,3 +319,66 @@ test('click before the scheduled visual frame cannot open a freshly hidden shape
   assert.deepEqual(h.assigned,[])
  }finally{app.unmount();h.restore()}
 })
+
+test('RuntimeScene accepts ordinary vertical wheel zoom and preserves horizontal scrolling',async()=>{
+ const env={window:globalThis.window,requestAnimationFrame:globalThis.requestAnimationFrame,cancelAnimationFrame:globalThis.cancelAnimationFrame}
+ const scene={canvas:{width:800,height:600,overflow:'auto'},layers:[{id:'main'}],objects:[]}
+ const host=new Node('root'),app=renderer.createApp(RuntimeScene,{scene,samples:{},slug:'wheel',version})
+ let frame
+ try{
+  app.mount(host);await settle()
+  globalThis.window={}
+  globalThis.requestAnimationFrame=fn=>{frame=fn;return 1}
+  globalThis.cancelAnimationFrame=()=>{frame=undefined}
+  const viewer=nodes(host).find(node=>node.props.class==='viewer')
+  viewer.querySelector=()=>null
+  const zoom=()=>nodes(host).find(node=>node.props.class==='runtime-scene').props['data-zoom']
+  const event={deltaY:-100,deltaMode:0,clientX:200,clientY:300,cancelable:true,preventDefault(){this.prevented=true}}
+  viewer.props.onWheel({...event,deltaX:150,preventDefault(){assert.fail()}})
+  assert.equal(event.prevented,undefined)
+  assert.equal(frame,undefined)
+  viewer.props.onWheel(event)
+  assert.equal(event.prevented,true)
+  frame(performance.now()+20);await nextTick()
+  assert.ok(zoom()>1&&zoom()<1.04564)
+  frame(performance.now()+100);await nextTick()
+  assert.equal(zoom(),1.045639553)
+  event.ctrlKey=true
+  event.deltaY=100
+  viewer.props.onWheel(event)
+  frame(performance.now()+100);await nextTick()
+  assert.equal(zoom(),1)
+ }finally{
+  app.unmount()
+  for(const [key,value] of Object.entries(env))if(value===undefined)delete globalThis[key];else globalThis[key]=value
+ }
+})
+
+test('panning continues beyond every native edge and reverses without a jump',async()=>{
+ const scene={canvas:{width:800,height:600,overflow:'auto'},layers:[{id:'main'}],objects:[]}
+ const host=new Node('root'),app=renderer.createApp(RuntimeScene,{scene,samples:{},slug:'free-pan',version})
+ try{
+  app.mount(host);await settle()
+  const viewer=nodes(host).find(node=>node.props.class==='viewer')
+  const canvas=nodes(host).find(node=>node.props.id==='canvas')
+  let left=0,top=0
+  const surface={
+   get scrollLeft(){return left},set scrollLeft(v){left=Math.max(0,Math.min(100,v))},
+   get scrollTop(){return top},set scrollTop(v){top=Math.max(0,Math.min(80,v))},
+  }
+  viewer.querySelector=()=>surface
+  const touch=(clientX,clientY)=>({touches:[{clientX,clientY}]})
+  const drag=async(dx,dy)=>{
+   viewer.props.onTouchstart(touch(0,0))
+   viewer.props.onTouchmove(touch(dx,dy))
+   viewer.props.onTouchend({touches:[]})
+   await nextTick()
+   const [x,y]=canvas.props.style.translate.split(' ').map(parseFloat)
+   return [x-left,y-top]
+  }
+  assert.deepEqual(await drag(1500,900),[1500,900])
+  assert.deepEqual(await drag(-3000,-1800),[-1500,-900])
+  assert.deepEqual(await drag(1450,860),[-50,-40])
+  assert.deepEqual(await drag(50,40),[0,0])
+ }finally{app.unmount()}
+})

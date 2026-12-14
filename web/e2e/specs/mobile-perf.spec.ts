@@ -214,13 +214,13 @@ async function runtimeZoom(page: Page): Promise<number> {
   return Number(await page.locator(ZOOM_STATE).getAttribute('data-zoom'))
 }
 
-async function enlargeRuntime(page: Page, steps = 3) {
+async function enlargeRuntime(page: Page, steps = 15) {
   // The pure viewer has no always-visible toolbar. Ctrl+wheel is an existing
   // canvas interaction; use it to prepare an overflowing surface for drag tests.
   for (let i = 0; i < steps; i++) {
     await page.locator('.viewer').dispatchEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true })
   }
-  await expect.poll(() => runtimeZoom(page)).toBeGreaterThan(1)
+  await expect.poll(() => runtimeZoom(page)).toBeCloseTo(1.25**(steps/5),5)
 }
 
 async function assertPureViewer(page: Page) {

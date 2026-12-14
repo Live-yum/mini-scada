@@ -33,7 +33,7 @@ test('从动画折叠组绑定透明度，发布态按仿真点值应用规则',
   await page.goto(base + '/#' + endpoint + '/edit')
   const cv = page.locator('.editor-center canvas').first()
   await expect(cv).toBeVisible()
-  const box = (await cv.boundingBox())!
+  const box = (await page.locator('.canvas-sizer').boundingBox())!
   await page.mouse.click(box.x + box.width * 40 / 240, box.y + box.height * 45 / 140)
   await page.getByRole('tab',{name:'动画',exact:true}).click()
   await expect(page.getByRole('button',{name:/流动/})).toHaveCount(0)
@@ -66,7 +66,9 @@ test('位置偏移可在检查器配置，发布移动后可命中，坏质量�
  const root='/screens/'+s.id
  await api(root+'/draft','PUT',{expectedVersion:s.version,scene:{schemaVersion:1,mode:'editable',canvas:{width:260,height:170,background:'#ffffff',fit:'none'},
   layers:[{id:'main'}],assets:[],objects:[{id:'target',type:'rect',layerId:'main',transform:[1,0,0,1,25,20],geometry:{width:40,height:40},
-   style:{fill:'#145c94'},bindings:[],actions:[]}]}})
+   style:{fill:'#145c94'},bindings:[],actions:[]},
+   // Pin the content frame to the drawing so pixel checks stay in drawing coordinates.
+   {id:'background',type:'rect',z:-1,layerId:'main',transform:[1,0,0,1,0,0],geometry:{width:260,height:170},style:{fill:'#ffffff'},bindings:[],actions:[]}]}})
  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
  page.on('dialog',dialog=>dialog.accept())
  await page.goto(rt.baseURL+'/#'+root+'/edit')
@@ -90,7 +92,7 @@ test('位置偏移可在检查器配置，发布移动后可命中，坏质量�
  const ink=(x:number,y:number)=>canvas.evaluate((cv:HTMLCanvasElement,p)=>Array.from(cv.getContext('2d')!.getImageData(p.x,p.y,1,1).data),{x,y})
  await expect.poll(()=>ink(140,95)).toEqual([20,92,148,255])
  expect(await ink(40,35)).not.toEqual([20,92,148,255])
- const box=(await canvas.boundingBox())!
+ const box=(await page.getByRole('img',{name:'组态画面'}).boundingBox())!
  await page.mouse.click(box.x+140*box.width/260,box.y+95*box.height/170)
  const detail=page.getByRole('dialog',{name:'测点详情'})
  await expect(detail).toContainText('轴位移模拟点')

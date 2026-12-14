@@ -112,6 +112,21 @@ func TestOPCUAHTTPCollectionLifecycle(t *testing.T) {
 	if !bytes.Contains(w.Body.Bytes(), []byte(`"nodes"`)) || !bytes.Contains(w.Body.Bytes(), []byte(`"nodeId"`)) {
 		t.Fatalf("browse: %s", w.Body)
 	}
+	w = request("POST", "/connections/"+conn.Data.ID+"/browse", map[string]any{"nodeId": "i=2253", "all": true})
+	expect(w)
+	if !bytes.Contains(w.Body.Bytes(), []byte("Variable")) || bytes.Contains(w.Body.Bytes(), []byte("NodeClassObject")) {
+		t.Fatalf("all variables: %.400s", w.Body.String())
+	}
+	bulk := "/connections/" + conn.Data.ID + "/import-points"
+	item := map[string]any{"code": "bulk", "name": "bulk", "type": "float64", "source": map[string]any{"namespaceUri": "urn:mini-scada-e2e", "identifier": "s=Other"}}
+	if w = request("POST", bulk, map[string]any{"items": []any{item, map[string]any{}}}); w.Code != 400 {
+		t.Fatalf("mixed invalid batch: %d", w.Code)
+	}
+	w = request("POST", bulk, map[string]any{"items": []any{item, item}})
+	expect(w)
+	if !bytes.Contains(w.Body.Bytes(), []byte(`"created":1`)) || !bytes.Contains(w.Body.Bytes(), []byte(`"skipped":1`)) {
+		t.Fatalf("rollback and deduplicate: %s", w.Body)
+	}
 	if w = request("POST", "/connections/"+conn.Data.ID+"/browse", map[string]any{"depth": 9}); w.Code != 400 {
 		t.Fatalf("browse depth: %d %s", w.Code, w.Body)
 	}

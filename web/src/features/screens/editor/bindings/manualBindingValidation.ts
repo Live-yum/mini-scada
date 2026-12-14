@@ -34,6 +34,10 @@ export function validateManualBinding({ object, point, property, op, paramsJSON 
   if (!object || !point || typeof point.id !== 'string') throw Error('请选择图元和测点')
   if (!Array.isArray(object.bindings)) throw Error('图元绑定格式无效')
   if (object.bindings.some(b => b && typeof b === 'object' && ((b as { property?: unknown }).property === property || (property === 'text' && (b as { property?: unknown }).property === 'value')))) throw Error('该属性已有绑定，请先修改原绑定')
+  if (['x','y','width','height'].includes(property)) {
+    if(op!=='identity'||!['rect','text','ellipse','image'].includes(object.type)||!['int32','float32','float64'].includes(point.type))throw Error('布局属性需要数值测点')
+    return {op}
+  }
   if (isAnimationProperty(property)) {
     const label = ANIMATION_LABEL[property]
     if (!supportsAnimation(property, object.type, object.geometry)) throw Error(property === 'level' ? '液位绑定需要矩形图元' : `图元不支持${label}`)

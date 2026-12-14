@@ -27,7 +27,7 @@ test('5000 图元尺寸与旋转中心手柄只提交目标，保留画布和历
  await page.getByRole('searchbox',{name:'查找图元'}).fill('target-')
  await page.locator('.object-row[title="target-base"]').click()
  const drag=async(x:number,y:number,endX:number,endY:number)=>{
-  const b=await surface.boundingBox();expect(b).not.toBeNull()
+  const b=await page.locator('.canvas-sizer').boundingBox();expect(b).not.toBeNull()
   const px=(n:number)=>b!.x+n*b!.width/840,py=(n:number)=>b!.y+n*b!.height/560
   await page.mouse.move(px(x),py(y));await page.mouse.down()
   await page.mouse.move(px(endX),py(endY),{steps:8});await page.mouse.up()

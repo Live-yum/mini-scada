@@ -13,7 +13,7 @@ import {createRenderer, h, nextTick, ref} from 'vue'
 // 表格列与操作复用、搜索/空态在两种视图下语义不变。
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const virtual = {
-  'test-api': `export function request(){throw Error('unexpected request')} export function upload(){throw Error('unexpected upload')}`,
+  'test-api': `export function request(...args){if(globalThis.__shareRequest)return globalThis.__shareRequest(...args);throw Error('unexpected request')} export function upload(){throw Error('unexpected upload')}`,
 }
 const entry = `
 import ScreensListPanel from './src/components/screens/ScreensListPanel.vue'
@@ -236,4 +236,36 @@ test('the empty state and the create/import entries are unchanged in both views'
     assert.ok(button(host, '新建图纸'), 'create entry stays available')
     assert.ok(button(host, '卡片'), 'view switch stays available when the list is empty')
   } finally {panel.close()}
+})
+
+test('card opens scoped sharing and unlimited links omit the expiry field', async()=>{
+  const requests=[]
+  globalThis.__shareRequest=async(path,method,body)=>{
+    requests.push({path,method,body})
+    return method==='POST'?{id:'test',token:'a'.repeat(64)}:{items:[]}
+  }
+  const panel=await mountPanel([screenB],memoryStorage())
+  try {
+    const {host}=panel
+    click(nodes(host,n=>n.props.title==='免登录访问')[0])
+    await settle()
+    assert.equal(requests[0].path,'/screens/'+screenB.id+'/tokens')
+    const field=type=>nodes(host,n=>n.type==='input'&&n.props.type===type)[0]
+    assert.equal(Number(field('number').value),24)
+    const input=field('number'),checkbox=field('checkbox')
+    checkbox.props['onUpdate:modelValue'](true)
+    await settle()
+    assert.equal(field('number'),input)
+    assert.equal(input.props.disabled,true)
+    assert.equal(field('checkbox'),checkbox)
+    assert.match(label(host),/自动续期/)
+    globalThis.location={origin:'https://example.test'}
+    nodes(host,n=>n.type==='form'&&label(n).includes('生成免登录链接'))[0].props.onSubmit({preventDefault(){}})
+    await settle()
+    assert.deepEqual(requests[1],{path:requests[0].path,method:'POST',body:{}})
+    assert.equal(nodes(host,n=>n.props['aria-label']==='分享链接')[0].props.value,'https://example.test/view/pub-b#token='+'a'.repeat(64))
+    click(nodes(host,n=>n.props['aria-label']==='关闭免登录访问')[0])
+    await settle()
+    assert.equal(nodes(host,n=>n.type==='dialog'&&n.props['aria-label']==='免登录访问 · '+screenB.name).length,0)
+  } finally {panel.close();delete globalThis.__shareRequest;delete globalThis.location}
 })

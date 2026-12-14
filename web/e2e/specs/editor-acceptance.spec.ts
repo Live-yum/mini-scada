@@ -341,21 +341,17 @@ test.describe('flow 发布/回滚/只读令牌', () => {
   })
 
   test('token-panel-visible', async () => {
-    const panel = page.locator('section.panel').filter({ hasText: '只读分享令牌' }).first()
-    expect(await panel.count(), '应存在只读分享令牌面板').toBe(1)
+    const panel = page.locator('section.panel').filter({ hasText: '免登录访问' }).first()
+    expect(await panel.count(), '应存在免登录访问面板').toBe(1)
   })
 
   test('token-created', async () => {
     const { screenId } = requireSeed()
-    const panel = page.locator('section.panel').filter({ hasText: '只读分享令牌' }).first()
-    await panel.locator('button').filter({ hasText: '创建只读令牌' }).first().click()
-    await page.waitForFunction(
-      () => [...document.querySelectorAll('code')].some(c => /^[0-9a-f]{64}$/.test((c.textContent || '').trim())),
-      undefined, { timeout: 25000 })
-    const token = await page.evaluate(() => {
-      const codes = [...document.querySelectorAll('code')].map(c => (c.textContent || '').trim())
-      return codes.find(t => /^[0-9a-f]{64}$/.test(t)) || ''
-    })
+    const panel = page.locator('section.panel').filter({ hasText: '免登录访问' }).first()
+    await panel.locator('button').filter({ hasText: '生成免登录链接' }).first().click()
+    const field = panel.getByRole('textbox',{name:'分享链接'})
+    await expect(field).toBeVisible({timeout:25000})
+    const token = new URL(await field.inputValue()).hash.slice('#token='.length)
     const tokens = await tokenList(screenId)
     const issued = tokens.length ? tokens.reduce((a: any, b: any) => ((b.createdMs ?? 0) > (a.createdMs ?? 0) ? b : a)) : null
     state.token = token
@@ -398,14 +394,14 @@ test.describe('flow 发布/回滚/只读令牌', () => {
   })
 
   test('token-row-valid', async () => {
-    const panel = page.locator('section.panel').filter({ hasText: '只读分享令牌' }).first()
+    const panel = page.locator('section.panel').filter({ hasText: '免登录访问' }).first()
     const revokeRow = panel.locator('table tbody tr').filter({ hasText: '有效' }).first()
     expect(await revokeRow.count(), '应存在状态为「有效」的令牌行').toBe(1)
   })
 
   test('token-revoked', async () => {
     const { screenId } = requireSeed()
-    const panel = page.locator('section.panel').filter({ hasText: '只读分享令牌' }).first()
+    const panel = page.locator('section.panel').filter({ hasText: '免登录访问' }).first()
     const revokeRow = panel.locator('table tbody tr').filter({ hasText: '有效' }).first()
     await revokeRow.locator('button').filter({ hasText: '撤销' }).first().click()
     await waitText(page, '令牌已撤销', 25000)

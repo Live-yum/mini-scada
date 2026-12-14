@@ -99,8 +99,7 @@ test('画布选中不会清空树的搜索，定位所选才恢复筛选和滚�
  await page.getByRole('tab',{name:'图层',exact:true}).click()
  await search.fill('find-me')
  await expect(row('find-me')).toBeVisible()
- const surface=page.locator('.editor-center .canvas canvas').first()
- const box=(await surface.boundingBox())!
+ const box=(await page.locator('.canvas-sizer').boundingBox())!
  await page.mouse.click(box.x+315*box.width/580,box.y+48*box.height/430)
  await expect(page.locator('[data-editor-key="selected-last:x"]')).toHaveValue('300')
  await expect(search).toHaveValue('find-me')

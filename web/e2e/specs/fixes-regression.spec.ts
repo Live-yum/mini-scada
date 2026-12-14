@@ -993,28 +993,18 @@ test.describe('fixes regression', () => {
     expect(tzBrowser, '浏览器时区 UTC').toBe('UTC')
   })
 
-  test('F08-01 系统设置页保存时区 Asia/Shanghai 并立即生效', async ({ page }) => {
+  test('F08-01 系统固定使用北京时间', async ({ page }) => {
     await applySession(page)
     await page.goto(runtime.baseURL + '/#/settings/general', { waitUntil: 'load' })
-    await waitText(page, '保存时区', 30_000)
-    const tzInput = page.locator('input[placeholder="Asia/Shanghai"]').first()
-    await tzInput.fill(TZ_UNDER_TEST)
-    await page.getByRole('button', { name: '保存时区', exact: true }).first().click()
-    await waitText(page, '时区已保存并立即应用', 30_000)
-    await waitText(page, TZ_LABEL, 15_000)
-    const body = await bodyText(page)
-    expect(body, '当前保存值含 ' + TZ_LABEL).toContain(TZ_LABEL)
+    await waitText(page, '北京时间', 30_000)
+    await expect(page.getByText('UTC+08:00')).toBeVisible()
+    await expect(page.getByRole('button',{name:'保存时区'})).toHaveCount(0)
   })
 
   test('F08-02 历史页时区文案按配置时区显示（非浏览器 UTC）', async ({ page }) => {
     await applySession(page)
-    // 确保配置时区已保存（与 F08-01 等价的前置）
     await page.goto(runtime.baseURL + '/#/settings/general', { waitUntil: 'load' })
-    await waitText(page, '保存时区', 30_000)
-    const tzInput = page.locator('input[placeholder="Asia/Shanghai"]').first()
-    await tzInput.fill(TZ_UNDER_TEST)
-    await page.getByRole('button', { name: '保存时区', exact: true }).first().click()
-    await waitText(page, '时区已保存并立即应用', 30_000)
+    await waitText(page, '北京时间', 30_000)
 
     await page.goto(runtime.baseURL + '/#/history', { waitUntil: 'load' })
     await page.getByRole('button', { name: '临时查询', exact: true }).click()
@@ -1027,11 +1017,7 @@ test.describe('fixes regression', () => {
   test('F08-03 历史页结束时间输入框按 Asia/Shanghai 墙上时间生成', async ({ page }) => {
     await applySession(page)
     await page.goto(runtime.baseURL + '/#/settings/general', { waitUntil: 'load' })
-    await waitText(page, '保存时区', 30_000)
-    const tzInput = page.locator('input[placeholder="Asia/Shanghai"]').first()
-    await tzInput.fill(TZ_UNDER_TEST)
-    await page.getByRole('button', { name: '保存时区', exact: true }).first().click()
-    await waitText(page, '时区已保存并立即应用', 30_000)
+    await waitText(page, '北京时间', 30_000)
 
     await page.goto(runtime.baseURL + '/#/history', { waitUntil: 'load' })
     await page.getByRole('button', { name: '临时查询', exact: true }).click()
@@ -1053,34 +1039,26 @@ test.describe('fixes regression', () => {
     expect(delta, `结束时间≈当前 Asia/Shanghai（±300s）value=${endValue} delta=${delta}`).toBeLessThanOrEqual(300)
   })
 
-  test('F08-04 运行状态页时区文案按配置时区显示', async ({ page }) => {
+  test('F08-04 运行状态页显示刷新周期与读取时间', async ({ page }) => {
     await applySession(page)
     await page.goto(runtime.baseURL + '/#/settings/general', { waitUntil: 'load' })
-    await waitText(page, '保存时区', 30_000)
-    const tzInput = page.locator('input[placeholder="Asia/Shanghai"]').first()
-    await tzInput.fill(TZ_UNDER_TEST)
-    await page.getByRole('button', { name: '保存时区', exact: true }).first().click()
-    await waitText(page, '时区已保存并立即应用', 30_000)
+    await waitText(page, '北京时间', 30_000)
 
     await page.goto(runtime.baseURL + '/#/settings/status', { waitUntil: 'load' })
-    await waitText(page, '时间按系统配置时区', 30_000)
+    await waitText(page, '每 15 秒自动刷新', 30_000)
     await waitText(page, '上次读取', 30_000)
     await page.waitForTimeout(800)
     const statusBody = await bodyText(page)
-    expect(statusBody, TZ_LABEL).toContain(TZ_LABEL)
+    expect(statusBody).toContain('系统运行状态')
   })
 
   test('F08-05 运行状态页“上次读取”时间按 Asia/Shanghai 显示（浏览器为 UTC）', async ({ page }) => {
     await applySession(page)
     await page.goto(runtime.baseURL + '/#/settings/general', { waitUntil: 'load' })
-    await waitText(page, '保存时区', 30_000)
-    const tzInput = page.locator('input[placeholder="Asia/Shanghai"]').first()
-    await tzInput.fill(TZ_UNDER_TEST)
-    await page.getByRole('button', { name: '保存时区', exact: true }).first().click()
-    await waitText(page, '时区已保存并立即应用', 30_000)
+    await waitText(page, '北京时间', 30_000)
 
     await page.goto(runtime.baseURL + '/#/settings/status', { waitUntil: 'load' })
-    await waitText(page, '时间按系统配置时区', 30_000)
+    await waitText(page, '每 15 秒自动刷新', 30_000)
     await waitText(page, '上次读取', 30_000)
     await page.waitForTimeout(800)
     const statusBody = await bodyText(page)
@@ -1099,11 +1077,7 @@ test.describe('fixes regression', () => {
   test('F08-06 连接详情实时“接收时间”按配置时区显示（跨页一致）', async ({ page }) => {
     await applySession(page)
     await page.goto(runtime.baseURL + '/#/settings/general', { waitUntil: 'load' })
-    await waitText(page, '保存时区', 30_000)
-    const tzInput = page.locator('input[placeholder="Asia/Shanghai"]').first()
-    await tzInput.fill(TZ_UNDER_TEST)
-    await page.getByRole('button', { name: '保存时区', exact: true }).first().click()
-    await waitText(page, '时区已保存并立即应用', 30_000)
+    await waitText(page, '北京时间', 30_000)
 
     await openConnection(page, seed.target.id, seed.target.name)
     await clickTab(page, '实时数据')

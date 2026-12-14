@@ -22,7 +22,7 @@ type publishDataBinding struct {
 func publishPointKind(b Binding) string {
 	switch b.Property {
 	case "visible", "blink", "flow":
-		if b.Op == "bool" {
+		if b.Op == "bool" && b.TransformScript == "" {
 			return "bool"
 		}
 	case "fill", "stroke":
@@ -32,6 +32,8 @@ func publishPointKind(b Binding) string {
 		case "rangeColor":
 			return "number"
 		}
+	case "x", "y", "width", "height":
+		return "number"
 	case "rotation", "opacity", "level":
 		if b.Op == "mapRange" {
 			return "number"

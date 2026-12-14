@@ -66,11 +66,12 @@ type Object struct {
 	Actions   []Action        `json:"actions"`
 }
 type Binding struct {
-	Property  string          `json:"property"`
-	PointIDs  []string        `json:"pointIds"`
-	Op        string          `json:"op"`
-	Params    json.RawMessage `json:"params,omitempty"`
-	BadPolicy json.RawMessage `json:"badPolicy,omitempty"`
+	TransformScript string          `json:"transformScript,omitempty"`
+	Property        string          `json:"property"`
+	PointIDs        []string        `json:"pointIds"`
+	Op              string          `json:"op"`
+	Params          json.RawMessage `json:"params,omitempty"`
+	BadPolicy       json.RawMessage `json:"badPolicy,omitempty"`
 }
 type Action struct {
 	Type           string `json:"type"`
@@ -147,7 +148,7 @@ func Validate(raw []byte) (*Scene, error) {
 	}
 	ids := map[string]Object{}
 	types := map[string]bool{"rect": true, "ellipse": true, "path": true, "polyline": true, "text": true, "image": true, "group": true, "edge": true, "symbol": true, "placeholder": true}
-	props := map[string]bool{"text": true, "value": true, "fill": true, "stroke": true, "visible": true, "opacity": true, "rotation": true, "position": true, "level": true, "blink": true, "flow": true, "spin": true}
+	props := map[string]bool{"x": true, "y": true, "width": true, "height": true, "text": true, "value": true, "fill": true, "stroke": true, "visible": true, "opacity": true, "rotation": true, "position": true, "level": true, "blink": true, "flow": true, "spin": true}
 	ops := map[string]bool{"identity": true, "formatNumber": true, "enumText": true, "enumColor": true, "rangeColor": true, "bool": true, "compare": true, "signedFlow": true, "mapRange": true, "all": true, "any": true, "sum": true, "min": true, "max": true}
 	for _, o := range s.Objects {
 		if o.ID == "" || len(o.ID) > 256 || !types[o.Type] || !layers[o.LayerID] || len(o.Transform) != 6 || len(o.Geometry) == 0 || len(o.Style) == 0 {
@@ -180,6 +181,14 @@ func Validate(raw []byte) (*Scene, error) {
 		}
 		seen := map[string]bool{}
 		for _, b := range o.Bindings {
+			if b.Property == "x" || b.Property == "y" || b.Property == "width" || b.Property == "height" {
+				if (o.Type != "rect" && o.Type != "text" && o.Type != "ellipse" && o.Type != "image") || b.Op != "identity" || len(b.PointIDs) != 1 || len(b.Params) > 0 {
+					return nil, errors.New("invalid layout binding")
+				}
+			}
+			if len(b.TransformScript) > 16384 || (b.TransformScript != "" && len(b.PointIDs) != 1) {
+				return nil, errors.New("invalid binding transform")
+			}
 			if !props[b.Property] || !ops[b.Op] || seen[b.Property] || len(b.PointIDs) == 0 {
 				return nil, fmt.Errorf("invalid binding in %s", o.ID)
 			}

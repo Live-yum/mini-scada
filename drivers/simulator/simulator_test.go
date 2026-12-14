@@ -112,3 +112,15 @@ func TestRejectInvalidSources(t *testing.T) {
 		t.Fatal("zero time accepted")
 	}
 }
+
+func TestRampCycle(t *testing.T) {
+	for kind, expected := range map[string][]float64{"increment": {-1, 1, 2, -1}, "decrement": {2, 0, -1, 2}} {
+		cfg := mustParse(t, `{"kind":"`+kind+`","min":-1,"max":2,"step":2,"intervalMs":100,"epochMs":1000}`, "float64")
+		for i, v := range expected {
+			sample, err := cfg.Read(time.UnixMilli(int64(1000 + i*100)))
+			if err != nil || sample.Value != v {
+				t.Fatalf("%s bucket %d: %+v %v", kind, i, sample, err)
+			}
+		}
+	}
+}

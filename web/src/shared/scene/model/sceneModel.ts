@@ -38,6 +38,7 @@ import {
 } from './compileScene'
 import {contentBounds, type ContentBounds} from './contentBounds'
 import {createRuntimePatch} from './runtimePatch'
+import {composeWorldMatrix} from './sceneMatrix'
 import {evaluateMultiTextBinding} from './multiTextBinding'
 import {evaluateScalarTextBinding} from './scalarTextBinding'
 import type {
@@ -174,6 +175,39 @@ function materializeInto(entry: IncludedEntry, samples: SceneSamples, dynamic: b
  let rotationDegrees = 0, levelValue: number | null = null, blinkValue = false, flowValue = false, spinValue = false
  let flowDirection: -1 | 1 | undefined
  if (dynamic) {
+  if(entry.conversions && entry.sampleKeys){
+   const local:SceneSamples=Object.create(null)
+   for(const key of entry.sampleKeys){
+    const conversion=entry.conversions.get(key)
+    const source=conversion?.id??key
+    if(!Object.hasOwn(samples,source))continue
+    const reading=samples[source]
+    if(!conversion){local[key]=reading;continue}
+    try{
+     if(!conversion.run)throw Error()
+     local[key]={...reading,value:conversion.run(reading,source,conversion.objectId,conversion.type)}
+    }catch{
+     local[key]={value:null,quality:'bad'}
+     issues=addIssue(issues,'测点转换失败')
+    }
+   }
+   samples=local
+  }
+  if(entry.layout){
+   const local=entry.layout.local.slice()
+   for(const {key,id} of entry.layout.fields){
+    const reading=Object.hasOwn(samples,id)?samples[id]:undefined
+    const v=reading?.value
+    const coord=key==='x'||key==='y'
+    if(reading?.quality!=='good'||typeof v!=='number'||!Number.isFinite(v)||(coord?Math.abs(v)>1e7:v<1||v>65536)){
+     issues=addIssue(issues,'布局绑定值无效')
+     continue
+    }
+    if(coord)local[key==='x'?4:5]=v
+    else geometry[key]=v
+   }
+   matrix=composeWorldMatrix(local,entry.layout.parents)??matrix
+  }
   const plan = entry.dynamic
   let visibility: VisibilityResult = EMPTY_VISIBILITY, colors: ColorOverrideResult = EMPTY_COLORS
   let rotation: MapOverrideResult | null = null, level: MapOverrideResult | null = null

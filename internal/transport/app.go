@@ -462,6 +462,7 @@ func (s *server) routes() *gin.Engine {
 	a.GET("/points", s.points)
 	a.POST("/points/inspect", s.inspectBindingPoints)
 	a.GET("/points/device-labels", s.deviceLabels)
+	a.GET("/points/binding-devices", s.bindingDevices)
 	a.GET("/points/template", s.pointTemplate)
 	a.GET("/points/template.xlsx", s.pointTemplateXLSX)
 	a.GET("/points/export", s.exportPoints)
@@ -518,6 +519,7 @@ func (s *server) routes() *gin.Engine {
 	rt := api.Group("")
 	rt.Use(s.frameAncestors)
 	rt.POST("/runtime/:slug/exchange", s.exchangeViewToken)
+	rt.POST("/runtime/:slug/renew", s.viewCookieAuth, s.renewViewSession)
 	rtSecure := api.Group("")
 	rtSecure.Use(s.frameAncestors)
 	rtSecure.Use(s.viewAuth)
@@ -661,6 +663,7 @@ func paginationWith(c *gin.Context, defaultSize int) (int, int, bool) {
 }
 func (s *server) createConnection(c *gin.Context) {
 	var v struct {
+		Credentials *opcIdentity    `json:"credentials"`
 		Name        string          `json:"name"`
 		GroupName   string          `json:"groupName"`
 		Protocol    string          `json:"protocol"`
@@ -725,8 +728,18 @@ func (s *server) createConnection(c *gin.Context) {
 	}
 	if v.Protocol == "opcua" {
 		var o opcdriver.Options
-		if json.Unmarshal(v.Options, &o) != nil || opcdriver.ValidateOptions(o) != nil {
-			fail(c, 400, "VALIDATION_ERROR", "OPC UA 地址或超时无效；匿名无安全策略连接必须显式允许")
+		if decodeStrict(v.Options, &o) != nil || opcdriver.ValidateOptions(o) != nil {
+			fail(c, 400, "VALIDATION_ERROR", "请检查 OPC UA 地址、超时、安全策略、证书或非加密登录确认")
+			return
+		}
+		if v.Credentials != nil {
+			var ok bool
+			secretBlob, ok = sealOPCIdentity(c, id, o, *v.Credentials)
+			if !ok {
+				return
+			}
+		} else if o.AuthMode == "username" || o.AuthMode == "certificate" {
+			fail(c, 400, "VALIDATION_ERROR", "缺少 OPC UA 登录凭据")
 			return
 		}
 		b, _ := json.Marshal(o)
@@ -824,7 +837,11 @@ func (s *server) points(c *gin.Context) {
 		return
 	}
 	args = append(args, size, (page-1)*size)
-	rows, e := s.db.Query("SELECT id,connection_id,code,name,device_label,type,unit,enabled,version,archived FROM points WHERE "+where+" ORDER BY created_ms DESC,id ASC LIMIT ? OFFSET ?", args...)
+	order := "created_ms DESC,id ASC"
+	if c.Query("order") == "code" {
+		order = "code COLLATE NOCASE,id ASC"
+	}
+	rows, e := s.db.Query("SELECT id,connection_id,code,name,device_label,type,unit,enabled,version,archived FROM points WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?", args...)
 	if e != nil {
 		fail(c, 500, "INTERNAL_ERROR", "读取测点失败")
 		return

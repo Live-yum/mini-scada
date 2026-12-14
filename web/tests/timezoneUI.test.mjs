@@ -223,11 +223,11 @@ test('令牌兑换响应的时区用于运行页，且不读取管理员设置',
   } finally { h.app.unmount(); h.restore() }
 })
 
-test('兑换响应缺失时区时明确提示并按 UTC 显示，不伪装成功', async () => {
+test('兑换响应缺失时区时明确提示并按北京时间显示，不伪装成功', async () => {
   const h = await mountRuntimeTimezone({hash: '#token=' + 'd'.repeat(64)})
   try {
     assert.match(text(h.host), /未能读取服务端时区配置/)
-    assert.equal(nodes(h.host,n=>n.props.id==='runtime-samples')[0]?.props['data-timezone'],'UTC')
+    assert.equal(nodes(h.host,n=>n.props.id==='runtime-samples')[0]?.props['data-timezone'],'Asia/Shanghai')
     assert.equal(h.calls.includes('/api/v1/settings'), false)
   } finally { h.app.unmount(); h.restore() }
 })

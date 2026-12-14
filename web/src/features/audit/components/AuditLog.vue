@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { download, request } from '../../../shared/api/client'
-import { formatInZone, zoneLabel } from '../../../shared/time/time'
+import { formatInZone } from '../../../shared/time/time'
 import { configuredTimeZone } from '../../../shared/time/timeZone'
 import {validateAuditPage, type AuditItem, type AuditPage} from '../auditPage'
 
@@ -29,7 +29,7 @@ let pending: AbortController | undefined
 let exportPending: AbortController | undefined
 const names: Record<string, string> = {
   password_change:'修改管理员密码', audit_export:'导出操作记录', connection_create:'创建连接', connection_edit:'修改连接', connection_credentials:'修改连接凭据', connection_delete:'删除连接', connection_start:'启动连接', connection_stop:'停止连接',
-  point_create:'创建测点', point_edit:'修改测点', point_archive:'归档测点', point_batch:'批量修改测点', point_import_commit:'提交测点导入',
+  simulator_create:'批量创建仿真点', opcua_point_import:'导入 OPC UA 点位', point_create:'创建测点', point_edit:'修改测点', point_archive:'归档测点', point_batch:'批量修改测点', point_import_commit:'提交测点导入',
   screen_create:'创建画面', screen_save:'保存画面草稿', screen_publish:'发布画面', screen_unpublish:'取消发布画面', screen_restore:'恢复画面草稿', screen_binding_add:'添加画面绑定', screen_binding_remove:'移除画面绑定', asset_add:'添加画面资源',
   trend_group_create:'创建趋势组', trend_group_update:'修改趋势组', trend_group_delete:'删除趋势组',
   screen_import_zip:'导入画面 ZIP', screen_import_stage:'暂存画面导入', screen_import_commit:'提交画面导入', screen_import_cancel:'取消画面导入',
@@ -94,7 +94,7 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
     <div class="panel-head">
       <div>
         <h2>管理操作记录</h2>
-        <p class="sub">仅记录已登录且通过 CSRF 校验的部分管理操作；最多保留最近 10,000 条。记录与业务操作分开写入，失败时可能缺失，不能作为完整审计依据。</p>
+        <p class="sub">最近 10,000 条管理操作，可能不含写入失败的记录。</p>
       </div>
       <div class="panel-tools">
         <button class="outline" :disabled="busy" @click="refresh">{{ busy ? '读取中…' : '刷新' }}</button>
@@ -102,10 +102,10 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
       </div>
     </div>
     <p v-if="exportError" class="alert error" role="alert">{{ exportError }}</p>
-    <p v-if="exportNotice" class="alert success">{{ exportNotice }}</p>
+    <p v-if="exportNotice" class="visually-hidden">{{ exportNotice }}</p>
     <p v-if="error" class="alert error" role="alert">{{ error }}<template v-if="loaded">；下方仍为上次成功读取的记录。</template></p>
     <p v-if="busy && loaded" class="sub">正在读取；当前仍显示上次成功读取的记录。</p>
-    <p class="sub">“失败”表示接口返回失败；部分操作可能已保存但后续同步失败，请核对实际状态。对象标识和操作结果用于跨页查询，关键字只筛选本页。</p>
+
     <form class="filters" @submit.prevent="applyScope">
       <input v-model.trim="scopeID" :disabled="busy" aria-label="对象标识" placeholder="完整对象 ID" maxlength="32" pattern="[a-f0-9]{32}">
       <select v-model="outcome" :disabled="busy" aria-label="操作结果"><option value="">全部结果</option><option value="success">成功</option><option value="failed">失败</option></select>
@@ -113,11 +113,11 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
       <button :disabled="busy" type="button" class="text-button" @click="scopeID=outcome=filter='';applyScope()">重置</button>
     </form>
     <div class="filters"><input v-model="filter" type="search" aria-label="筛选本页操作记录" placeholder="操作、对象、时间或结果">
-      <span class="sub">本页匹配 {{visibleRows.length}} 条 · 翻页保留条件 · CSV 导出服务端记录，不受筛选影响</span>
+      <span class="sub">本页匹配 {{visibleRows.length}} 条 · CSV 导出不限于当前页，不受筛选影响</span>
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>时间（{{ zoneLabel(configuredTimeZone) }}）</th><th>操作</th><th>对象类型</th><th>对象 ID</th><th>接口结果</th></tr></thead>
+        <thead><tr><th>北京时间</th><th>操作</th><th>对象类型</th><th>对象 ID</th><th>接口结果</th></tr></thead>
         <tbody>
           <tr v-for="item in visibleRows" :key="item.id">
             <td>{{ formatTime(item.timeMs) }}</td>
@@ -135,6 +135,6 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
       <button class="outline" :disabled="busy || !previous.length" @click="newer">较新记录</button>
       <button class="outline" :disabled="busy || next === null" @click="older">较早记录</button>
     </div>
-    <p class="sub">导出为请求时最多最近 10,000 条保留记录，不限于当前页；更早记录可能已滚动删除或超出上限。文件含操作时间和对象标识，请妥善保管。</p>
+
   </section>
 </template>

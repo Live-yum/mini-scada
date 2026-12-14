@@ -77,9 +77,11 @@ test('runtime zoom preview keeps hit testing aligned, redraws crisp text/lines, 
   // Zoom is applied to the live surface. Click the target at its visually transformed
   // position before the stable redraw; Leafer's viewport matrix must keep hit
   // testing in the same coordinate space as the preview.
-  await page.locator('.viewer').evaluate(el=>el.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,ctrlKey:true,bubbles:true,cancelable:true})))
+  await page.locator('.viewer').evaluate(el=>{
+    for(let i=0;i<5;i++)el.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,ctrlKey:true,bubbles:true,cancelable:true}))
+  })
   await expect(page.locator('.runtime-scene')).toHaveAttribute('data-zoom','1.25')
-  await expect.poll(()=>canvasHost.evaluate(el=>(el as HTMLElement).clientWidth),{timeout:3000}).toBeGreaterThan(800)
+  await expect.poll(()=>canvasHost.evaluate(el=>(el as HTMLElement).clientWidth),{timeout:3000}).toBe(1000)
   expect(await canvasHost.locator('canvas').evaluate((node,original)=>node===original,initialCanvas)).toBe(true,'preview must keep the original canvas node')
   const zoomedHost=await canvasHost.boundingBox()
   expect(zoomedHost).toBeTruthy()

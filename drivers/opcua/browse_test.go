@@ -62,3 +62,36 @@ func TestBrowseObjectsAndServerNode(t *testing.T) {
 		t.Fatal("cancelled browse succeeded")
 	}
 }
+
+func TestUsernameNoneDiscovery(t *testing.T) {
+	l, e := net.Listen("tcp", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, p, _ := net.SplitHostPort(l.Addr().String())
+	port, _ := strconv.Atoi(p)
+	l.Close()
+	s := server.New(server.EndPoint("127.0.0.1", port), server.EnableSecurity("None", ua.MessageSecurityModeNone), server.EnableAuthMode(ua.UserTokenTypeUserName))
+	ns := server.NewMapNamespace(s, "urn:mini-scada-browse")
+	ns.Data["Temperature"] = float64(42.5)
+	if e = s.Start(context.Background()); e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	o := Options{Endpoint: fmt.Sprintf("opc.tcp://127.0.0.1:%d", port), TimeoutMS: 3000, AllowInsecure: true}
+	// gopcua does not advertise password tokens on None by default. Model
+	// a legacy server that explicitly offers this token for an isolated client.
+	for _, ep := range s.Endpoints() {
+		ep.UserIdentityTokens = []*ua.UserTokenPolicy{{PolicyID: "user-none", TokenType: ua.UserTokenTypeUserName, SecurityPolicyURI: ua.SecurityPolicyURINone}}
+	}
+	o.AuthMode = "username"
+	o.AllowUnencryptedPassword = true
+	credentials := &Credentials{Username: "test-user", Password: "test-password"}
+	if err := ProbeWithCredentials(context.Background(), o, credentials); err != nil {
+		t.Fatal(err)
+	}
+	nodes, _, err := BrowseWithCredentials(context.Background(), o, credentials, "i=2253", 1, 10)
+	if err != nil || len(nodes) == 0 {
+		t.Fatalf("username discovery: %d nodes: %v", len(nodes), err)
+	}
+}

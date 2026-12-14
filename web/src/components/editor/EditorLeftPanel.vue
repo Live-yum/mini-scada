@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ProjectImages from './ProjectImages.vue'
 import CatalogSymbolPreview from './CatalogSymbolPreview.vue'
 import ReusableTemplatesPanel from './ReusableTemplatesPanel.vue'
@@ -133,7 +133,9 @@ const iconItems = iconPresets as unknown as PresetItem[]
 const galleryItems = galleryPresets as unknown as PresetItem[]
 const filteredIcons = computed(() => filterByQuery(iconItems.filter(inLibrary), search.value))
 const filteredGallery = computed(() => filterByQuery(galleryItems.filter(inLibrary), search.value))
-const tileSize = ref(68)
+const browser = inject('blueprintBrowser', () => ({tileSize:ref(68),folder:'',top:0,limit:60}), true)
+const tileSize = browser.tileSize
+const thumbnails = ref<HTMLElement>()
 const compactTiles=ref(true)
 const libraryOpen=ref(true)
 const projectScope=ref(false)
@@ -207,7 +209,16 @@ const catalogGroups = computed(()=>catalogIndex.map(category=>({
   }).map(entry=>entry.item),
 })).filter(category=>category.items.length))
 const catalogCount=computed(()=>catalogGroups.value.reduce((count,group)=>count+group.items.length,0))
-const screenLimit=ref(60)
+const screenLimit=ref(browser.folder===folder.value?browser.limit:60)
+onBeforeUnmount(()=>{
+  if(!thumbnails.value || search.value)return
+  browser.folder=folder.value
+  browser.limit=screenLimit.value
+  browser.top=thumbnails.value.scrollTop
+})
+onMounted(()=>{
+  if(thumbnails.value && browser.folder===folder.value)thumbnails.value.scrollTop=browser.top
+})
 watch([search,folder],()=>{screenLimit.value=60})
 function showCategory(id: CatalogCategory | '') { favoritesOnly.value=false;catalogCategory.value=id;search.value='' }
 const leftSearchPlaceholder = computed(() => props.activeTab === 'blueprints' ? '搜索画面名称' : props.activeTab === 'icons' ? '搜索图标' : props.activeTab === 'gallery' ? '搜索图库组件' : props.activeTab === 'resources' ? '搜索图片资源' : '搜索内置组件')
@@ -318,15 +329,16 @@ async function importFlatSVG(event:Event){
             </button>
           </div>
         </div>
-        <div class="blueprint-thumbnails" role="group" aria-label="画面缩略图">
+        <div ref="thumbnails" class="blueprint-thumbnails" role="group" aria-label="画面缩略图">
           <button v-for="item in visibleFolders" :key="String(item.id)" type="button" class="blueprint-thumbnail folder-thumbnail" :aria-label="'进入目录：'+String(item.name)" @dblclick="selectFolder(String(item.id))" @keydown.enter.prevent="selectFolder(String(item.id))" @keydown.space.prevent="selectFolder(String(item.id))">
             <svg viewBox="0 0 64 48" width="58" height="44" aria-hidden="true"><path d="M4 8h20l5 6h30v29H4z" fill="#ffcc99"/><path d="M8 18h47v21H8z" fill="#ffffe0" stroke="#f8c694"/></svg>
             <span>{{item.name}}</span>
           </button>
           <button v-for="item in filteredScreens.slice(0,screenLimit)" :key="item.id" type="button" class="blueprint-thumbnail tree-row-button" :class="{active:item.id===screenId}" :aria-label="'打开画面：'+item.name" :title="item.name" @click="openScreen(item.id)">
-            <SceneMinimap v-if="item.id===screenId && scene" :scene="scene" :max-width="58" :max-height="38" label="当前画面缩略图"/>
-            <img v-else-if="item.draftVersionId && failedThumbnails[item.id]!==item.draftVersionId" :src="thumbnail(item)" alt="" loading="lazy" decoding="async" @error="failedThumbnails[item.id]=item.draftVersionId||''">
-            <span v-else class="thumbnail-placeholder" aria-hidden="true"></span>
+            <div class="thumbnail-frame">
+              <SceneMinimap v-if="item.id===screenId && scene" :scene="scene" thumbnail label="当前画面缩略图"/>
+              <img v-else-if="item.draftVersionId && failedThumbnails[item.id]!==item.draftVersionId" :src="thumbnail(item)" alt="" loading="lazy" decoding="async" @error="failedThumbnails[item.id]=item.draftVersionId||''">
+            </div>
             <span>{{item.name}}</span>
           </button>
           <button v-if="filteredScreens.length>screenLimit" type="button" class="text-button more-blueprints" @click="screenLimit+=60">更多图纸（{{filteredScreens.length-screenLimit}}）</button>
@@ -481,7 +493,8 @@ async function importFlatSVG(event:Event){
 .blueprint-thumbnails{display:grid;align-content:start;grid-template-columns:repeat(auto-fill,var(--tile-size));gap:5px;flex:1 1 50%;min-height:80px;overflow:auto;padding-top:8px}
 .blueprint-thumbnail,.blueprint-thumbnail.tree-row-button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;height:77px;border:1px solid transparent;border-radius:0;background:transparent;padding:3px;color:var(--c-text-2);font-size:10.5px;text-align:center}
 .blueprint-thumbnail:hover,.blueprint-thumbnail.tree-row-button:hover,.blueprint-thumbnail.tree-row-button.active{border-color:var(--c-primary-active);background:var(--c-primary-soft);color:var(--c-primary-active)}
-.blueprint-thumbnail img,.thumbnail-placeholder{width:58px;height:38px;object-fit:contain;background:var(--c-panel-2)}
+.thumbnail-frame{background:var(--c-panel-2);overflow:hidden}
+.thumbnail-frame img{display:block;width:100%;height:100%;object-fit:contain}
 .blueprint-thumbnail > span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catalog-parameters{align-self:flex-start;min-height:28px;font-size:12px}
 .catalog-folders{display:grid;align-content:start;gap:2px;border:1px solid var(--c-line);border-radius:var(--radius);padding:4px}
@@ -546,7 +559,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .blueprint-thumbnails,.catalog-grid{gap:2px}
 .blueprint-thumbnails{padding:8px 4px}
 .catalog-tile,.blueprint-thumbnail,.blueprint-thumbnail.tree-row-button{height:calc(var(--tile-size) + 16px);font-size:12px;border-color:transparent;gap:5px;border-radius:0}
-.catalog-tile>svg,.catalog-drawing,.blueprint-thumbnail img,.blueprint-thumbnail svg{height:calc(var(--tile-size) * .73);width:90%;flex:none}
+.catalog-tile>svg,.catalog-drawing,.thumbnail-frame,.folder-thumbnail>svg{height:calc(var(--tile-size) * .73);width:90%;flex:none}
 .catalog-tile span:last-child{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 

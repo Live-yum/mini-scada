@@ -9,7 +9,7 @@ func TestSettingsPatchValidationAndPersistence(t *testing.T) {
 	h := newViewHarness(t)
 	// Defaults are reported before anything is stored.
 	settings := h.do("GET", "/api/v1/settings", nil, true)
-	if settings.Code != 200 || !strings.Contains(settings.Body.String(), `"timezone":"UTC"`) || !strings.Contains(settings.Body.String(), `"historyRetentionDays":365`) || !strings.Contains(settings.Body.String(), `"version":0`) {
+	if settings.Code != 200 || !strings.Contains(settings.Body.String(), `"timezone":"Asia/Shanghai"`) || !strings.Contains(settings.Body.String(), `"historyRetentionDays":365`) || !strings.Contains(settings.Body.String(), `"version":0`) {
 		t.Fatalf("default settings: %d %s", settings.Code, settings.Body)
 	}
 	// expectedVersion is required even before a document exists: a blind write

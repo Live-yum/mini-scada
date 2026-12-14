@@ -38,6 +38,8 @@ func RegisterManagement(r *gin.RouterGroup, s *server) {
 	r.GET("/connections/:id/points", s.connectionPoints)
 	r.GET("/connections/:id/logs", s.connectionEventLogs)
 	r.POST("/connections/:id/browse", s.browseConnection)
+	r.POST("/connections/:id/import-points", s.importOPCUAPoints)
+	r.POST("/connections/:id/simulated-points", s.createSimulatedPoints)
 	r.POST("/connections/:id/discover-cancel", s.cancelConnectionBrowse)
 	r.POST("/connections/:id/mqtt-preview", s.previewMQTTMessages)
 	r.GET("/points/:id", s.pointDetail)
@@ -451,7 +453,7 @@ func (s *server) editConnection(c *gin.Context) {
 			}
 			if x.Protocol == "opcua" && x.HasSecret {
 				var oldOptions, newOptions opcua.Options
-				if json.Unmarshal(x.Options, &oldOptions) != nil || json.Unmarshal([]byte(v), &newOptions) != nil || oldOptions.Endpoint != newOptions.Endpoint || oldOptions.AuthMode != newOptions.AuthMode || oldOptions.SecurityMode != newOptions.SecurityMode || oldOptions.SecurityPolicy != newOptions.SecurityPolicy || oldOptions.ServerCertFingerprint != newOptions.ServerCertFingerprint || oldOptions.ClientCertPEM != newOptions.ClientCertPEM {
+				if json.Unmarshal(x.Options, &oldOptions) != nil || json.Unmarshal([]byte(v), &newOptions) != nil || oldOptions.AllowUnencryptedPassword != newOptions.AllowUnencryptedPassword || oldOptions.Endpoint != newOptions.Endpoint || oldOptions.AuthMode != newOptions.AuthMode || oldOptions.SecurityMode != newOptions.SecurityMode || oldOptions.SecurityPolicy != newOptions.SecurityPolicy || oldOptions.ServerCertFingerprint != newOptions.ServerCertFingerprint || oldOptions.ClientCertPEM != newOptions.ClientCertPEM {
 					fail(c, 400, "VALIDATION_ERROR", "修改 OPC UA 地址、认证方式或证书前，请先停止连接并清除凭据")
 					return
 				}

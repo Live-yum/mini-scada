@@ -129,6 +129,23 @@ func Parse(raw []byte, pointType string) (*Config, error) {
 		c.steps = append([]float64(nil), v.Values...)
 		c.period, c.epoch = *v.IntervalMS, v.EpochMS
 		payload = v
+	case "increment", "decrement":
+		var v struct {
+			Kind       string   `json:"kind"`
+			Min        *float64 `json:"min"`
+			Max        *float64 `json:"max"`
+			Step       *float64 `json:"step"`
+			IntervalMS int64    `json:"intervalMs"`
+			EpochMS    int64    `json:"epochMs,omitempty"`
+		}
+		if err := decodeStrict(raw, &v); err != nil {
+			return nil, err
+		}
+		if pointType != "float64" || v.Min == nil || v.Max == nil || v.Step == nil || !validNumber(*v.Min) || !validNumber(*v.Max) || !validNumber(*v.Step) || *v.Min >= *v.Max || *v.Step <= 0 || (*v.Max-*v.Min) / *v.Step > 1e12 || !validPeriod(v.IntervalMS) || !validEpoch(v.EpochMS) {
+			return nil, errors.New("invalid ramp parameters")
+		}
+		c.min, c.max, c.value, c.period, c.epoch = *v.Min, *v.Max, *v.Step, v.IntervalMS, v.EpochMS
+		payload = v
 	case "random":
 		var v struct {
 			Kind       string   `json:"kind"`
@@ -197,6 +214,22 @@ func (c *Config) Read(at time.Time) (Sample, error) {
 		value = c.offset + c.amplitude*math.Sin(2*math.Pi*float64(elapsed%c.period)/float64(c.period)+c.phase)
 	case "step":
 		value = c.steps[(elapsed/c.period)%int64(len(c.steps))]
+	case "increment", "decrement":
+		// Include the boundary for one interval even when the step does not divide the range.
+		steps := int64(math.Ceil(math.Nextafter((c.max-c.min)/c.value, 0)))
+		pos := (elapsed / c.period) % (steps + 1)
+		delta := float64(pos) * c.value
+		if c.kind == "increment" {
+			value = math.Min(c.max, c.min+delta)
+			if pos == steps {
+				value = c.max
+			}
+		} else {
+			value = math.Max(c.min, c.max-delta)
+			if pos == steps {
+				value = c.min
+			}
+		}
 	case "random":
 		var input [16]byte
 		binary.BigEndian.PutUint64(input[:8], uint64(c.seed))

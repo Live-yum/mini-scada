@@ -192,6 +192,7 @@ func TestAuditVocabularyCoversStateChangingRoutes(t *testing.T) {
 		"POST /api/v1/connections/:id/browse":          true,
 		"POST /api/v1/connections/:id/discover-cancel": true,
 		"POST /api/v1/connections/:id/mqtt-preview":    true,
+		"POST /api/v1/runtime/:slug/renew":             true, // viewer session renewal, no configuration changes
 		"POST /api/v1/runtime/:slug/exchange":          true,
 	}
 	registered := map[string]bool{}

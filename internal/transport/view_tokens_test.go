@@ -242,6 +242,13 @@ func TestRepublishAndUnpublishRevokeViewTokens(t *testing.T) {
 		Token string `json:"token"`
 	}
 	h.data(issued, &token)
+	var expires sql.NullInt64
+	if err := h.s.db.QueryRow("SELECT expires_ms FROM view_tokens WHERE id=?", token.ID).Scan(&expires); err != nil || expires.Valid {
+		t.Fatalf("expected unlimited link, got expiry %v, error %v", expires, err)
+	}
+	if res := h.do("POST", "/api/v1/runtime/republish-token/exchange", map[string]any{"token": token.Token}, false); res.Code != 200 {
+		t.Fatalf("unlimited link exchange: %d", res.Code)
+	}
 	// Save a new draft and publish it: old token must be revoked.
 	if res := h.do("PUT", "/api/v1/screens/"+screenID+"/draft", map[string]any{"expectedVersion": version, "scene": json.RawMessage(viewTestScene)}, true); res.Code != 200 {
 		t.Fatalf("draft: %d %s", res.Code, res.Body)
@@ -340,5 +347,58 @@ func TestViewTokenVersionPinRejectsPostPublishInsert(t *testing.T) {
 	}
 	if res := h.do("GET", "/api/v1/runtime/version-pinned/scene", nil, false, &http.Cookie{Name: "view", Value: secret}); res.Code != 401 {
 		t.Fatalf("stale-version session reached runtime: %d %s", res.Code, res.Body)
+	}
+}
+
+func TestViewSessionRenewal(t *testing.T) {
+	h := newViewHarness(t)
+	id, _ := h.publishTestScreen("持续展示", "always-on")
+	base := "/api/v1/runtime/always-on"
+	for _, hours := range []int{0, 2} {
+		body := map[string]any{}
+		if hours > 0 {
+			body["expiresInHours"] = hours
+		}
+		var token struct {
+			Token     string
+			ExpiresMs int64
+			ID        string
+		}
+		h.data(h.do("POST", "/api/v1/screens/"+id+"/tokens", body, true), &token)
+		cookie := h.do("POST", base+"/exchange", map[string]any{"token": token.Token}, false).Result().Cookies()[0]
+		setDeadline := func(ms int64) {
+			if _, err := h.s.db.Exec("UPDATE view_sessions SET expires_ms=? WHERE token_hash=?", ms, hash(cookie.Value)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setDeadline(now() + 60000)
+		if r := h.do("POST", "/api/v1/runtime/another/renew", nil, false, cookie); r.Code != 401 {
+			t.Fatal("wrong screen", r.Code)
+		}
+		r := h.do("POST", base+"/renew", nil, false, cookie)
+		if r.Code != 200 {
+			t.Fatal(r.Code, r.Body.String())
+		}
+		refreshed := r.Result().Cookies()
+		if len(refreshed) != 1 || refreshed[0].Value != cookie.Value || !refreshed[0].HttpOnly || refreshed[0].Path != base || refreshed[0].MaxAge < 3600 {
+			t.Fatal("missing scoped renewal")
+		}
+		var until int64
+		if err := h.s.db.QueryRow("SELECT expires_ms FROM view_sessions WHERE token_hash=?", hash(cookie.Value)).Scan(&until); err != nil {
+			t.Fatal(err)
+		}
+		if hours > 0 && until != token.ExpiresMs || hours == 0 && until < now()+viewSessionTTL-5000 {
+			t.Fatal("incorrect expiry", until)
+		}
+		if hours == 0 {
+			setDeadline(now() - 1)
+		} else {
+			if res := h.do("DELETE", "/api/v1/screens/"+id+"/tokens/"+token.ID, nil, true); res.Code != 200 {
+				t.Fatal("revoke", res.Code)
+			}
+		}
+		if r := h.do("POST", base+"/renew", nil, false, cookie); r.Code != 401 {
+			t.Fatal("expired or revoked session renewed", r.Code)
+		}
 	}
 }

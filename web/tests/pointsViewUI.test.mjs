@@ -147,7 +147,7 @@ test('batch toolbar submits point ids/versions with deviceLabel and supports cle
     assert.equal(batches[0].deviceLabel,'泵站B')
     assert.match(text(view.host),/已选 0 个/)
     assert.ok(labelsRequests>=2,'batch label change reloads the device label options')
-    assert.match(text(view.host),/已提交批量修改/)
+    assert.doesNotMatch(text(view.host),/已提交批量修改/)
 
     fireChange(checkboxes()[0],true)
     await settle()

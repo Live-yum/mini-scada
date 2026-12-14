@@ -11,6 +11,7 @@ import {bezierHandlePositions,planArrowAppend,planComponentAppend,planCurveAppen
 import { SCENE_OBJECT_LIMIT } from '../../../../shared/scene/model/sceneLimits'
 import {planObjectDepthMove} from '../editorDepthOrdering'
 import {gridSnapDelta} from '../editorGridSnap'
+import {createWheelZoom} from '../../../../shared/scene/renderer/wheelZoom'
 import {rasterWindow,canvasPixelRatio,clampZoom,dragScroll,zoomStep} from '../../../../shared/scene/model/sceneViewport'
 import {createEditorSelection} from '../editorSelection'
 import {planEditorStructuralCommand} from '../editorStructuralCommand'
@@ -54,7 +55,7 @@ import {CANVAS_MAX_SIZE,applyCanvasSettings as applySceneCanvasSettings,canvasBa
 import {expandedSide,anchorFromViewport,centerScroll as centerScrollTarget,fitZoom,minimapView as computeMinimapView} from '../editorViewport'
 import type { EditorBlueprint, Folder } from '../../types'
 
-const props=withDefaults(defineProps<{scene:unknown;pendingKeys:string[];screenId?:string;screens?:Array<Pick<EditorBlueprint,'id'|'name'>&Partial<EditorBlueprint>>;folders?:Folder[];screenName?:string;screenVersion?:number;saveDisabled?:boolean;previewDisabled?:boolean;bindingDisabled?:boolean;auditDirty?:boolean}>(),{screens:()=>[],screenName:'',screenVersion:0,bindingDisabled:false})
+const props=withDefaults(defineProps<{notice?:string;scene:unknown;pendingKeys:string[];screenId?:string;screens?:Array<Pick<EditorBlueprint,'id'|'name'>&Partial<EditorBlueprint>>;folders?:Folder[];screenName?:string;screenVersion?:number;saveDisabled?:boolean;previewDisabled?:boolean;bindingDisabled?:boolean;auditDirty?:boolean}>(),{screens:()=>[],screenName:'',screenVersion:0,bindingDisabled:false})
 const emit=defineEmits<{change:[scene:unknown, appliedInput:string]; 'selection-change':[ids:string[]]; 'open-advanced':[kind:'binding'|'navigation']; 'open-screen':[id:string]; 'import-file':[file:File]; 'binding-saved':[value:{screenId:string;versionId:string;screenVersion:number}]; 'binding-uncertain':[id:string]; 'binding-busy':[value:boolean]; 'save-shortcut':[];'preview-shortcut':[]}>()
 type Obj=Record<string,any>
 type LeftTab='blueprints'|'icons'|'gallery'|'components'|'resources'|'points'
@@ -80,7 +81,7 @@ function updateGraphic(shape:any,spec:EditorNodeSpec,created=false){
 const nodeTypes={pipe:Group,rect:Rect,ellipse:Ellipse,image:LeaferImage,missing:Rect,text:Text,polyline:LeaferLine}
 const drawRegistry=createEditorCanvasRegistry<Obj,EditorNodeSpec['kind'],DrawnPosition>()
 const drawnPositions=drawRegistry.positions, drawnSignatures=drawRegistry.signatures
-let groupDrag:{selection:string[];leaderId:string;collapseTo?:string;items:DrawnPosition[];overlays:Array<{shape:any;x:number;y:number}>|null}|null=null
+let groupDrag:{selection:string[];leaderId:string;collapseTo?:string;items:DrawnPosition[]}|null=null
 let cancelledDragLeader=''
 // The index reads only structural reactive fields (arrays, entries, IDs and
 // parent edges). Property edits keep it; insertion, replacement and regrouping don't.
@@ -421,6 +422,13 @@ function resetPivot(){
  if(!live||!objectPropertiesEditable(drawing,live)){error.value='只读图元不可修改旋转中心';return}
  const next=resetObjectPivot(live)
  if(next)commitGeometry(drawing,[{object:live,next}],String(live.id)+':pivot')
+}
+function editBinding(id:string,bindings:unknown[]){
+ const object=sceneObject(id)
+ if(!scene.value||!object||selectedId.value!==id||props.pendingKeys.length||object.locked===true||objectLayer(scene.value,object)?.locked===true)return
+ const before=JSON.stringify(toRaw(object))
+ object.bindings=bindings
+ commitProperties([object],[before],'',()=>draw([id]))
 }
 function applyFlowAppearance(id:string,value:PipeFlowAppearance){
  const drawing=scene.value, object=sceneObject(id)
@@ -845,7 +853,16 @@ function finishObjectDrag(drawing:Obj,id:string,position:DrawnPosition,bypassSna
 }
 const menuEl=ref<HTMLDivElement|null>(null)
 const shapeIds=new WeakMap<object,string>()
-function contextTarget(event:MouseEvent){
+function selectGroupLeaf(event:MouseEvent){
+ if(props.pendingKeys.length||toolMode.value!=='select'||spacePan.value||!scene.value)return
+ const id=contextTarget(event,true)
+ if(!id)return
+ const leaf=sceneObject(id)
+ if(!leaf?.parentId||leaf.type==='group'||!objectSelectable(scene.value,leaf))return
+ if(groupDrag)cancelGroupDrag()
+ applySelection([id])
+}
+function contextTarget(event:MouseEvent,leaf=false){
  const hostBox=host.value?.getBoundingClientRect()
  if(!hostBox||!leafer?.selector)return
  const hit=leafer.selector.getByPoint({x:event.clientX-hostBox.left,y:event.clientY-hostBox.top},2)
@@ -853,7 +870,7 @@ function contextTarget(event:MouseEvent){
  while(node){
   if(selectionOverlayShapes.includes(node))return selectedIds.value[0]
   const id=shapeIds.get(node)
-  if(id)return canvasSelectionIds([id])[0]
+  if(id)return leaf?id:canvasSelectionIds([id])[0]
   if(!node.parent)break
   node=node.parent
  }
@@ -955,16 +972,43 @@ function bindNode(id:string,position:DrawnPosition){
      const items=selectionDragItems(activeDrawing,selectedIds.value,true)
      const ready=!additive&&!faint&&!!items&&items.some(item=>item.object===o)
      shape.draggable=ready
-     if(ready)groupDrag={selection:[...selectedIds.value],leaderId:id,collapseTo:selectedIds.value.length>1?targetID:undefined,items:items!,overlays:null}
-     else if(!additive)error.value='选中对象包含无法安全移动的图元，未执行拖动'
+     if(ready)groupDrag={selection:[...selectedIds.value],leaderId:id,collapseTo:selectedIds.value.length>1?targetID:undefined,items:items!}
     }else shape.draggable=objectLayer(activeDrawing,o)?.movable!==false&&!faint&&o.locked!==true&&(objectEditable(activeDrawing,o)||canTranslateNestedLeaf(activeDrawing,o))
    })
-   if(position.kind==='text'&&typeof LeaferPointerEvent.DOUBLE_TAP==='string')shape.on(LeaferPointerEvent.DOUBLE_TAP,()=>{
-    const o=position.object
-    if(scene.value&&!position.faint&&mgpCanvasSelectionTarget(scene.value,o)===o)startInlineText(o)
+   if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')shape.on(LeaferPointerEvent.DOUBLE_TAP,()=>{
+    const o=position.object,drawing=scene.value
+    if(!drawing||props.pendingKeys.length||position.faint||drawnPositions.get(id)!==position||!objectSelectable(drawing,o))return
+    if(o.parentId){
+     if(groupDrag)cancelGroupDrag()
+     applySelection([id])
+     return
+    }
+    if(position.kind==='text')startInlineText(o)
    })
-   shape.on(LeaferDragEvent.DRAG,()=>{if(!groupDrag||groupDrag.leaderId!==id)return;groupDrag.collapseTo=undefined;const dx=num(position.shape.x,NaN)-position.x,dy=num(position.shape.y,NaN)-position.y;if(!Number.isFinite(dx)||!Number.isFinite(dy))return;for(const item of groupDrag.items){if(item!==position){item.shape.x=item.x+dx;item.shape.y=item.y+dy}}if(!groupDrag.overlays)groupDrag.overlays=selectionOverlayShapes.filter(shape=>shape.hittable===false).map(shape=>({shape,x:num(shape.x),y:num(shape.y)}));for(const overlay of groupDrag.overlays){overlay.shape.x=overlay.x+dx;overlay.shape.y=overlay.y+dy}})
-   shape.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>{if(scene.value)finishObjectDrag(scene.value,id,position,event?.ctrlKey||event?.metaKey)})
+   shape.on(LeaferDragEvent.DRAG,()=>{
+    if(drawnPositions.get(id)!==position||cancelledDragLeader===id)return
+    const dx=num(shape.x,NaN)-position.x,dy=num(shape.y,NaN)-position.y
+    if(!Number.isFinite(dx)||!Number.isFinite(dy))return
+    if(groupDrag){
+     if(groupDrag.leaderId!==id)return
+     groupDrag.collapseTo=undefined
+     for(const item of groupDrag.items){
+      if(item!==position){item.shape.x=item.x+dx;item.shape.y=item.y+dy}
+     }
+    }else if(!selectedIds.value.includes(id))return
+    // Leafer has already moved the leader. Translate every grip from its
+    // original world position, including interactive grips and the pivot.
+    overlayDrag??={leader:position,items:selectionOverlayShapes.map(shape=>({shape,x:num(shape.x),y:num(shape.y)}))}
+    for(const item of overlayDrag.items){
+     item.shape.x=item.x+dx
+     item.shape.y=item.y+dy
+    }
+   })
+   shape.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>{
+    if(scene.value)finishObjectDrag(scene.value,id,position,event?.ctrlKey||event?.metaKey)
+    // A rejected or zero (snapped) move may skip the normal commit repaint.
+    if(overlayDrag?.leader===position)renderSelectionOverlays()
+   })
 }
 function disposeCanvas(){
  clearSelectionOverlays()
@@ -975,8 +1019,13 @@ function disposeCanvas(){
  drawRegistry.order=[]
  groupDrag=null
 }
-const windowBox=computed(()=>rasterWindow(Math.ceil(canvasWidth.value*zoom.value),Math.ceil(canvasHeight.value*zoom.value),
- viewportWidth.value,viewportHeight.value,scrollLeft.value-paddingX.value,scrollTop.value-paddingY.value,typeof window==='undefined'?1:window.devicePixelRatio))
+// The drawing bounds exclude the centered margins, but those margins are
+// editable too. Tile the whole scroll stage and keep the page origin separate.
+const windowBox=computed(()=>rasterWindow(
+ Math.ceil(canvasWidth.value*zoom.value+2*marginX.value),
+ Math.ceil(canvasHeight.value*zoom.value+2*marginY.value),
+ viewportWidth.value,viewportHeight.value,scrollLeft.value,scrollTop.value,
+ typeof window==='undefined'?1:window.devicePixelRatio))
 function surfaceSize(){
  const {width,height}=windowBox.value
  // Match device pixels up to the same backing-store budget as the viewer.
@@ -986,8 +1035,8 @@ function surfaceSize(){
 function resizeSurface(){
  if(!leafer||!usable.value)return
  const {x,y}=windowBox.value
- leafer.x=-x-startX.value*zoom.value
- leafer.y=-y-startY.value*zoom.value
+ leafer.x=insetX.value-x
+ leafer.y=insetY.value-y
  leafer.scaleX=leafer.scaleY=zoom.value
  const size=surfaceSize()
  if(leafer.width!==size.width||leafer.height!==size.height||leafer.pixelRatio!==size.pixelRatio)leafer.resize?.(size)
@@ -998,15 +1047,13 @@ function draw(dirtyIDs?:string[]){
  if(!host.value||!usable.value||!drawing){disposeCanvas();return}
  clearSelectionOverlays()
  groupDrag=null;cancelledDragLeader=''
- const fill=canvasBackgroundFill(canvas.value.background)
  if(!leafer){
   // Rounding before the inverse zoom magnifies a fractional CSS pixel into
   // several drawing units on large diagrams. Keep the native pointer precision.
-  leafer=new Leafer({view:host.value,...surfaceSize(),fill,pointer:{snap:false}})
+  leafer=new Leafer({view:host.value,...surfaceSize(),pointer:{snap:false}})
   dirtyIDs=undefined
   resizeSurface()
- }else if(leafer.width!==windowBox.value.width||leafer.height!==windowBox.value.height||leafer.fill!==fill){
-  leafer.fill=fill
+ }else if(leafer.width!==windowBox.value.width||leafer.height!==windowBox.value.height){
   if(typeof leafer.resize==='function')resizeSurface()
   else {leafer.width=canvasWidth.value;leafer.height=canvasHeight.value}
  }
@@ -1043,7 +1090,9 @@ function addOverlay(shape:any,interactive=false){
  leafer.add(shape)
  selectionOverlayShapes.push(shape)
 }
+let overlayDrag:{leader:DrawnPosition;items:Array<{shape:any;x:number;y:number}>}|null=null
 function clearSelectionOverlays(){
+ overlayDrag=null
  for(const shape of selectionOverlayShapes){
   leafer?.remove?.(shape)
   shape.destroy?.()
@@ -1243,7 +1292,10 @@ const startY=computed(()=>world.value.y)
 const canvasWidth=computed(()=>Math.max(world.value.right,num(canvas.value.width))-startX.value)
 const canvasHeight=computed(()=>Math.max(world.value.bottom,num(canvas.value.height))-startY.value)
 const workspaceSize=computed(()=>({width:canvasWidth.value,height:canvasHeight.value,x:startX.value,y:startY.value}))
+const marginShift=ref({x:0,y:0})
+function resetMargins(){marginShift.value={x:0,y:0}}
 function resetWorkspace(){
+ resetMargins()
  world.value={x:0,y:0,right:0,bottom:0}
 }
 function includeWorldBox(box:{x:number;y:number;width:number;height:number},preserve=true){
@@ -1254,6 +1306,12 @@ function includeWorldBox(box:{x:number;y:number;width:number;height:number},pres
  if(x===old.x&&y===old.y&&right<=canvasWidth.value+x&&bottom<=canvasHeight.value+y)return true
  const anchor={x:sceneScrollX.value,y:sceneScrollY.value}
  world.value={x,y,right,bottom}
+ // Consume the margin on the side that grew. Re-centering on drop would
+ // move the object away from the pointer when scrollLeft/Top are clamped.
+ if(preserve)marginShift.value={
+  x:-anchor.x+x*zoom.value-marginX.value,
+  y:-anchor.y+y*zoom.value-marginY.value,
+ }
  if(preserve)void nextTick(()=>{
   const el=viewportEl.value
   if(!el)return
@@ -1269,16 +1327,19 @@ function loadWorkspace(){
  const box=compiled&&contentBounds(compiled.includedEntries)
  if(box)includeWorldBox(box,false)
 }
-watch(()=>props.screenId,()=>{fittedWorkspaceKey='';zoom.value=1})
-const canvasTransparent=computed(()=>canvasBackgroundFill(canvas.value.background)==='transparent')
+watch(()=>props.screenId,()=>{wheel.cancel();fittedWorkspaceKey='';zoom.value=1})
+const pageFill=computed(()=>canvasBackgroundFill(canvas.value.background))
 // Share the same centered origin across the DOM, rulers, hit testing and minimap.
-const paddingX=computed(()=>Math.max(pad,(viewportWidth.value-canvasWidth.value*zoom.value)/2))
-const paddingY=computed(()=>Math.max(pad,(viewportHeight.value-canvasHeight.value*zoom.value)/2))
+const marginX=computed(()=>Math.max(pad,(viewportWidth.value-canvasWidth.value*zoom.value)/2))
+const marginY=computed(()=>Math.max(pad,(viewportHeight.value-canvasHeight.value*zoom.value)/2))
+watch([zoom,viewportWidth,viewportHeight],resetMargins,{flush:'sync'})
+const paddingX=computed(()=>Math.max(pad,Math.min(2*marginX.value-pad,marginX.value+marginShift.value.x)))
+const paddingY=computed(()=>Math.max(pad,Math.min(2*marginY.value-pad,marginY.value+marginShift.value.y)))
 const insetX=computed(()=>paddingX.value-startX.value*zoom.value)
 const insetY=computed(()=>paddingY.value-startY.value*zoom.value)
 const sceneScrollX=computed(()=>scrollLeft.value-insetX.value)
 const sceneScrollY=computed(()=>scrollTop.value-insetY.value)
-watch([zoom,startX,startY,()=>windowBox.value.x,()=>windowBox.value.y,()=>windowBox.value.width,()=>windowBox.value.height],
+watch([zoom,insetX,insetY,()=>windowBox.value.x,()=>windowBox.value.y,()=>windowBox.value.width,()=>windowBox.value.height],
  ([scale],[previous])=>{resizeSurface();if(scale!==previous)renderSelectionOverlays()},{flush:'post'})
 const minimumZoom=computed(()=>Math.min(.25,fitZoom(Math.max(CANVAS_MAX_SIZE,canvasWidth.value),Math.max(CANVAS_MAX_SIZE,canvasHeight.value),viewportWidth.value,viewportHeight.value,pad)))
 const canvasTabs=inject<ShallowRef<HTMLElement|null>|null>('canvasTabs',null)
@@ -1297,6 +1358,7 @@ function measureViewport(){const el=viewportEl.value;if(!el)return;if(typeof el.
 function onWindowResize(){if(contextActions.value.length)closeCanvasMenu();resizeSurface();measureViewport();layout.value=fitLayoutToWindow(layout.value)}
 function centerScroll(){const el=viewportEl.value;if(!el)return;const next=centerScrollTarget(canvasWidth.value,canvasHeight.value,zoom.value,viewportWidth.value,viewportHeight.value,pad);if(typeof el.scrollLeft==='number'){el.scrollLeft=next.left;el.scrollTop=next.top}syncScroll()}
 function applyZoom(next:number,anchor?:{x:number;y:number;clientX:number;clientY:number}){
+ if(!anchor)wheel.cancel()
  if(!usable.value)return
  const value=clampZoom(next,minimumZoom.value)
  if(value===zoom.value)return
@@ -1319,18 +1381,23 @@ function fitCanvas(){
  measureViewport()
  fitWorkspace()
 }
-function fitWorkspace(){zoom.value=clampZoom(fitZoom(canvasWidth.value,canvasHeight.value,viewportWidth.value,viewportHeight.value,pad),minimumZoom.value);void nextTick(centerScroll)}
+function fitWorkspace(){wheel.cancel();zoom.value=clampZoom(fitZoom(canvasWidth.value,canvasHeight.value,viewportWidth.value,viewportHeight.value,pad),minimumZoom.value);void nextTick(centerScroll)}
+let wheelPoint:{x:number;y:number}|undefined
+const wheel=createWheelZoom(zoomAtPointer)
 function onCanvasWheel(event:WheelEvent){
  if(!event.ctrlKey||!event.deltaY||!usable.value)return
  event.preventDefault()
+ wheel.push(event,zoom.value,minimumZoom.value)
+}
+function zoomAtPointer(next:number,px:number,py:number,newAnchor:boolean){
  const el=viewportEl.value
- if(!el)return
+ if(!el||!usable.value)return
  const box=el.getBoundingClientRect()
  if(!box.width||!box.height)return
  measureViewport()
- const clientX=event.clientX-box.left,clientY=event.clientY-box.top
- const x=(clientX+sceneScrollX.value)/zoom.value,y=(clientY+sceneScrollY.value)/zoom.value
- const next=clampZoom(zoom.value*(event.deltaY<0?1.1:1/1.1),minimumZoom.value)
+ const clientX=px-box.left,clientY=py-box.top
+ if(newAnchor||!wheelPoint)wheelPoint={x:(clientX+sceneScrollX.value)/zoom.value,y:(clientY+sceneScrollY.value)/zoom.value}
+ const {x,y}=wheelPoint
  if(next===zoom.value)return
  if(next<zoom.value){
   const side=expandedSide(viewportWidth.value,viewportHeight.value,pad,next,CANVAS_MAX_SIZE)
@@ -1356,7 +1423,7 @@ function showPointer(){
  const position=pendingPointer;pendingPointer=null
  if(!position)return
  const point=scenePointFromClient(position.x,position.y)
- if(!point||point.x<startX.value||point.y<startY.value||point.x>startX.value+canvasWidth.value||point.y>startY.value+canvasHeight.value){pointer.value=null;return}
+ if(!point){pointer.value=null;return}
  const x=Math.round(point.x),y=Math.round(point.y)
  if(pointer.value?.x!==x||pointer.value.y!==y)pointer.value={x,y}
 }
@@ -1431,7 +1498,7 @@ const pipeHints={edge:'普通连线 · 在节点间拖动 · Esc 取消',flow:'�
  path:'自由管道 · 单击加点 · 双击或 Enter 完成 · Backspace 退点 · Esc 取消',
  orthogonal:'正交管道 · 单击起止 · Alt 加中间点 · Shift 切换转角 · Backspace 退点 · Esc 取消'}
 const statusMessage=computed(()=>error.value || (placement.value?'单击放置 · 拖动定尺寸 · Esc 取消'
- :pipeArmed.value?pipeHints[pipeMode.value]:historyNotice.value||'就绪'))
+ :pipeArmed.value?pipeHints[pipeMode.value]:historyNotice.value||props.notice||'就绪'))
 // ---------- 矩形框选（选择工具下在画布空白处拖拽；Shift 追加；Esc 取消） ----------
 const MARQUEE_THRESHOLD=3
 const marquee=ref<{x:number;y:number;width:number;height:number}|null>(null)
@@ -1453,6 +1520,7 @@ function setSelectionMode(mode:'rect'|'lasso'){cancelPlacement();pipeArmed.value
 function lassoSVGPoints():string{return (lasso.value||[]).map(point=>point.x+','+point.y).join(' ')}
 function cancelLasso(){lassoState=null;lasso.value=null}
 function onTemporaryPanDown(event:PointerEvent){
+ wheel.cancel()
  if(!spacePan.value||event.button!==0)return
  event.stopPropagation() // Leafer must not start a node drag beneath the temporary tool.
  panDown(event)
@@ -1499,7 +1567,16 @@ function onCanvasPointerMove(event:PointerEvent){
  const width=Math.abs(point.x-state.startX),height=Math.abs(point.y-state.startY)
  marquee.value=width>=MARQUEE_THRESHOLD||height>=MARQUEE_THRESHOLD?{x,y,width,height}:null
 }
-function onCanvasPointerCancel(){cancelGroupDrag();overlayPointerActive=false;cancelMarquee();cancelLasso();panUp()}
+function onCanvasPointerCancel(){
+ cancelGroupDrag()
+ if(overlayDrag){
+  const {leader}=overlayDrag
+  cancelledDragLeader=String(leader.object.id)
+  leader.shape.x=leader.x;leader.shape.y=leader.y
+  renderSelectionOverlays()
+ }
+ overlayPointerActive=false;cancelMarquee();cancelLasso();panUp()
+}
 function onCanvasPointerUp(event:PointerEvent){
  // A group click can arm a drag without ever moving a node or emitting END.
  if(groupDrag?.items.every(item=>item.shape.x===item.x&&item.shape.y===item.y)){
@@ -1530,11 +1607,10 @@ function onCanvasPointerUp(event:PointerEvent){
  error.value=''
 }
 // ---------- 面板调宽/折叠（仅界面布局，不写入 Scene；localStorage 持久化） ----------
-const layout=ref<PanelLayout>({...DEFAULT_LAYOUT})
+const layout=ref<PanelLayout>(loadStoredLayout()??{...DEFAULT_LAYOUT})
 const leftWidth=computed(()=>layout.value.collapsedLeft?RAIL_WIDTH:layout.value.left)
 const rightWidth=computed(()=>layout.value.collapsedRight?RAIL_WIDTH:layout.value.right)
-const bottomHeight=computed(()=>layout.value.collapsedBottom?30:layout.value.bottom)
-function restoreStoredLayout(){const stored=loadStoredLayout();if(stored)layout.value=stored}
+const bottomHeight=computed(()=>layout.value.collapsedBottom?30:Math.max(layout.value.bottom,bottomTab.value==='layers'?230:120))
 const panelResize=createPanelResizeInteraction(typeof window==='undefined'?undefined:window,()=>layout.value,next=>{layout.value=next},()=>persistLayout(layout.value))
 function startPanelResize(kind:ResizeKind,event:PointerEvent){panelResize.start(kind,event)}
 function resetPanelSize(kind:ResizeKind){layout.value=resetPanelValue(layout.value,kind);persistLayout(layout.value);void nextTick(measureViewport)}
@@ -1655,8 +1731,7 @@ function assetInsertable(asset:Record<string,any>):boolean{
 // ---------- 高级配置入口：由画面页打开抽屉并预选当前对象 ----------
 function openAdvanced(kind:'binding'|'navigation'){emit('open-advanced',kind)}
 function requestOpenScreen(id:string){if(typeof id!=='string'||!id||id===props.screenId)return;emit('open-screen',id)}
-// Editor-embedded import: dropping an MGP/HT/ZIP onto the workspace hands the
-// file to the page's single-screen import pipeline (plan: 空白画布拖放导入).
+// Dropped files use the same new-drawing dialog as the toolbar.
 const importDropping=ref(false)
 function onImportDragOver(e:DragEvent){if(!e.dataTransfer?.types?.includes('Files'))return;e.preventDefault();importDropping.value=true}
 function onImportDragLeave(e:DragEvent){if(e.currentTarget===e.target)importDropping.value=false}
@@ -1803,13 +1878,13 @@ onMounted(()=>{
  stopWatchingFonts=watchSceneFonts(()=>{
   for(const item of drawnPositions.values())if(item.object.type==='text')item.shape.forceUpdate?.('fontFamily')
  })
- restoreStoredLayout()
  load(props.scene)
  if(typeof document!=='undefined')document.addEventListener?.('keydown',onKeydown)
  if(typeof window!=='undefined'){window.addEventListener?.('resize',onWindowResize);window.addEventListener?.('blur',finishSpacePan)}
  void nextTick(measureViewport)
 })
 onBeforeUnmount(()=>{
+ wheel.cancel()
  stopWatchingFonts?.()
  if(typeof document!=='undefined')document.removeEventListener?.('keydown',onKeydown)
  if(typeof window!=='undefined'){window.removeEventListener?.('resize',onWindowResize);window.removeEventListener?.('blur',finishSpacePan)}
@@ -1853,13 +1928,13 @@ onBeforeUnmount(()=>{
      <EditorRuler class="ruler-h" :start="startX" :length="canvasWidth" :zoom="zoom" :scroll="scrollLeft" :pad="insetX" :viewport="viewportWidth"/>
      <EditorRuler class="ruler-v" :start="startY" :length="canvasHeight" :zoom="zoom" :scroll="scrollTop" :pad="insetY" :viewport="viewportHeight" vertical/>
      <div ref="viewportEl" class="canvas-scroll" @contextmenu="showCanvasMenu" role="region" aria-label="组态画布" :tabindex="usable ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Control+A Meta+A Control+G Meta+G Control+S Meta+S F" title="方向键微移 1，Shift + 方向键微移 10" @keydown="onCanvasKeydown" @keyup.space="finishSpacePan" @blur="finishSpacePan" :class="{'pan-cursor':toolMode==='pan'||spacePan}" @scroll="syncScroll" @mousemove="onCanvasMove" @mouseleave="onCanvasLeave" @wheel="onCanvasWheel" @pointerdown.capture="onTemporaryPanDown" @pointerdown="onCanvasPointerDown" @pointermove="onCanvasPointerMove" @pointerup="onCanvasPointerUp" @pointercancel.capture="onCanvasPointerCancel">
-      <div class="canvas-stage" :style="{paddingTop:paddingY+'px',paddingLeft:paddingX+'px',paddingRight:paddingX+'px',paddingBottom:paddingY+'px'}">
-       <div class="canvas-sizer" :style="{width:canvasWidth*zoom+'px',height:canvasHeight*zoom+'px'}">
-        <div ref="host" class="canvas" :style="{left:windowBox.x+'px',top:windowBox.y+'px',width:windowBox.width+'px',height:windowBox.height+'px'}" :class="{'canvas-transparent':canvasTransparent}"></div>
+      <div class="canvas-stage" :style="{paddingTop:paddingY+'px',paddingLeft:paddingX+'px',paddingRight:(2*marginX-paddingX)+'px',paddingBottom:(2*marginY-paddingY)+'px'}">
+       <div class="canvas-sizer" :class="{'canvas-transparent':pageFill==='transparent'}" :style="{width:canvasWidth*zoom+'px',height:canvasHeight*zoom+'px',backgroundColor:pageFill}">
+        <div ref="host" @dblclick.capture="selectGroupLeaf" class="canvas" :style="{left:(windowBox.x-paddingX)+'px',top:(windowBox.y-paddingY)+'px',width:windowBox.width+'px',height:windowBox.height+'px'}"></div>
         <div class="canvas-scaler" :style="{width:canvasWidth+'px',height:canvasHeight+'px',transform:'scale('+zoom+')'}">
          <div v-if="usable&&placeholderRows.length" class="canvas-placeholders"><span v-for="row in placeholderRows" :key="row.id" class="canvas-placeholder" :data-placeholder-id="row.id" :style="{left:row.x-startX+'px',top:row.y-startY+'px'}" :title="'无法绘制：'+row.reason" @pointerdown.stop.prevent="selectObject(row.id)">!</span></div>
          <div v-if="gridOn&&usable" class="canvas-grid-layer" :style="{width:canvasWidth+'px',height:canvasHeight+'px',backgroundPosition:(-startX)+'px '+(-startY)+'px',backgroundSize:gridSnapOn?'20px 20px':'40px 40px'}" aria-hidden="true"></div>
-         <PlacementOverlay v-if="placement" :key="placement.key" :plan="placement" :zoom="zoom" :margin-x="paddingX/zoom" :margin-y="paddingY/zoom" :start-x="startX" :start-y="startY" :width="canvasWidth" :height="canvasHeight"
+         <PlacementOverlay v-if="placement" :key="placement.key" :plan="placement" :zoom="zoom" :margin-x="(marginX+Math.abs(paddingX-marginX))/zoom" :margin-y="(marginY+Math.abs(paddingY-marginY))/zoom" :start-x="startX" :start-y="startY" :width="canvasWidth" :height="canvasHeight"
           :snap="gridSnapOn" :grid="gridSize" @place="finishPlacement" @cancel="cancelPlacement"/>
          <OrthogonalPipeTool :start-x="startX" :start-y="startY" v-if="pipeArmed" :key="pipeMode" :mode="pipeMode" :width="canvasWidth" :height="canvasHeight" :ports="activePipePorts" @finish="finishPipe" @cancel="pipeArmed=false"/>
          <InlineCanvasText v-if="inlineText" :key="inlineText.id" :initial="inlineText.initial" :placement="inlineText.placement" @finish="finishInlineText" @cancel="inlineText=null" />
@@ -1876,7 +1951,7 @@ onBeforeUnmount(()=>{
 
    <div v-if="!layout.collapsedRight" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整右栏宽度" title="拖动调整右栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('right',$event)" @dblclick="resetPanelSize('right')"></div>
    <aside v-show="!layout.collapsedRight" class="editor-right" :class="{collapsed:layout.collapsedRight}" :style="{width:rightWidth+'px'}" aria-label="检查器">
-     <EditorInspector @apply-flow-appearance="applyFlowAppearance" @open-binding-audit="showBindingAudit" @distribute="distribute" @align="align" :tabs="inspectorTabs" :active-tab="inspectorTab" :scene="panelScene" :selected="selected??null" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :pending-keys="pendingKeys" :screen-id="screenId||''" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" @update:tab="inspectorTab=$event" @toggle-collapse="togglePanelCollapsed('right')" @change-canvas="changeCanvas" @finish-canvas-input="finishCanvasInput" @cancel-canvas-input="cancelCanvasInput" @change="change" @finish-input="finishInput" @reset-pivot="resetPivot" @toggle-visible="toggleObjectVisible" @toggle-locked="toggleObjectLocked" @remove="remove" @select-group="selectGroup" @open-advanced="openAdvanced" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
+     <EditorInspector @edit-binding="editBinding" @apply-flow-appearance="applyFlowAppearance" @open-binding-audit="showBindingAudit" @distribute="distribute" @align="align" :tabs="inspectorTabs" :active-tab="inspectorTab" :scene="panelScene" :selected="selected??null" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :pending-keys="pendingKeys" :screen-id="screenId||''" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" @update:tab="inspectorTab=$event" @toggle-collapse="togglePanelCollapsed('right')" @change-canvas="changeCanvas" @finish-canvas-input="finishCanvasInput" @cancel-canvas-input="cancelCanvasInput" @change="change" @finish-input="finishInput" @reset-pivot="resetPivot" @toggle-visible="toggleObjectVisible" @toggle-locked="toggleObjectLocked" @remove="remove" @select-group="selectGroup" @open-advanced="openAdvanced" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
      <div v-if="!layout.collapsedBottom&&!layout.collapsedRight" class="panel-resizer panel-resizer-h" role="separator" aria-orientation="horizontal" aria-label="调整下部面板高度" title="拖动调整下部面板高度，双击复位；布局保存到本机" @pointerdown="startPanelResize('bottom',$event)" @dblclick="resetPanelSize('bottom')"></div>
      <EditorBottomPanel v-model:focused-layer="focusedLayer" @find="openFind" @add-layer="addLayer" @remove-layer="removeLayer" @layer-option="layerOption" :scene="panelScene" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :active-tab="bottomTab" :workspace-size="workspaceSize" :minimap-view="overviewWindow" :collapsed="layout.collapsedBottom" :height="bottomHeight" :screen-id="screenId" @update:tab="bottomTab=$event" @toggle-collapse="togglePanelCollapsed('bottom')" @select-object="selectObject" @set-layer-visible="setLayerVisible" @set-layer-locked="setLayerLocked" @shift-layer="shiftLayer" @locate="locateViewport"/>
    </aside>
@@ -1923,7 +1998,7 @@ onBeforeUnmount(()=>{
 .canvas-docs{min-width:0;overflow:hidden}.canvas-strip{flex:none;display:flex;align-items:center;gap:10px;height:32px;padding:0 6px 0 0;background:white;border-bottom:1px solid var(--c-line);min-width:0}
 .canvas-strip-label{color:var(--c-text-2);font-size:12px;font-weight:600;white-space:nowrap}
 .canvas-strip-size{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
-.canvas-workspace{flex:1;min-height:0;display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:20px minmax(0,1fr)}
+.canvas-workspace{flex:1;min-height:0;display:grid;grid-template-columns:16px minmax(0,1fr);grid-template-rows:16px minmax(0,1fr)}
 .ruler-corner{grid-column:1;grid-row:1;background:var(--c-panel);border-right:1px solid var(--c-line);border-bottom:1px solid var(--c-line)}
 .ruler-h{grid-column:2;grid-row:1}
 .ruler-v{grid-column:1;grid-row:2}
@@ -1932,10 +2007,10 @@ onBeforeUnmount(()=>{
 .canvas-scroll.pan-cursor{cursor:grab}
 .canvas-scroll.pan-cursor:active{cursor:grabbing}
 .canvas-stage{width:max-content;min-width:100%;overflow:clip}
-.canvas-sizer{position:relative;outline:1px solid var(--c-line-strong)}
+.canvas-sizer{position:relative}
 .canvas-scaler{position:absolute;inset:0;transform-origin:0 0;pointer-events:none}.canvas-scaler :deep(input),.canvas-scaler :deep(textarea),.canvas-placeholder{pointer-events:auto}
 .canvas-workspace.pan-mode .canvas{pointer-events:none}
-.canvas{position:absolute;background:var(--c-panel)}
+.canvas{position:absolute}
 .canvas-grid-layer{position:absolute;left:0;top:0;pointer-events:none;background-image:linear-gradient(to right,var(--c-line) 1px,transparent 1px),linear-gradient(to bottom,var(--c-line) 1px,transparent 1px)}
 .canvas-blocked{position:absolute;inset:0;display:grid;place-items:center;background:var(--c-panel-2);padding:20px;text-align:center}
 /* 检查器 */
@@ -1972,7 +2047,7 @@ onBeforeUnmount(()=>{
 /* 画面设置入口与透明画布 */
 .doc-tab-settings{flex:none;margin-left:8px;border:1px solid var(--c-line);background:var(--c-panel);color:var(--c-text-2);border-radius:var(--radius);padding:2px 8px;line-height:1.6;white-space:nowrap}
 .doc-tab-settings:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary-active)}
-.canvas.canvas-transparent{background:repeating-conic-gradient(#f4f6f9 0% 25%,#e9edf2 0% 50%) 50%/16px 16px}
+.canvas-sizer.canvas-transparent{background:repeating-conic-gradient(#f4f6f9 0% 25%,#e9edf2 0% 50%) 50%/16px 16px}
 .canvas-settings{width:min(420px,100%)}
 .canvas-settings-form{display:grid;gap:10px}
 .canvas-settings-form label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--c-text-2)}

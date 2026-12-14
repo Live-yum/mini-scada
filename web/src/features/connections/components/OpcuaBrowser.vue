@@ -1,61 +1,150 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue'
+import {computed,onBeforeUnmount,ref,watch} from 'vue'
 import {request} from '../../../shared/api/client'
-import {draftsFromNodes} from '../opcuaBrowse'
+import AppModal from '../../../components/ui/AppModal.vue'
+import {pointDraftFromNode} from '../opcuaBrowse'
+
 type Node = {nodeId:string;browseName:string;displayName:string;nodeClass:string;namespaceUri?:string}
 const props=defineProps<{connectionId:string;connectionName:string}>()
 const emit=defineEmits<{'close':[];'created':[]}>()
-const nodes=ref<Node[]>([]), selected=ref<Set<string>>(new Set()), root=ref('i=85'), depth=ref(2), limit=ref(200), pointType=ref('float64')
-const busy=ref(false), error=ref(''), notice=ref(''), skipped=ref(0), truncated=ref(false)
+const base='/connections/'+encodeURIComponent(props.connectionId)
+const root=ref('i=85'), full=ref(true), depth=ref(2), limit=ref(200), pointType=ref('float64')
+const nodes=ref<Node[]>([]),selected=ref(new Set<string>()),completed=ref(new Set<string>())
+const task=ref<'browse'|'import'|''>(''),busy=computed(()=>!!task.value)
+const error=ref(''),notice=ref(''),truncated=ref(false),searched=ref(false),filter=ref(''),page=ref(1)
+const perPage=50
+const matches=computed(()=>{
+ const q=filter.value.trim().toLowerCase()
+ return q?nodes.value.filter(n=>[n.nodeId,n.browseName,n.displayName].some(v=>v?.toLowerCase().includes(q))):nodes.value
+})
+const pages=computed(()=>Math.max(1,Math.ceil(matches.value.length/perPage)))
+const visible=computed(()=>matches.value.slice((page.value-1)*perPage,page.value*perPage))
+const eligible=computed(()=>matches.value.filter(n=>!completed.value.has(n.nodeId)))
+const count=computed(()=>eligible.value.filter(n=>selected.value.has(n.nodeId)).length)
+const allChecked=computed(()=>count.value>0&&count.value===eligible.value.length)
+function clearResults(){
+ nodes.value=[];selected.value.clear();completed.value.clear();filter.value='';page.value=1
+ notice.value=error.value='';searched.value=truncated.value=false
+}
+watch(filter,()=>{page.value=1})
+watch([root,full,depth,limit],clearResults,{flush:'sync'})
+let pending:AbortController|undefined
+onBeforeUnmount(()=>pending?.abort())
+function close(){
+ if(task.value==='import')return
+ pending?.abort()
+ emit('close')
+}
 async function browse(){
  if(busy.value)return
- busy.value=true;error.value='';notice.value=''
+ clearResults()
+ task.value='browse'
+ pending=new AbortController()
  try{
-  const result=await request<{nodes:Node[];truncated:boolean}>('/connections/'+encodeURIComponent(props.connectionId)+'/browse','POST',{nodeId:root.value.trim(),depth:depth.value,limit:limit.value})
-  nodes.value=Array.isArray(result.nodes)?result.nodes:[];selected.value=new Set();truncated.value=!!result.truncated
-  notice.value=nodes.value.length?'已浏览 '+nodes.value.length+' 个节点':'没有可显示的子节点'
- }catch(e){error.value=e instanceof Error?e.message:'浏览失败';nodes.value=[]}finally{busy.value=false}
+  const data=await request<{nodes:Node[];truncated:boolean}>(base+'/browse','POST',
+   {nodeId:root.value.trim(),all:full.value,...(full.value?{}:{depth:depth.value,limit:limit.value})},pending.signal)
+  const seen=new Set<string>()
+  nodes.value=(data.nodes??[]).filter(n=>{
+   if(!n.nodeId||!['NodeClassVariable','Variable'].includes(n.nodeClass)||seen.has(n.nodeId))return false
+   seen.add(n.nodeId)
+   return true
+  })
+  searched.value=true
+  truncated.value=!!data.truncated
+ }catch(e){error.value=e instanceof Error?e.message:'浏览失败'}
+ finally{task.value='';pending=undefined}
 }
-function toggle(nodeId:string){const next=new Set(selected.value);if(next.has(nodeId))next.delete(nodeId);else next.add(nodeId);selected.value=next}
-const selectedNodes=computed(()=>nodes.value.filter(node=>selected.value.has(node.nodeId)))
-const canCreate=computed(()=>!busy.value&&selected.value.size>0&&selected.value.size<=100)
-async function createSelected(){
- if(!canCreate.value)return
- busy.value=true;error.value='';notice.value='';skipped.value=0
- const {drafts,skipped:skippedNodes}=draftsFromNodes(selectedNodes.value,pointType.value)
- let created=0;const failures:string[]=[]
- for(const draft of drafts){
-  try{await request('/points','POST',{connectionId:props.connectionId,...draft});created++}
-  catch(e){failures.push((draft as {code:string}).code+': '+(e instanceof Error?e.message:'创建失败'))}
- }
- skipped.value=skippedNodes.length
- notice.value='已创建 '+created+' 个测点'+(failures.length?'；失败 '+failures.length+' 个':'')
- if(failures.length)error.value=failures.slice(0,3).join('；')
- if(created)emit('created')
- busy.value=false
+function toggleAll(){
+ const checked=allChecked.value
+ const next=new Set(selected.value)
+ for(const n of eligible.value)checked?next.delete(n.nodeId):next.add(n.nodeId)
+ selected.value=next
+}
+async function importSelected(){
+ if(busy.value||!selected.value.size)return
+ const chosen=nodes.value.filter(n=>selected.value.has(n.nodeId))
+ const used=new Set<string>()
+ const rows=chosen.map(n=>({id:n.nodeId,draft:pointDraftFromNode(n,pointType.value,used)}))
+ if(rows.some(r=>!r.draft)){error.value='点位地址无效，请重新浏览';return}
+ task.value='import';error.value=''
+ let created=0,skipped=0
+ const progress=()=>{notice.value='已处理 '+(created+skipped)+' / '+rows.length+'，新增 '+created+'，已存在 '+skipped}
+ progress()
+ pending=new AbortController()
+ try{
+  for(let i=0;i<rows.length;i+=100){
+   const batch=rows.slice(i,i+100)
+   const items=batch.map(row=>{
+    const {code,name,type,source}=row.draft!
+    return {code,name,type,source}
+   })
+   const result=await request<{created:number;skipped:number}>(base+'/import-points','POST',{items},pending.signal)
+   if(result.created+result.skipped!==batch.length)throw Error('导入结果需要核对')
+   created+=result.created;skipped+=result.skipped
+   for(const row of batch){completed.value.add(row.id);selected.value.delete(row.id)}
+   progress()
+  }
+ }catch(e){error.value=(e instanceof Error?e.message:'导入失败')+'。未确认的点位已保留，可重试。'}
+ finally{task.value='';pending=undefined;emit('created')}
 }
 </script>
 <template>
- <section class="panel">
-  <div class="panel-head"><h2>OPC UA 节点浏览：{{connectionName}}</h2><button type="button" class="outline" :disabled="busy" @click="emit('close')">关闭</button></div>
-  <p class="sub">仅使用只读 Browse 服务；根节点留空默认 i=85（Objects）。批量创建前请选择测点类型，创建后可在测点管理中调整。</p>
-  <form class="inline-form" @submit.prevent="browse">
-   <label>根节点<input v-model.trim="root" maxlength="2048" placeholder="i=85"></label>
-   <label>深度<input v-model.number="depth" type="number" min="1" max="5" required></label>
-   <label>数量上限<input v-model.number="limit" type="number" min="1" max="500" required></label>
-   <button class="primary" :disabled="busy">{{busy?'浏览中…':'浏览'}}</button>
-  </form>
-  <p v-if="truncated" class="alert warning" role="status">结果已达到数量上限并截断，请缩小根节点范围或降低深度。</p>
-  <p v-if="notice" class="alert success" role="status">{{notice}}</p>
-  <p v-if="error" class="alert error" role="alert">{{error}}</p>
-  <div class="table-wrap" v-if="nodes.length"><table><thead><tr><th>选择</th><th>NodeID</th><th>BrowseName</th><th>显示名</th><th>节点类别</th></tr></thead><tbody><tr v-for="node in nodes" :key="node.nodeId"><td><input type="checkbox" :checked="selected.has(node.nodeId)" :aria-label="'选择 '+node.browseName" @change="toggle(node.nodeId)"></td><td><code>{{node.nodeId}}</code></td><td>{{node.browseName}}</td><td>{{node.displayName}}</td><td>{{node.nodeClass}}</td></tr></tbody></table></div>
-  <p v-else-if="!busy" class="sub" role="status">尚未浏览节点。</p>
-  <div class="inline-form">
-   <label>测点类型<select v-model="pointType"><option value="float64">float64</option><option value="float32">float32</option><option value="int32">int32</option><option value="int64">int64</option><option value="bool">bool</option><option value="text">text</option></select></label>
-   <button class="primary" :disabled="!canCreate">{{busy?'创建中…':'批量创建测点（' + selected.size + '）'}}</button>
-   <span class="sub">已选 {{selected.size}} 个；超过 100 个请分批。</span>
+ <AppModal :label="'OPC UA 点位导入 · '+connectionName" @dismiss="close">
+  <div class="modal-card opc-browser">
+   <header><h2>OPC UA 点位导入 · {{connectionName}}</h2><button class="text-button" :disabled="task==='import'" @click="close">关闭</button></header>
+   <div class="opc-content">
+    <form class="inline-form" @submit.prevent="browse">
+     <label class="root">根节点<input v-model.trim="root" :disabled="busy" maxlength="2048" placeholder="i=85"></label>
+     <label>浏览范围<select v-model="full" :disabled="busy"><option :value="true">全部层级</option><option :value="false">指定深度</option></select></label>
+     <template v-if="!full">
+      <label>深度<input v-model.number="depth" :disabled="busy" type="number" min="1" max="5" required></label>
+      <label>数量上限<input v-model.number="limit" :disabled="busy" type="number" min="1" max="500" required></label>
+     </template>
+     <button class="primary" :disabled="busy">{{task==='browse'?'浏览中…':'浏览节点'}}</button>
+    </form>
+    <p v-if="truncated" class="alert warning" role="alert">只返回了部分节点，请指定更小的根节点范围后继续浏览。</p>
+    <p v-if="error" class="alert error" role="alert">{{error}}</p>
+    <template v-if="nodes.length">
+     <div class="batch-row">
+      <input type="search" v-model="filter" aria-label="搜索点位" placeholder="搜索名称或 NodeID">
+      <button class="outline" :disabled="busy||!eligible.length" @click="toggleAll">{{allChecked?'取消全选':filter.trim()?'全选筛选结果':truncated?'全选已加载':'全选全部点位'}}（{{eligible.length}}）</button>
+      <button class="text-button" :disabled="busy||!selected.size" @click="selected.clear()">清空选择</button>
+     </div>
+     <div class="table-wrap"><table>
+      <thead><tr><th><input type="checkbox" aria-label="全选点位" :checked="allChecked" :indeterminate="count>0&&!allChecked" :disabled="busy||!eligible.length" @change="toggleAll"></th><th>显示名称</th><th>浏览名称</th><th>NodeID</th></tr></thead>
+      <tbody>
+       <tr v-for="node in visible" :key="node.nodeId" :class="{picked:selected.has(node.nodeId)}">
+        <td><span v-if="completed.has(node.nodeId)" class="tag good">已处理</span><input v-else type="checkbox" :checked="selected.has(node.nodeId)" :disabled="busy" :aria-label="'选择 '+node.browseName" @change="selected.has(node.nodeId)?selected.delete(node.nodeId):selected.add(node.nodeId)"></td>
+        <td>{{node.displayName||node.browseName}}</td><td>{{node.browseName}}</td><td><code>{{node.nodeId}}</code></td>
+       </tr>
+       <tr v-if="!matches.length"><td class="empty" colspan="4">没有匹配的点位</td></tr>
+      </tbody>
+     </table></div>
+     <div class="batch-row pager"><span>共 {{matches.length}} 个点位</span><button class="outline" :disabled="page<=1" @click="page--">上一页</button>{{page}} / {{pages}}<button class="outline" :disabled="page>=pages" @click="page++">下一页</button></div>
+    </template>
+    <p v-else-if="!busy&&!error" class="empty">{{searched?'未找到变量点位':'浏览节点后可全选或勾选点位'}}</p>
+   </div>
+   <footer><label>测点类型 <select v-model="pointType" :disabled="busy"><option v-for="t in ['float64','float32','int32','int64','bool','text']" :key="t">{{t}}</option></select></label>
+    <span role="status" class="sub">{{notice}}</span><button class="primary" :disabled="busy||!selected.size" @click="importSelected">{{task==='import'?'导入中…':'导入所选（'+selected.size+'）'}}</button>
+   </footer>
   </div>
-  <p v-if="skipped" class="sub" role="status">有 {{skipped}} 个节点缺少 NodeID 或名称，已跳过。</p>
- </section>
+ </AppModal>
 </template>
-<style scoped>.panel .inline-form{margin:12px 0}code{font-size:12px}.alert{margin:12px 0}</style>
+<style scoped>
+.opc-browser{width:min(900px,100%);max-height:90dvh;overflow:auto}
+.opc-browser header,.opc-browser footer{flex:none;flex-wrap:wrap;align-items:center}
+.opc-browser h2{overflow-wrap:anywhere;font-size:16px}
+.opc-content{padding:16px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow:auto}
+.opc-content :is(form,p,.table-wrap){margin:0}
+.inline-form,.batch-row{display:flex;flex-wrap:wrap;gap:8px}
+.batch-row{align-items:center}
+.pager{justify-content:flex-end}
+.pager span{margin-right:auto}
+.root,.batch-row input{flex:1;min-width:150px}
+input[type=number]{width:90px}
+.table-wrap{max-height:42vh;overflow:auto}
+th{position:sticky;top:0;background:white;z-index:1}
+td{max-width:320px;overflow-wrap:anywhere;white-space:normal}
+.picked{background:var(--c-primary-soft)}
+input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--c-primary)}
+</style>

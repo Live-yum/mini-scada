@@ -20,8 +20,8 @@ export function preparePlacement(key:string, items:Item[]):Placement {
 
 export function clickOrigin(plan:Placement,p:Position):Position {
   if(plan.key==='text')return {x:p.x,y:p.y-plan.height/2}
-  if(!['rect','ellipse','node','rounded','triangle','hexagon','star','sector'].includes(plan.key))return p
-  return {x:p.x-plan.width/2,y:p.y-plan.height/2}
+  // Hover, click and drag share the same corner, including across the drag threshold.
+  return p
 }
 
 export function placeItems(plan:Placement, start:Position, end?:Position, constrain=false):Item[] {

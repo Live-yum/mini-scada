@@ -15,17 +15,13 @@ import (
 	"github.com/gopcua/opcua/ua"
 )
 
-// Options explicitly enables the anonymous SecurityPolicy None mode. This is
-// intended only for isolated networks and must never be silently selected.
-// AuthMode selects the session authentication: ""/"none" for anonymous, or
-// "username" for username/password. Note that with SecurityPolicy None the
-// password is sent without transport encryption; username/password over a
-// secure policy is a separate, not-yet-implemented capability.
+// Options separates channel security from session identity. Plaintext password transmission requires explicit consent.
 type Options struct {
-	Endpoint      string `json:"endpoint"`
-	TimeoutMS     int    `json:"timeoutMs"`
-	AllowInsecure bool   `json:"allowInsecure"`
-	AuthMode      string `json:"authMode,omitempty"`
+	Endpoint                 string `json:"endpoint"`
+	TimeoutMS                int    `json:"timeoutMs"`
+	AllowInsecure            bool   `json:"allowInsecure"`
+	AllowUnencryptedPassword bool   `json:"allowUnencryptedPassword,omitempty"`
+	AuthMode                 string `json:"authMode,omitempty"`
 	// SampleMode is "poll" (default) or "subscription". It is accepted here so
 	// the same connection options round-trip through validation and the collector.
 	SampleMode string `json:"sampleMode,omitempty"`
@@ -41,7 +37,7 @@ type Options struct {
 	// A secure channel additionally requires SecurityPolicy and a pinned server
 	// certificate fingerprint (ServerCertFingerprint) plus a client identity.
 	SecurityMode string `json:"securityMode,omitempty"`
-	// SecurityPolicy is the asymmetric policy, currently only Basic256Sha256.
+	// SecurityPolicy is the asymmetric policy, as advertised by the server.
 	SecurityPolicy string `json:"securityPolicy,omitempty"`
 	// ServerCertFingerprint is the SHA-256 (hex, 64 chars) of the trusted server
 	// certificate. It is the trust anchor: a mismatched or changed server
@@ -98,11 +94,13 @@ func ValidateOptions(o Options) error {
 	}
 	switch o.AuthMode {
 	case "", "none":
+	case "certificate":
+		if strings.EqualFold(o.SecurityMode, "none") || o.SecurityMode == "" {
+			return errors.New("certificate authentication requires a secure channel")
+		}
 	case "username":
-		// Username/password must never be sent on a Sign-only or None channel;
-		// exploit tools can recover the password from a signed-only session.
-		if strings.ToLower(strings.TrimSpace(o.SecurityMode)) != "signandencrypt" {
-			return errors.New("username authentication requires SignAndEncrypt")
+		if !strings.EqualFold(o.SecurityMode, "signAndEncrypt") && !o.AllowUnencryptedPassword {
+			return errors.New("unencrypted password requires explicit consent")
 		}
 	default:
 		return errors.New("invalid OPC UA auth mode")
@@ -131,8 +129,8 @@ func ValidateOptions(o Options) error {
 		}
 		return nil
 	}
-	if !strings.EqualFold(o.SecurityPolicy, "Basic256Sha256") {
-		return errors.New("secure channel requires SecurityPolicy Basic256Sha256")
+	if !supportedPolicy(ua.FormatSecurityPolicyURI(o.SecurityPolicy)) {
+		return errors.New("unsupported OPC UA security policy")
 	}
 	if e := validFingerprint(o.ServerCertFingerprint); e != nil {
 		return e
@@ -152,17 +150,17 @@ func ValidateOptions(o Options) error {
 // validCredentials rejects a credential/mode mismatch before any network call.
 func validCredentials(o Options, credentials *Credentials) error {
 	_, secure, _ := securityModeValue(o.SecurityMode)
+	if o.AuthMode == "username" && !strings.EqualFold(o.SecurityMode, "signAndEncrypt") && !o.AllowUnencryptedPassword {
+		return errors.New("unencrypted password requires explicit consent")
+	}
 	if !secure {
-		if o.AuthMode == "" || o.AuthMode == "none" {
-			if credentials != nil {
-				return errors.New("credentials supplied without auth mode")
-			}
+		if o.AuthMode == "username" && o.AllowInsecure && credentials != nil && credentials.Username != "" && credentials.Password != "" && credentials.ClientKeyPEM == "" {
 			return nil
 		}
-		return errors.New("username authentication requires SignAndEncrypt")
-	}
-	if o.AuthMode == "username" && strings.ToLower(strings.TrimSpace(o.SecurityMode)) != "signandencrypt" {
-		return errors.New("username authentication requires SignAndEncrypt")
+		if (o.AuthMode == "" || o.AuthMode == "none") && credentials == nil {
+			return nil
+		}
+		return errors.New("invalid OPC UA credentials")
 	}
 	if credentials == nil || credentials.ClientKeyPEM == "" {
 		return errors.New("OPC UA client key unavailable")
@@ -187,7 +185,23 @@ func newClient(o Options, credentials *Credentials) (*client.Client, error) {
 		return newSecureClient(o, credentials)
 	}
 	if o.AuthMode == "username" {
-		return nil, errors.New("username authentication requires SignAndEncrypt")
+		if err := validCredentials(o, credentials); err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(o.TimeoutMS)*time.Millisecond)
+		defer cancel()
+		eps, err := client.GetEndpoints(ctx, o.Endpoint, client.AutoReconnect(false))
+		if err != nil {
+			return nil, err
+		}
+		ep, err := client.SelectEndpoint(eps, "None", ua.MessageSecurityModeNone)
+		if err != nil {
+			return nil, err
+		}
+		if err = selectIdentity(ep, ua.UserTokenTypeUserName, o.AllowUnencryptedPassword); err != nil {
+			return nil, err
+		}
+		return client.NewClient(o.Endpoint, client.SecurityFromEndpoint(ep, ua.UserTokenTypeUserName), client.AuthUsername(credentials.Username, credentials.Password), client.AutoReconnect(false))
 	}
 	return client.NewClient(o.Endpoint, client.SecurityMode(ua.MessageSecurityModeNone), client.SecurityPolicy("None"), client.AuthAnonymous())
 }

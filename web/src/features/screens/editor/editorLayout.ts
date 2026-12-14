@@ -27,8 +27,8 @@ export const BOTTOM_MIN: number = 120, BOTTOM_MAX: number = 420
 export const CENTER_MIN: number = 360, RAIL_WIDTH: number = 30
 // Default desktop panel widths.
 // panel sizes remain authoritative; narrow windows still use fitLayoutToWindow.
-// Keep more rows visible in the lower object panel at a 1280×720 workspace.
-export const DEFAULT_LAYOUT: PanelLayout = { left: 270, right: 360, bottom: 300, collapsedLeft: false, collapsedRight: false, collapsedBottom: false }
+// Reserve the rest of the inspector for property rows.
+export const DEFAULT_LAYOUT: PanelLayout = { left: 270, right: 360, bottom: 120, collapsedLeft: false, collapsedRight: false, collapsedBottom: false }
 
 export function clampLayoutValue(value: unknown, min: number, max: number, fallback: number): number {
   const numeric = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback

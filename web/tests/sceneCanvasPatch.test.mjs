@@ -709,3 +709,37 @@ test('runtime tap arbitration suppresses implicit single selection on double cli
   assert.equal(seen.length,2,'a removed node never delivers a queued selection')
  }finally{vi.useRealTimers()}
 })
+
+test('zoom selects the anchored raster immediately and a pure pan repaints synchronously',async()=>{
+ const environment=fakeEnvironment()
+ const model={...buildSceneModel(patchScene,samplesA,true),width:4000,height:3000}
+ const zoom=ref(1),root=new TestNode('root')
+ const viewport={fit:'none',overflow:'auto',align:'center'}
+ const Host=defineComponent({setup(){return()=>h(SceneCanvas,{model,label:'zoom',zoom:zoom.value,viewport,
+  onViewportChange(){
+   if(zoom.value===2)Object.assign(root.children[0],{scrollLeft:3100,scrollTop:2100})
+  },
+ })}})
+ const app=renderer.createApp(Host)
+ try{
+  app.mount(root)
+  const surface=root.children[0]
+  Object.assign(surface,{clientWidth:800,clientHeight:600})
+  await settle(environment)
+  zoom.value=2
+  await settle(environment)
+  const canvas=globalThis.__leaferLast
+  const raster=canvas.options.view
+  assert.equal(raster.style.left,'2944px')
+  assert.equal(raster.style.top,'1920px')
+  let painted
+  canvas.forceRender=(_,sync)=>{if(sync)painted=[canvas.x,canvas.y]}
+  surface.scrollLeft=3700
+  surface.props.onScrollPassive({currentTarget:surface})
+  await settle(environment)
+  assert.deepEqual(painted,[-3456,-1920])
+ }finally{
+  app.unmount()
+  environment.restore()
+ }
+})

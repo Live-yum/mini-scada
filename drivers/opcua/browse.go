@@ -31,16 +31,26 @@ func Browse(ctx context.Context, o Options, root string, depth, limit int) ([]Br
 
 // BrowseWithCredentials browses with the configured session authentication.
 func BrowseWithCredentials(ctx context.Context, o Options, credentials *Credentials, root string, depth, limit int) ([]BrowseNode, bool, error) {
+	return walkNodes(ctx, o, credentials, root, depth, limit, false)
+}
+
+// BrowseVariables traverses object folders in one session, independent of the
+// interactive browser's depth/page. Never silently claim a partial tree is complete.
+func BrowseVariables(ctx context.Context, o Options, credentials *Credentials, root string) ([]BrowseNode, bool, error) {
+	return walkNodes(ctx, o, credentials, root, 0, 10000, true)
+}
+
+func walkNodes(ctx context.Context, o Options, credentials *Credentials, root string, depth, limit int, all bool) ([]BrowseNode, bool, error) {
 	if e := ValidateOptions(o); e != nil {
 		return nil, false, e
 	}
 	if e := validCredentials(o, credentials); e != nil {
 		return nil, false, e
 	}
-	if depth < 1 || depth > 5 {
+	if !all && (depth < 1 || depth > 5) {
 		return nil, false, errors.New("browse depth must be 1..5")
 	}
-	if limit < 1 || limit > 500 {
+	if !all && (limit < 1 || limit > 500) {
 		return nil, false, errors.New("browse limit must be 1..500")
 	}
 	start := ua.NewNumericNodeID(0, 85)
@@ -58,7 +68,11 @@ func BrowseWithCredentials(ctx context.Context, o Options, credentials *Credenti
 		}
 		start = parsed
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(o.TimeoutMS)*time.Millisecond)
+	timeout := time.Duration(o.TimeoutMS) * time.Millisecond
+	if all && timeout < 60*time.Second {
+		timeout = 60 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	c, e := newClient(o, credentials)
 	if e != nil {
@@ -83,7 +97,7 @@ func BrowseWithCredentials(ctx context.Context, o Options, credentials *Credenti
 	queue := []pending{{id: start, depth: 0}}
 	visited := map[string]bool{start.String(): true}
 	nodes := make([]BrowseNode, 0, limit)
-	truncated := false
+	truncated, incomplete := false, false
 	for len(queue) > 0 {
 		if e := ctx.Err(); e != nil {
 			return nil, false, e
@@ -92,8 +106,11 @@ func BrowseWithCredentials(ctx context.Context, o Options, credentials *Credenti
 		queue = queue[1:]
 		refs, e := c.Node(current.id).References(ctx, id.HierarchicalReferences, ua.BrowseDirectionForward, ua.NodeClassUnspecified, true)
 		if e != nil {
-			if current.depth == 0 {
+			if current.depth == 0 || ctx.Err() != nil {
 				return nil, false, e
+			}
+			if all {
+				incomplete = true
 			}
 			continue
 		}
@@ -106,7 +123,7 @@ func BrowseWithCredentials(ctx context.Context, o Options, credentials *Credenti
 				continue
 			}
 			visited[key] = true
-			if len(nodes) >= limit {
+			if len(nodes) >= limit || (all && len(visited) > 50001) {
 				truncated = true
 				break
 			}
@@ -124,11 +141,13 @@ func BrowseWithCredentials(ctx context.Context, o Options, credentials *Credenti
 			if ref.TypeDefinition != nil && ref.TypeDefinition.NodeID != nil {
 				node.TypeDef = ref.TypeDefinition.NodeID.String()
 			}
-			nodes = append(nodes, node)
+			if !all || ref.NodeClass == ua.NodeClassVariable {
+				nodes = append(nodes, node)
+			}
 			// Only objects are traversed: variables are leaves that may still
 			// hold children in some servers, but following them explodes the
 			// budget without helping point selection.
-			if ref.NodeClass == ua.NodeClassObject && current.depth+1 < depth {
+			if ref.NodeClass == ua.NodeClassObject && (all || current.depth+1 < depth) {
 				queue = append(queue, pending{id: ref.NodeID.NodeID, depth: current.depth + 1})
 			}
 		}
@@ -136,7 +155,7 @@ func BrowseWithCredentials(ctx context.Context, o Options, credentials *Credenti
 			break
 		}
 	}
-	return nodes, truncated, nil
+	return nodes, truncated || incomplete, nil
 }
 
 // serverNamespaces reads the server namespace array once per session.

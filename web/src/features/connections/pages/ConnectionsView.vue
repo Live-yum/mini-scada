@@ -10,6 +10,7 @@ import RecordEditor from '../../points/components/RecordEditor.vue'
 import ConnectionTemplateImport from '../ConnectionTemplateImport.vue'
 import { formatInZone } from '../../../shared/time/time'
 import { configuredTimeZone } from '../../../shared/time/timeZone'
+import SimulatedPoints from '../components/SimulatedPoints.vue'
 import OpcuaBrowser from '../components/OpcuaBrowser.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
 import {
@@ -34,7 +35,8 @@ const connectionsTotal = ref(0)
 const loading = ref(true)
 const connectionsError = ref('')
 const error = ref('')
-const notice = ref('')
+const tested = ref('')
+const simOpen=ref(false)
 const busy = ref(false)
 const treePage = ref(parseRoutePage(route.query.treePage))
 const treeQuery = ref(routeParam(route.query.treeQ))
@@ -247,6 +249,15 @@ function openSelection() {
   void loadPoints()
   startStatusPolling()
   if (eventTab(tab.value)) void loadLogs()
+}
+function simCreated(){
+  simOpen.value=false
+  pointsSearchInput.value=pointsSearchApplied.value=''
+  pointsPage.value=1
+  if(tab.value==='points')syncPointsQuery()
+  else switchTab('points')
+  refreshDetail()
+  void loadConnections()
 }
 function refreshDetail() {
   if (!selectedId.value) return
@@ -515,19 +526,18 @@ async function refreshAll() {
   if (selectedId.value) refreshDetail()
 }
 async function toggle(c: Conn) {
-  busy.value = true; error.value = ''; notice.value = ''
+  busy.value = true; error.value = ''; tested.value = ''
   try {
     await request('/connections/' + encodeURIComponent(c.id) + '/' + (c.enabled ? 'stop' : 'start'), 'POST', {})
     await loadConnections()
     if (selectedId.value === c.id) refreshDetail()
-    notice.value = c.enabled ? '连接已停止' : '连接已启动'
   } catch (e) { msg(e) } finally { busy.value = false }
 }
 async function testConnection(c: Conn) {
-  busy.value = true; error.value = ''; notice.value = ''
+  busy.value = true; error.value = ''; tested.value = ''
   try {
     const result = await request<{ ok: boolean; detail: string }>('/connections/' + encodeURIComponent(c.id) + '/test', 'POST', {})
-    if (result.ok) notice.value = '连接「' + c.name + '」连通性测试通过（只读探测，未写入设备）'
+    if (result.ok) tested.value=c.id
     else error.value = '连接「' + c.name + '」测试失败：' + (result.detail || '未知原因')
   } catch (e) { msg(e) } finally { busy.value = false }
 }
@@ -538,15 +548,13 @@ async function restart(c: Conn) {
     await request('/connections/' + encodeURIComponent(c.id) + '/restart', 'POST', {})
     await loadConnections()
     if (selectedId.value === c.id) refreshDetail()
-    notice.value = '连接已重启'
   } catch (e) { msg(e) } finally { busy.value = false }
 }
 async function duplicate(c: Conn) {
   busy.value = true
   try {
-    const copy = await request<{ name: string }>('/connections/' + encodeURIComponent(c.id) + '/duplicate', 'POST', {})
+    await request<{ name: string }>('/connections/' + encodeURIComponent(c.id) + '/duplicate', 'POST', {})
     await loadConnections()
-    notice.value = '已复制为「' + copy.name + '」（未复制密钥，默认停止）'
   } catch (e) { msg(e) } finally { busy.value = false }
 }
 async function remove(c: Conn) {
@@ -557,7 +565,6 @@ async function remove(c: Conn) {
     if(savedChannel?.id===c.id)savedChannel=undefined
     if (selectedId.value === c.id) goAllConnections()
     await loadConnections()
-    notice.value = '连接已删除'
   } catch (e) { msg(e) } finally { removingId.value = ''; busy.value = false }
 }
 
@@ -566,7 +573,7 @@ const defaultNetwork = () => ({ host: '127.0.0.1', port: 502, timeoutMs: 3000, e
 const defaultRTU = () => ({ serialPort: '', baudRate: 9600, dataBits: 8, parity: 'none', stopBits: 1, timeoutMs: 1000, frameDelayMs: 0 })
 const defaultHTTP = () => ({ url: 'https://', method: 'GET', body: '', timeoutMs: 3000, allowInsecure: false, caPem: '' })
 const defaultMQTT = () => ({ broker: 'tcp://127.0.0.1:1883', timeoutMs: 3000, qos: 0, maxPoints: 1000, maxMessagesPerSecond: 1000, allowInsecure: false, caPem: '', clientId: '', keepaliveSec: 60, cleanSession: true })
-const defaultOPCUASecurity = () => ({ mode: 'insecure', fingerprint: '', clientCertPem: '', serverCrlPem: '', serverCaCertPem: '' })
+const defaultOPCUASecurity = () => ({ mode: 'none', auth:'none', policy:'Basic256Sha256', username:'',password:'',clientKey:'',plain:false, fingerprint: '', clientCertPem: '', serverCrlPem: '', serverCaCertPem: '' })
 const connection = reactive({ name: '', groupName: '', description: '', protocol: '', options: defaultNetwork() })
 const rtuOptions = reactive(defaultRTU())
 const httpOptions = reactive(defaultHTTP())
@@ -574,6 +581,16 @@ const httpHeaders = ref('')
 const httpCidrs = ref('127.0.0.1/32')
 const mqttOptions = reactive(defaultMQTT())
 const opcuaSecurity = reactive(defaultOPCUASecurity())
+watch(()=>opcuaSecurity.auth,(auth)=>{
+  if(auth!=='username'){opcuaSecurity.username='';opcuaSecurity.password=''}
+  if(auth!=='none' && opcuaSecurity.mode==='none')opcuaSecurity.mode='signAndEncrypt'
+  opcuaSecurity.plain=false
+})
+watch(()=>opcuaSecurity.mode,(mode)=>{
+  opcuaSecurity.plain=false
+  connection.options.allowInsecure=false
+  if(mode==='none')opcuaSecurity.clientKey=''
+})
 const connectionForm = ref<HTMLFormElement|null>(null)
 function clearProtocolOptions() {
   Object.assign(connection.options, defaultNetwork())
@@ -661,31 +678,44 @@ function connectionOptions() {
     }
     case 'opcua': {
       const {endpoint, timeoutMs, sampleMode, allowInsecure} = connection.options
-      const visible = {endpoint, timeoutMs, sampleMode}
-      return opcuaSecurity.mode === 'secure'
-        ? {...visible, allowInsecure:false, securityMode:'signAndEncrypt', securityPolicy:'Basic256Sha256',
-          serverCertFingerprint:opcuaSecurity.fingerprint.trim().toLowerCase(), clientCertPem:opcuaSecurity.clientCertPem,
-          serverCrlPem:opcuaSecurity.serverCrlPem, serverCaCertPem:opcuaSecurity.serverCaCertPem}
-        : {...visible, allowInsecure}
+      const o=opcuaSecurity
+      const visible = {endpoint,timeoutMs,sampleMode,...(o.auth!=='none'?{authMode:o.auth}:{}),
+        ...(o.auth==='username'&&o.mode!=='signAndEncrypt'?{allowUnencryptedPassword:o.plain}:{})}
+      if(o.mode==='none')return {...visible,allowInsecure:o.auth==='username'?o.plain:allowInsecure}
+      return {...visible,allowInsecure:false,securityMode:o.mode,securityPolicy:o.policy,
+        serverCertFingerprint:o.fingerprint.trim().toLowerCase(),clientCertPem:o.clientCertPem,
+        serverCrlPem:o.serverCrlPem,serverCaCertPem:o.serverCaCertPem}
     }
     default: throw new Error('请选择协议')
   }
 }
 async function createConnection() {
   if (busy.value || !connection.protocol || !connection.name || connectionForm.value?.reportValidity?.() === false) return
-  busy.value = true; error.value = ''; notice.value = ''
+  busy.value = true; error.value = ''; tested.value = ''
   try {
     const options = connectionOptions()
-    await request('/connections', 'POST', { name: connection.name, groupName: connection.groupName, description: connection.description, protocol: connection.protocol, options })
+    const isOPC=connection.protocol==='opcua'
+    const sim=connection.protocol==='simulator'
+    const o=opcuaSecurity
+    const credentials=isOPC&&(o.auth==='username'||o.mode!=='none')?{username:o.username,password:o.password,clientKey:o.clientKey}:undefined
+    const created=await request<{id:string}>('/connections', 'POST', { name: connection.name, groupName: connection.groupName, description: connection.description, protocol: connection.protocol, options,credentials })
     createOpen.value = false
     resetCreate()
     await loadConnections()
-    notice.value = '连接已创建'
+    if((isOPC||sim)&&created?.id){
+      showList.value=false
+      await router.push({path:'/connections/'+encodeURIComponent(created.id),query:{channelTab:sim?'points':'browse'}})
+      browsing.value=isOPC
+      simOpen.value=sim
+    }
   } catch (e) { msg(e) } finally { busy.value = false }
 }
 
 watch(selectedId, (id, previous) => {
   if (id === previous) return
+  browsing.value=false
+  simOpen.value=false
+  tested.value=''
   openSelection()
 })
 onMounted(async () => {
@@ -721,11 +751,10 @@ onUnmounted(() => {
       </div>
     </div>
     <dialog ref="importDialog" class="iot-dialog access-import" aria-labelledby="import-title">
-      <header><h2 id="import-title">导入通道</h2><button type="button" class="iot-icon" aria-label="关闭导入通道" @click="importDialog?.close()"><Close /></button></header>
+      <header><h2 id="import-title">通道模板导入（Modbus TCP）</h2><button type="button" class="iot-icon" aria-label="关闭导入通道" @click="importDialog?.close()"><Close /></button></header>
       <ConnectionTemplateImport @committed="loadConnections" />
     </dialog>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
-    <div v-if="notice" class="alert success">{{ notice }}<button class="text-button" @click="notice = ''">关闭</button></div>
     <div class="split iot-split access-workspace">
       <aside v-show="treeOpen" id="channel-tree" class="pane-tree" aria-label="连接树">
         <div class="pane-head"><strong>通道列表</strong><span>
@@ -762,11 +791,12 @@ onUnmounted(() => {
                 <p v-if="status?.lastTransition" class="sub channel-transition">最近变化 {{formatTime(status.lastTransition.timeMs)}}</p>
               </div>
               <div class="panel-tools">
-                <button class="outline" :disabled="busy" @click="testConnection(selected)">测试</button>
+                <button class="outline" :disabled="busy" @click="testConnection(selected)">{{ tested===selected.id ? "通过" : "测试" }}</button>
                 <div class="channel-operation-group" role="group" aria-label="采集启停">
                 <button class="outline" :disabled="busy" @click="toggle(selected)">{{ selected.enabled ? '停止' : '启动' }}</button>
                 <button class="outline" :disabled="busy || !selected.enabled" @click="restart(selected)">重启</button>
                 </div>
+                <button v-if="selected.protocol==='simulator'" class="primary" @click="simOpen=true">批量创建模拟点</button>
                 <button v-if="selected.protocol === 'opcua'" class="outline" @click="browsing = true">浏览节点</button>
                 <button class="outline" :disabled="busy" @click="editing = selected.id">编辑</button>
                 <button class="outline" :disabled="busy" @click="duplicate(selected)">复制</button>
@@ -878,8 +908,8 @@ onUnmounted(() => {
                 <p v-if="tab === 'logs'" class="sub">记录通道状态事件，不是测点历史。</p>
               </template>
               <template v-else-if="tab === 'browse'">
-                <p class="sub">浏览节点仅对 OPC UA 连接可用，用于发现可只读采集的节点。</p>
-                <button class="outline" @click="browsing = true">打开节点浏览器</button>
+                <p class="sub">浏览 OPC UA 变量，批量导入点位。</p>
+                <button class="outline" @click="browsing = true">批量导入点位</button>
               </template>
             </div>
           </section>
@@ -905,7 +935,7 @@ onUnmounted(() => {
                   <td><span :class="c.enabled ? 'tag good' : 'tag'">{{ c.enabled ? '已启用' : '已停止' }}</span></td>
                   <td><span :class="stateTag(c)">{{ stateText(c) }}</span></td>
                   <td class="sub">{{ c.description || '—' }}</td>
-                  <td><button class="text-button" :disabled="busy" @click="toggle(c)">{{ c.enabled ? '停止' : '启动' }}</button> <button class="text-button" :disabled="busy" @click="testConnection(c)">测试</button> <button class="text-button" @click="editing = c.id">编辑</button></td>
+                  <td><button class="text-button" :disabled="busy" @click="toggle(c)">{{ c.enabled ? '停止' : '启动' }}</button> <button class="text-button" :disabled="busy" @click="testConnection(c)">{{ tested===c.id ? "通过" : "测试" }}</button> <button class="text-button" @click="editing = c.id">编辑</button></td>
                 </tr>
                 <tr v-if="!connections.length"><td colspan="7" class="empty">{{ loading ? '正在读取…' : connectionsError ? '连接列表读取失败：' + connectionsError : '暂无连接，点击右上角新建连接' }}</td></tr>
               </tbody>
@@ -915,7 +945,8 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <OpcuaBrowser v-if="browsing && selected" :connection-id="selected.id" :connection-name="selected.name" @close="browsing = false" @created="loadConnections" />
+    <SimulatedPoints v-if="simOpen && selected?.protocol==='simulator'" :key="selected.id" :connection-id="selected.id" :connection-name="selected.name" :enabled="selected.enabled" @close="simOpen=false" @created="simCreated" />
+    <OpcuaBrowser v-if="browsing && selected?.protocol==='opcua'" :key="selected.id" :connection-id="selected.id" :connection-name="selected.name" @close="browsing = false" @created="refreshDetail();loadConnections()" />
     <RecordEditor v-if="editing" :key="editing" kind="connections" :id="editing" @close="editing = ''" @saved="editing = ''; loadConnections(); if (selectedId) refreshDetail()" />
 
     <AppModal v-if="createOpen" label="新建连接" @dismiss="closeCreate">
@@ -930,7 +961,7 @@ onUnmounted(() => {
                 <option value="simulator">仿真</option>
                 <option value="modbus_tcp">Modbus TCP（只读）</option>
                 <option value="modbus_rtu">Modbus RTU（只读）</option>
-                <option value="opcua">OPC UA（隔离测试）</option>
+                <option value="opcua">OPC UA</option>
                 <option value="mqtt">MQTT</option>
                 <option value="http">HTTP JSON（只读 GET/POST）</option>
               </select>
@@ -955,9 +986,17 @@ onUnmounted(() => {
               <label class="span-2">OPC UA endpoint<input v-model.trim="connection.options.endpoint" required></label>
               <label>超时（毫秒）<input v-model.number="connection.options.timeoutMs" type="number" min="1" max="30000" required></label>
               <label>采样方式<select v-model="connection.options.sampleMode"><option value="poll">显式轮询</option><option value="subscription">订阅通知</option></select></label>
-              <label>通道安全<select v-model="opcuaSecurity.mode"><option value="insecure">匿名无安全策略（仅隔离测试）</option><option value="secure">Basic256Sha256 签名加密（固定服务器证书）</option></select></label>
-              <label v-if="opcuaSecurity.mode === 'insecure'" class="span-2"><span><input v-model="connection.options.allowInsecure" type="checkbox"> 我明确允许匿名无安全策略（仅隔离测试）</span></label>
-              <template v-else>
+              <label>登录方式<select v-model="opcuaSecurity.auth"><option value="none">匿名</option><option value="username">用户名密码</option><option value="certificate">X.509 证书</option></select></label>
+              <label>通道安全<select v-model="opcuaSecurity.mode"><option value="none" :disabled="opcuaSecurity.auth==='certificate'">None · 无加密</option><option value="sign">Sign · 仅签名</option><option value="signAndEncrypt">SignAndEncrypt · 签名加密</option></select></label>
+              <template v-if="opcuaSecurity.auth==='username'">
+                <label>用户名<input v-model="opcuaSecurity.username" required maxlength="1024" autocomplete="off"></label>
+                <label>密码<input v-model="opcuaSecurity.password" required type="password" maxlength="1024" autocomplete="new-password"></label>
+                <label v-if="opcuaSecurity.mode!=='signAndEncrypt'" class="span-2"><span><input v-model="opcuaSecurity.plain" type="checkbox" required> 允许非加密登录，密码可能以明文发送，仅限可信隔离网络</span></label>
+              </template>
+              <label v-if="opcuaSecurity.mode==='none' && opcuaSecurity.auth==='none'" class="span-2"><span><input v-model="connection.options.allowInsecure" type="checkbox" required> 我明确允许匿名无安全策略（仅隔离测试）</span></label>
+              <template v-if="opcuaSecurity.mode!=='none'">
+                <label class="span-2">安全策略<select v-model="opcuaSecurity.policy"><option>Basic256Sha256</option><option>Aes128_Sha256_RsaOaep</option><option>Aes256_Sha256_RsaPss</option><option value="Basic256">Basic256（旧版）</option><option value="Basic128Rsa15">Basic128Rsa15（旧版）</option></select></label>
+                <label class="span-2">客户端私钥 PEM<textarea v-model="opcuaSecurity.clientKey" required maxlength="16384" rows="3" autocomplete="off" style="-webkit-text-security:disc"></textarea></label>
                 <label class="span-2">服务器证书 SHA-256 指纹<input v-model.trim="opcuaSecurity.fingerprint" required maxlength="64" minlength="64" pattern="[0-9a-fA-F]{64}" placeholder="64 位十六进制"></label>
                 <label class="span-2">客户端证书 PEM<textarea v-model="opcuaSecurity.clientCertPem" required maxlength="60000" rows="3"></textarea></label>
                 <label class="span-2">服务器 CA 证书 PEM（可选）<textarea v-model="opcuaSecurity.serverCaCertPem" maxlength="60000" rows="2"></textarea></label>
@@ -1020,8 +1059,15 @@ onUnmounted(() => {
 .tree-row .tag { flex: none; padding: 0 4px; border: 0; }
 .pane-tree .pager { padding: 6px; border-top: 1px solid var(--c-line); justify-content: center; flex-wrap: wrap; gap: 5px; }
 .pane-tree .pager span { flex-basis: 100%; text-align: center; }
-.access-import :deep(.panel) { padding: 0; border: 0; }
-.access-import :deep(.inline-form) { margin: 14px 0; }
+.iot-dialog.access-import{width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 48px);margin:auto;padding:20px;border-radius:6px}
+.access-import :deep(.panel){padding:0;border:none;box-shadow:none;overflow:visible}
+.access-import :deep(.inline-form){display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.access-import :deep(label){flex:1 1 240px;min-width:0}
+.access-import :deep(input[type=file]){width:100%;height:auto;padding:6px 8px;line-height:24px}
+.access-import :deep(.table-wrap){overflow:auto;max-height:50vh}
+.access-import :deep(table){min-width:640px}
+.access-import :deep(.inline-form) { margin: 16px 0 0; }
+.access-import :deep(.inline-form button){height:38px}
 .access-import :deep(input) { max-width: 100%; }
 .access-workspace .tabs { background: var(--c-panel-2); margin: 0 -16px; border-top: 1px solid var(--c-line); }
 .access-workspace .tabs button { height: 40px; padding: 0 18px; }

@@ -24,7 +24,12 @@ test('5000 图元同图层上移仅修改目标层级，保留画布和历史',a
  const surface=page.locator('.editor-center canvas').first()
  await expect(surface).toBeVisible()
  const original=await surface.elementHandle()
- const ink=()=>surface.evaluate((canvas:HTMLCanvasElement)=>Array.from(canvas.getContext('2d')!.getImageData(Math.floor(40*canvas.width/840),Math.floor(40*canvas.height/560),1,1).data))
+ const ink=()=>surface.evaluate((canvas:HTMLCanvasElement)=>{
+  const b=canvas.getBoundingClientRect(),page=canvas.closest('.canvas-sizer')!.getBoundingClientRect()
+  const x=Math.floor((page.x-b.x+40*page.width/840)*canvas.width/b.width)
+  const y=Math.floor((page.y-b.y+40*page.height/560)*canvas.height/b.height)
+  return Array.from(canvas.getContext('2d')!.getImageData(x,y,1,1).data)
+ })
  const red=[195,34,38,255],blue=[22,77,186,255]
  await expect.poll(ink).toEqual(red)
  await page.getByRole('searchbox',{name:'查找图元'}).fill('target-')

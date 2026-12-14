@@ -12,13 +12,13 @@ const { importForm, importLimits, saved, status, readError, busy, messages, save
         <div class="panel-head">
           <div>
             <h2>导入上限</h2>
-            <p class="sub">只可调低、不可超过内置安全上限；保存后立即对新的导入请求生效，不会修改正在执行的导入任务。</p>
+            <p class="sub">保存后对新导入任务生效。</p>
           </div>
           <span class="tag">设置版本 {{ saved.version }}</span>
         </div>
         <p v-if="readError" class="alert error" role="alert">{{ readError }}</p>
         <p v-if="messages.limits.error" class="alert error" role="alert">{{ messages.limits.error }}</p>
-        <p v-if="messages.limits.notice" class="alert success">{{ messages.limits.notice }}</p>
+        <p v-if="messages.limits.notice" class="visually-hidden">{{ messages.limits.notice }}</p>
         <form class="form-grid" @submit.prevent="saveImportLimits">
           <label>归档上限（MB）<input v-model.number="importForm.maxArchiveMB" type="number" min="1" max="50" required></label>
           <small v-if="!(importForm.maxArchiveMB>=1 && importForm.maxArchiveMB<=50)" role="alert">归档上限为 1–50 MB</small>
@@ -28,11 +28,11 @@ const { importForm, importLimits, saved, status, readError, busy, messages, save
             <button class="primary" :disabled="busy">{{ busy ? '保存中…' : '保存导入限制' }}</button>
           </div>
         </form>
-        <p class="sub">校验规则：归档 1–50 MB、单 JSON 1–16 MB、条目 100–10000；超出范围或超过内置安全上限时由服务端拒绝并原样返回错误。</p>
+
       </section>
 
       <section class="panel">
-        <div class="panel-head"><div><h2>有效值与生效方式</h2><p class="sub">未保存过时使用编译内置默认值；保存值持久化在配置库，重启后仍生效。</p></div></div>
+        <div class="panel-head"><div><h2>当前限制</h2></div></div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>项目</th><th>单位</th><th>内置安全上限</th><th>已保存值</th></tr></thead>
@@ -43,11 +43,6 @@ const { importForm, importLimits, saved, status, readError, busy, messages, save
             </tbody>
           </table>
         </div>
-        <dl class="kv settings-kv">
-          <dt>生效时机</dt><dd>保存成功后立即对新的导入预览/提交请求生效；已在进行中的导入不受影响。</dd>
-          <dt>持久化</dt><dd>写入配置库；重启后仍然生效。</dd>
-          <dt>调高限制</dt><dd>不允许超过内置安全上限；超出时返回校验错误，不会静默截断。</dd>
-        </dl>
       </section>
     </div>
 
@@ -55,11 +50,11 @@ const { importForm, importLimits, saved, status, readError, busy, messages, save
       <div class="panel-head">
         <div>
           <h2>采集限制</h2>
-          <p class="sub">采集限制按连接配置：MQTT 连接的 maxPoints 与 maxMessagesPerSecond 在连接编辑中设置；系统级采集周期/采样频率限制当前没有独立配置接口。</p>
+          <p class="sub">在连接管理中设置 MQTT 点位上限和消息速率。</p>
         </div>
         <router-link class="link-button" to="/connections">前往连接管理</router-link>
       </div>
-      <p class="sub">以下为只读诊断计数（自本次进程启动），不是可配置项；系统级采集限制未实现，本页不展示伪配置项。</p>
+
       <div class="status-grid">
         <div class="status-card"><span>MQTT 限速丢弃（本次进程）</span><strong>{{ status?.mqtt ? formatCount(status.mqtt.rateDropped) : '—' }}</strong><small>{{ status?.mqtt ? '超过连接限速后的丢弃计数' : '未启用 MQTT 采集器或无诊断数据' }}</small></div>
         <div class="status-card"><span>MQTT 超限连接（本次进程）</span><strong>{{ status?.mqtt ? formatCount(status.mqtt.pointsOverLimit) : '—' }}</strong><small>{{ status?.mqtt ? '建点超过连接 maxPoints 的计数' : '未启用 MQTT 采集器或无诊断数据' }}</small></div>

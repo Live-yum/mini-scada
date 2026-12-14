@@ -2,6 +2,11 @@
 export const MIN_ZOOM = 0.25
 export const MAX_ZOOM = 4
 
+// Runtime uses a windowed raster. Keep even a 50,000-unit drawing below
+// the browser layout limit while allowing a whole drawing to shrink to a dot.
+export const VIEW_MIN_ZOOM = 0.001
+export const VIEW_MAX_ZOOM = 512
+
 // 值域夹取：非法输入按 1 倍处理，min/max 非法时退回默认边界。
 export function clampZoom(value: number, min: number = MIN_ZOOM, max: number = MAX_ZOOM): number {
   const lo = Number.isFinite(min) ? min : MIN_ZOOM
@@ -10,12 +15,21 @@ export function clampZoom(value: number, min: number = MIN_ZOOM, max: number = M
   return Math.min(hi, Math.max(lo, value))
 }
 
-// 按钮/滚轮单步缩放：每次 1.25 倍，方向为 0 时只做夹取。
+// 按钮单步缩放：每次 1.25 倍，方向为 0 时只做夹取。
 export function zoomStep(current: number, direction: number, min: number = MIN_ZOOM, max: number = MAX_ZOOM): number {
   if (!Number.isFinite(current)) return 1
   if (direction > 0) return clampZoom(current * 1.25, min, max)
   if (direction < 0) return clampZoom(current / 1.25, min, max)
   return clampZoom(current, min, max)
+}
+
+// Five wheel notches equal one toolbar step. Keep fractional trackpad deltas
+// and cap accelerated wheel packets so a single event cannot cause a jump.
+export function wheelZoom(current:number, delta:number, mode=0, min=MIN_ZOOM, max=MAX_ZOOM) {
+  if (!Number.isFinite(delta) || !delta) return clampZoom(current,min,max)
+  const ticks = mode===1 ? delta/3 : mode===2 ? Math.sign(delta) : delta/100
+  const value = current * 1.25 ** (-Math.max(-1,Math.min(1,ticks))/5)
+  return clampZoom(Math.round(value*1e9)/1e9,min,max)
 }
 
 // 双指缩放：按当前距离与起始距离的比例缩放，距离非法时保持原缩放。
@@ -60,7 +74,7 @@ export function layoutSceneViewport(width: number, height: number, viewportWidth
   }
   const x = viewportWidth / width, y = viewportHeight / height
   const base = settings.fit === 'contain' ? Math.min(x, y) : settings.fit === 'cover' ? Math.max(x, y) : settings.fit === 'width' ? x : settings.fit === 'height' ? y : 1
-  const scale = base * clampZoom(zoom), drawnWidth = width * scale, drawnHeight = height * scale
+  const scale = base * clampZoom(zoom,VIEW_MIN_ZOOM,VIEW_MAX_ZOOM), drawnWidth = width * scale, drawnHeight = height * scale
   // With scrolling, retain access to the entire oversized drawing. With clipping,
   // centering intentionally crops equally on both sides (including cover mode).
   const offset = (available: number, drawn: number) => settings.align !== 'center' ? 0 : settings.overflow === 'auto' ? Math.max(0, (available - drawn) / 2) : (available - drawn) / 2

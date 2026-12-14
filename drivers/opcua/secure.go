@@ -215,37 +215,51 @@ func parseClientKeyPEM(s string) (*rsa.PrivateKey, error) {
 	}
 }
 
-// requireUsernameToken rejects an endpoint that does not explicitly offer
-// username authentication under the configured encrypted security policy. The
-// gopcua selector can otherwise fall back to an anonymous identity when the
-// chosen endpoint lacks a username token.
-func requireUsernameToken(ep *ua.EndpointDescription, policy string, mode ua.MessageSecurityMode) error {
+func supportedPolicy(uri string) bool {
+	switch uri {
+	case ua.SecurityPolicyURIBasic128Rsa15, ua.SecurityPolicyURIBasic256, ua.SecurityPolicyURIBasic256Sha256, ua.SecurityPolicyURIAes128Sha256RsaOaep, ua.SecurityPolicyURIAes256Sha256RsaPss:
+		return true
+	}
+	return false
+}
+
+// Pass exactly the chosen token to gopcua so missing credentials cannot silently fall back to anonymous.
+func selectIdentity(ep *ua.EndpointDescription, kind ua.UserTokenType, allowPlain bool) error {
 	if ep == nil {
 		return errors.New("OPC UA endpoint missing")
 	}
-	want := ua.SecurityPolicyURIBasic256Sha256
-	if strings.EqualFold(policy, "Basic256Sha256") {
-		want = ua.SecurityPolicyURIBasic256Sha256
-	}
-	for _, token := range ep.UserIdentityTokens {
-		if token == nil || token.TokenType != ua.UserTokenTypeUserName {
+	var chosen *ua.UserTokenPolicy
+	for _, tok := range ep.UserIdentityTokens {
+		if tok == nil || tok.TokenType != kind {
 			continue
 		}
-		if token.SecurityPolicyURI == "" || token.SecurityPolicyURI == ua.SecurityPolicyURINone {
-			// A None token policy is only acceptable when the whole channel is
-			// SignAndEncrypt; username over Sign/None is rejected by
-			// ValidateOptions, so the password cannot travel in plaintext.
-			if mode != ua.MessageSecurityModeSignAndEncrypt {
-				return errors.New("username token policy must encrypt the password")
+		policy := tok.SecurityPolicyURI
+		if policy == "" {
+			policy = ep.SecurityPolicyURI
+		}
+		if kind == ua.UserTokenTypeAnonymous {
+			chosen = tok
+			break
+		}
+		if supportedPolicy(policy) {
+			if policy != ep.SecurityPolicyURI && ep.SecurityPolicyURI != ua.SecurityPolicyURINone && (policy == ua.SecurityPolicyURIBasic128Rsa15 || policy == ua.SecurityPolicyURIBasic256) {
+				continue
 			}
-			return nil
+			chosen = tok
+			if policy == ep.SecurityPolicyURI {
+				break
+			}
+			continue
 		}
-		if token.SecurityPolicyURI != want {
-			return errors.New("username token policy does not match the configured security policy")
+		if chosen == nil && policy == ua.SecurityPolicyURINone && (allowPlain || ep.SecurityMode == ua.MessageSecurityModeSignAndEncrypt) {
+			chosen = tok
 		}
-		return nil
 	}
-	return errors.New("server endpoint does not offer username authentication")
+	if chosen == nil {
+		return errors.New("server does not offer requested user identity policy")
+	}
+	ep.UserIdentityTokens = []*ua.UserTokenPolicy{chosen}
+	return nil
 }
 
 // newSecureClient discovers the server's endpoints, selects the configured
@@ -294,10 +308,15 @@ func newVerifiedSecureClient(ctx context.Context, o Options, credentials *Creden
 		// No matching endpoint: reject rather than fall back to None.
 		return nil, nil, err
 	}
-	if o.AuthMode == "username" {
-		if err = requireUsernameToken(ep, o.SecurityPolicy, mode); err != nil {
-			return nil, nil, err
-		}
+	authType := ua.UserTokenTypeAnonymous
+	switch o.AuthMode {
+	case "username":
+		authType = ua.UserTokenTypeUserName
+	case "certificate":
+		authType = ua.UserTokenTypeCertificate
+	}
+	if err = selectIdentity(ep, authType, o.AllowUnencryptedPassword); err != nil {
+		return nil, nil, err
 	}
 	crl, err := parseCRLPEM(o.ServerCRLPEM)
 	if err != nil {
@@ -329,10 +348,6 @@ func newVerifiedSecureClient(ctx context.Context, o Options, credentials *Creden
 		return nil, nil, err
 	}
 
-	authType := ua.UserTokenTypeAnonymous
-	if o.AuthMode == "username" {
-		authType = ua.UserTokenTypeUserName
-	}
 	opts := []client.Option{
 		client.SecurityFromEndpoint(ep, authType),
 		client.Certificate(clientCert),
@@ -342,9 +357,42 @@ func newVerifiedSecureClient(ctx context.Context, o Options, credentials *Creden
 	if o.AuthMode == "username" {
 		opts = append(opts, client.AuthUsername(credentials.Username, credentials.Password))
 	}
+	if o.AuthMode == "certificate" {
+		opts = append(opts, client.AuthCertificate(clientCert), client.AuthPrivateKey(clientKey))
+	}
 	c, err := client.NewClient(o.Endpoint, opts...)
 	if err != nil {
 		return nil, nil, err
 	}
 	return c, verify, nil
+}
+
+// CheckClientKey validates the application identity before persisting a connection.
+func CheckClientKey(o Options, key string) error {
+	_, secure, err := securityModeValue(o.SecurityMode)
+	if err != nil {
+		return err
+	}
+	if !secure {
+		if key != "" {
+			return errors.New("unexpected key for None")
+		}
+		return nil
+	}
+	k, err := parseClientKeyPEM(key)
+	if err != nil {
+		return err
+	}
+	der, err := parseClientCertPEM(o.ClientCertPEM)
+	if err != nil {
+		return err
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return err
+	}
+	if !k.PublicKey.Equal(cert.PublicKey) {
+		return errors.New("certificate key mismatch")
+	}
+	return nil
 }

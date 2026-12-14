@@ -195,6 +195,41 @@ func (s *server) revokeViewToken(c *gin.Context) {
 	ok(c, gin.H{"revoked": true})
 }
 
+func setViewCookie(c *gin.Context, slug, secret string, sessionExpires, nowMS int64) {
+	http.SetCookie(c.Writer, &http.Cookie{Name: viewCookieName, Value: secret, Path: "/api/v1/runtime/" + slug, HttpOnly: true, Secure: c.Request.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: int((sessionExpires - nowMS + 999) / 1000)})
+}
+
+// Extend the existing session only. Never recreate a revoked or expired row.
+func (s *server) renewViewSession(c *gin.Context) {
+	if !sameOrigin(c) {
+		fail(c, 403, "FORBIDDEN", "请求来源无效")
+		return
+	}
+	secret, _ := c.Cookie(viewCookieName)
+	nowMS := now()
+	deadline := nowMS + viewSessionTTL
+	expiry := c.MustGet("viewTokenExpiry").(sql.NullInt64)
+	if expiry.Valid && expiry.Int64 < deadline {
+		deadline = expiry.Int64
+	}
+	res, err := s.db.ExecContext(c.Request.Context(), `UPDATE view_sessions SET expires_ms=?
+  WHERE token_hash=? AND view_token_id=? AND expires_ms>? AND EXISTS (
+   SELECT 1 FROM view_tokens vt JOIN screens sc ON sc.id=vt.screen_id
+   WHERE vt.id=view_sessions.view_token_id AND vt.revoked_ms IS NULL
+   AND (vt.expires_ms IS NULL OR vt.expires_ms>?) AND sc.slug=? AND sc.published_version_id=vt.version_id
+  )`, deadline, hash(secret), c.GetString("viewTokenID"), nowMS, nowMS, c.Param("slug"))
+	if err != nil {
+		fail(c, 500, "INTERNAL_ERROR", "画面会话续期失败")
+		return
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		fail(c, 401, "UNAUTHORIZED", "画面会话已失效")
+		return
+	}
+	setViewCookie(c, c.Param("slug"), secret, deadline, nowMS)
+	ok(c, gin.H{"expiresMs": deadline})
+}
+
 // exchangeViewToken trades the one-time-displayed token for a scoped HttpOnly
 // cookie session. It is the only runtime route that accepts the plaintext token.
 func (s *server) exchangeViewToken(c *gin.Context) {
@@ -249,7 +284,7 @@ func (s *server) exchangeViewToken(c *gin.Context) {
 		fail(c, 500, "INTERNAL_ERROR", "建立画面会话失败")
 		return
 	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: viewCookieName, Value: secret, Path: "/api/v1/runtime/" + slug, HttpOnly: true, Secure: c.Request.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: int((sessionExpires - nowMS) / 1000)})
+	setViewCookie(c, slug, secret, sessionExpires, nowMS)
 	result := gin.H{"slug": slug, "version": published, "expiresMs": sessionExpires}
 	// The token exchange is the only authorized runtime call a fresh read-only
 	// session makes before it has a scene; include the configured IANA zone so

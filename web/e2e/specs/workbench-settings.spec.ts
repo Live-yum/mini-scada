@@ -7,15 +7,13 @@ async function visit(page:Page,path:string){
  await page.goto(rt.baseURL+'/#'+path)
 }
 
-test('时区取消、历史连接未提交输入、限制就地反馈和账号入口',async({page})=>{
+test('固定北京时间、历史连接未提交输入、限制就地反馈和账号入口',async({page})=>{
  await visit(page,'/settings/general')
- const field=page.getByPlaceholder('Asia/Shanghai')
- await expect(field).toBeVisible()
- await expect(page.getByRole('button',{name:'重新读取'})).toBeEnabled()
- const before=await field.inputValue()
- await field.fill('Europe/Paris')
- await page.getByRole('button',{name:'取消修改'}).click()
- await expect(field).toHaveValue(before)
+ await expect(page.getByText('北京时间',{exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'保存时区'})).toHaveCount(0)
+ await visit(page,'/settings/status')
+ await expect(page.getByText('系统运行状态')).toBeVisible()
+ await expect(page.locator('main')).not.toContainText(/MGP 转换能力|已持久化的计数|资源与原件回收/)
  await visit(page,'/settings/historian')
  const host=page.getByLabel('主机',{exact:true})
  await expect(page.getByRole('button',{name:'刷新状态'})).toBeEnabled()
@@ -65,4 +63,18 @@ test('操作记录按对象和结果跨页，临时趋势不写入组',async({pa
  await page.getByRole('button',{name:'关闭临时查询'}).click()
  await expect(page.getByRole('button',{name:'临时查询',exact:true})).toBeVisible()
  expect(writes).toEqual([])
+})
+
+test('七个设置页在常用屏宽内完整显示',async({page},info)=>{
+ for(const width of [1440,1024]){
+  await page.setViewportSize({width,height:850})
+  for(const section of ['general','historian','limits','status','logs','backup','security']){
+   await visit(page,'/settings/'+section)
+   const panel=page.locator('.settings-page .panel').first()
+   await expect(panel).toBeVisible()
+   await page.evaluate(()=>document.fonts.ready)
+   expect(await page.locator('.settings-page').evaluate(el=>el.scrollWidth-el.clientWidth),section).toBeLessThanOrEqual(1)
+   await page.screenshot({path:info.outputPath(section+width+'.png')})
+  }
+ }
 })

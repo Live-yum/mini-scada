@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import BindingLink from './BindingLink.vue'
+import PropertyBindingDialog from './PropertyBindingDialog.vue'
+import {supportsAnimation,ANIMATION_LABEL,type AnimationProperty} from '../../features/screens/editor/bindings/manualBindingValidation'
 import {ref as fieldMessage} from 'vue'
 import { computed, ref, watch, type ObjectDirective } from 'vue'
-import { deletableSelectionIDs, mgpGroupDisplayBox, mgpGroupMoveMembers, objectDisplayBox, objectDisplayIssue, objectDisplayable, objectPropertiesEditable, objectInspectable, objectReadonlyReasons } from '../../features/screens/editor/editorCapabilities'
+import { deletableSelectionIDs, objectLayer, mgpGroupDisplayBox, mgpGroupMoveMembers, objectDisplayBox, objectDisplayIssue, objectDisplayable, objectPropertiesEditable, objectInspectable, objectReadonlyReasons } from '../../features/screens/editor/editorCapabilities'
 import { batchTargets } from '../../features/screens/editor/editorInputRules'
 import { color, record, shortId, typeLabel } from '../../features/screens/editor/editorSceneModel'
 import { objectPivot, rotationDegrees } from '../../features/screens/editor/editorOperations'
@@ -25,6 +28,7 @@ const props = defineProps<{
   pending: boolean
 }>()
 const emit = defineEmits<{
+  'edit-binding':[id:string,bindings:unknown[]]
   change: [key: string, event: Event]
   'finish-input': [key: string, event: Event]
   'reset-pivot': []
@@ -71,6 +75,29 @@ const selectedReadonlyText = computed(() => selectedGroupBox.value ? (mgpGroupMo
 const selectedBox = computed(() => selectedGroupBox.value ?? (selected.value && objectDisplayable(props.scene, selected.value) ? objectDisplayBox(props.scene, selected.value) : null))
 const displayIssue = computed(() => selected.value ? objectDisplayIssue(props.scene, selected.value) : '')
 const selectedBindings = computed(() => Array.isArray(selected.value?.bindings) ? selected.value!.bindings as unknown[] : [])
+const labels={x:'横坐标',y:'纵坐标',width:'宽度',height:'高度',text:'文本内容',fill:'填充颜色',stroke:'描边颜色',visible:'可见性',...ANIMATION_LABEL}
+type Property=keyof typeof labels
+const editing=ref<Property>()
+watch(()=>props.selected?.id,()=>{editing.value=undefined})
+const bindingLocked=computed(()=>props.pending||props.selected?.locked===true||objectLayer(props.scene,props.selected)?.locked===true)
+const available=computed(()=>{
+ const o=selected.value
+ if(!o||multiSelected.value||!['rect','ellipse','text','polyline','image','group'].includes(o.type))return []
+ return (Object.keys(labels) as Property[]).filter(key=>{
+  if(['x','y','width','height'].includes(key))return ['rect','ellipse','image','text'].includes(o.type)
+  if(key==='text')return o.type==='text'
+  if(key==='fill')return ['rect','ellipse','text','group'].includes(o.type)||o.type==='polyline'&&o.geometry?.closed
+  if(key==='stroke')return ['rect','ellipse','polyline','group'].includes(o.type)
+  return key==='visible'||supportsAnimation(key as AnimationProperty,o.type,o.geometry)
+ })
+})
+function linked(key:Property){
+ return selectedBindings.value.some(b=>record(b).property===key||(key==='text'&&record(b).property==='value'))
+}
+function applyBinding(bindings:unknown[]){
+ if(selected.value)emit('edit-binding',String(selected.value.id),bindings)
+ editing.value=undefined
+}
 const selectedActions = computed(() => Array.isArray(selected.value?.actions) ? selected.value!.actions as unknown[] : [])
 // Commit valid spinner steps before Vue renders the pending state across the workbench.
 function liveFont(event: Event) {
@@ -104,13 +131,20 @@ function checkField(event:Event){
       </details>
     </div>
     <section class="form-section">
-      <h4 :class="{folded:!filtering&&collapsed.has('位置与尺寸')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('位置与尺寸')" @click="toggleSection('位置与尺寸')">位置与尺寸</button></h4>
+      <h4 :class="{folded:!filtering&&collapsed.has('控制')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('控制')" @click="toggleSection('控制')">控制</button></h4>
       <div class="field-grid">
-        <label>X<input type="number" :data-editor-key="selected.id+':x'" v-editor-value="selected.transform[4]" @change="onInputChange('x', $event)" @blur="onInputFinish('x', $event)"></label>
-        <label>Y<input type="number" :data-editor-key="selected.id+':y'" v-editor-value="selected.transform[5]" @change="onInputChange('y', $event)" @blur="onInputFinish('y', $event)"></label>
-        <label>宽<input type="number" min="1" :data-editor-key="selected.id+':width'" v-editor-value="record(selected.geometry).width" @change="onInputChange('width', $event)" @blur="onInputFinish('width', $event)"></label>
-        <label>高<input type="number" min="1" :data-editor-key="selected.id+':height'" v-editor-value="record(selected.geometry).height" @change="onInputChange('height', $event)" @blur="onInputFinish('height', $event)"></label>
-        <label>旋转°<input type="number" min="0" max="360" step="0.1" :data-editor-key="selected.id+':rotation'" v-editor-value="rotationDegrees(selected.transform) ?? 0" @change="onInputChange('rotation', $event)" @blur="onInputFinish('rotation', $event)"></label>
+        <div class="bind-field"><label>可见<input type="checkbox" :checked="selected.visible!==false" :disabled="pending" @change="toggleVisible()"></label><BindingLink v-if="available.includes('visible')" :label="labels.visible" :bound="linked('visible')" :disabled="bindingLocked" @click="editing='visible'"/></div>
+        <label>锁定<input type="checkbox" :checked="!!selected.locked" :disabled="pending" @change="toggleLocked()"></label>
+      </div>
+    </section>
+    <section class="form-section">
+      <h4 :class="{folded:!filtering&&collapsed.has('位置与尺寸')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('位置与尺寸')" @click="toggleSection('位置与尺寸')" aria-label="位置与尺寸">布局<span hidden>位置与尺寸</span></button><BindingLink v-if="available.includes('position')" :label="labels.position" :bound="linked('position')" :disabled="pending" @click="editing='position'"/></h4>
+      <div class="field-grid">
+        <div class="bind-field"><label>横坐标<input type="number" :data-editor-key="selected.id+':x'" v-editor-value="selected.transform[4]" @change="onInputChange('x', $event)" @blur="onInputFinish('x', $event)"></label><BindingLink v-if="available.includes('x')" :label="labels.x" :bound="linked('x')" :disabled="bindingLocked" @click="editing='x'"/></div>
+        <div class="bind-field"><label>纵坐标<input type="number" :data-editor-key="selected.id+':y'" v-editor-value="selected.transform[5]" @change="onInputChange('y', $event)" @blur="onInputFinish('y', $event)"></label><BindingLink v-if="available.includes('y')" :label="labels.y" :bound="linked('y')" :disabled="bindingLocked" @click="editing='y'"/></div>
+        <div class="bind-field"><label>宽度<input type="number" min="1" :data-editor-key="selected.id+':width'" v-editor-value="record(selected.geometry).width" @change="onInputChange('width', $event)" @blur="onInputFinish('width', $event)"></label><BindingLink v-if="available.includes('width')" :label="labels.width" :bound="linked('width')" :disabled="bindingLocked" @click="editing='width'"/></div>
+        <div class="bind-field"><label>高度<input type="number" min="1" :data-editor-key="selected.id+':height'" v-editor-value="record(selected.geometry).height" @change="onInputChange('height', $event)" @blur="onInputFinish('height', $event)"></label><BindingLink v-if="available.includes('height')" :label="labels.height" :bound="linked('height')" :disabled="bindingLocked" @click="editing='height'"/></div>
+        <div class="bind-field"><label>角度<input type="number" min="0" max="360" step="0.1" :data-editor-key="selected.id+':rotation'" v-editor-value="rotationDegrees(selected.transform) ?? 0" @change="onInputChange('rotation', $event)" @blur="onInputFinish('rotation', $event)"></label><BindingLink v-if="available.includes('rotation')" :label="labels.rotation" :bound="linked('rotation')" :disabled="pending" @click="editing='rotation'"/></div>
       </div>
     </section>
     <section class="form-section advanced-field-group">
@@ -123,10 +157,10 @@ function checkField(event:Event){
     </section>
     <section v-if="selected.type==='text'" class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('文本')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('文本')" @click="toggleSection('文本')">文本</button> <button type="button" class="text-button" :disabled="hasBreaks||pending" :aria-pressed="multiline||hasBreaks" @click="multiline=!multiline">{{multiline||hasBreaks?'多行编辑中':'多行编辑'}}</button></h4>
-      <label class="field">内容
+      <div class="bind-field text-content"><label class="field">内容
         <textarea v-if="multiline||hasBreaks" rows="3" :data-editor-key="selected.id+':text'" v-editor-value="record(selected.geometry).text" maxlength="1000" @change="onInputChange('text', $event)" @blur="onInputFinish('text', $event)"></textarea>
         <input v-else :data-editor-key="selected.id+':text'" v-editor-value="record(selected.geometry).text" maxlength="1000" @change="onInputChange('text', $event)" @blur="onInputFinish('text', $event)">
-      </label>
+      </label><BindingLink v-if="available.includes('text')" :label="labels.text" :bound="linked('text')" :disabled="pending" @click="editing='text'"/></div>
       <label class="field">字体<input type="text" placeholder="默认（sans-serif）" maxlength="160" spellcheck="false" autocomplete="off" :data-editor-key="selected.id+':fontFamily'" v-editor-value="record(selected.style).fontFamily" @change="onInputChange('fontFamily', $event)" @blur="onInputFinish('fontFamily', $event)"></label>
       <div class="field-grid">
         <label>字号<input type="number" min="1" max="512" :data-editor-key="selected.id+':fontSize'" v-editor-value="record(selected.style).fontSize||16" @input="liveFont" @change="onInputChange('fontSize', $event)" @blur="onInputFinish('fontSize', $event)"></label>
@@ -150,9 +184,17 @@ function checkField(event:Event){
     <section class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('外观')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('外观')" @click="toggleSection('外观')">外观</button></h4>
       <div class="field-grid">
-        <label>填充<input type="color" :data-editor-key="selected.id+':fill'" v-editor-value="color(record(selected.style).fill,'#172b3a')" @change="onInputChange('fill', $event)" @blur="onInputFinish('fill', $event)"></label>
-        <label>描边<input type="color" :data-editor-key="selected.id+':stroke'" v-editor-value="color(record(selected.style).stroke,'#476b86')" @change="onInputChange('stroke', $event)" @blur="onInputFinish('stroke', $event)"></label>
+        <div class="bind-field"><label>填充<input type="color" :data-editor-key="selected.id+':fill'" v-editor-value="color(record(selected.style).fill,'#172b3a')" @change="onInputChange('fill', $event)" @blur="onInputFinish('fill', $event)"></label><BindingLink v-if="available.includes('fill')" :label="labels.fill" :bound="linked('fill')" :disabled="pending" @click="editing='fill'"/></div>
+        <div class="bind-field"><label>描边<input type="color" :data-editor-key="selected.id+':stroke'" v-editor-value="color(record(selected.style).stroke,'#476b86')" @change="onInputChange('stroke', $event)" @blur="onInputFinish('stroke', $event)"></label><BindingLink v-if="available.includes('stroke')" :label="labels.stroke" :bound="linked('stroke')" :disabled="pending" @click="editing='stroke'"/></div>
       </div>
+    </section>
+    <section class="binding-fields" v-if="available.length">
+      <template v-for="key in available" :key="key">
+        <div v-if="!selectedEditable||!['visible','text','fill','stroke','position','rotation','x','y','width','height'].includes(key)" class="binding-line">
+          <span>{{labels[key]}}</span>
+          <BindingLink :label="labels[key]" :bound="linked(key)" :disabled="bindingLocked" @click="editing=key"/>
+        </div>
+      </template>
     </section>
     <section class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('操作')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('操作')" @click="toggleSection('操作')">操作</button></h4>
@@ -172,6 +214,14 @@ function checkField(event:Event){
         <summary>对象标识</summary><code class="mono">{{selected.id}}</code>
       </details>
     </div>
+    <section class="binding-fields" v-if="available.length">
+      <template v-for="key in available" :key="key">
+        <div v-if="!selectedEditable||!['visible','text','fill','stroke','position','rotation','x','y','width','height'].includes(key)" class="binding-line">
+          <span>{{labels[key]}}</span>
+          <BindingLink :label="labels[key]" :bound="linked(key)" :disabled="bindingLocked" @click="editing=key"/>
+        </div>
+      </template>
+    </section>
     <p class="alert warning readonly-banner">{{selectedGroupBox?'':'只读：'}}{{selectedReadonlyText}}</p>
     <section class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('只读属性')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('只读属性')" @click="toggleSection('只读属性')">只读属性</button></h4>
@@ -217,6 +267,7 @@ function checkField(event:Event){
   </template>
   <div v-else-if="selected" class="alert warning">该图元无法绘制：{{displayIssue||'类型或结构不在可视编辑器支持范围'}}。原数据保留，请使用 JSON 编辑或静态预览核对。</div>
   <div v-else class="empty-state"><span class="empty-icon" aria-hidden="true">◇</span><p>未选择图元</p></div>
+  <PropertyBindingDialog v-if="editing&&selected" :key="selected.id+editing" :object-id="selected.id" :scene="scene" :editing="editing" :disabled="bindingLocked" @cancel="editing=undefined" @apply="applyBinding"/>
 </template>
 
 <style scoped>
@@ -246,4 +297,25 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .form-section h4.folded ~ *{display:none}
 .field-grid input,.field-grid select{height:28px}
 
+.bind-field,.binding-line{display:flex;align-items:center;min-width:0;gap:3px}
+.bind-field label{flex:1;min-width:0}
+.text-content{align-items:flex-end}
+.binding-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.binding-line{justify-content:space-between;font-size:12px;color:var(--c-text-2)}
+
+.style-form{gap:4px}
+.form-head{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;padding:2px 4px}
+.form-head strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.form-head p{margin:0;font-size:12px}
+.identity-detail{grid-column:1/-1;display:flex}
+.identity-detail summary{float:left;margin-right:8px;cursor:pointer}
+.form-section{gap:2px}
+.form-section h4{margin:0 -10px;padding:0 10px;background:#f7f7f7}
+.field-grid,.binding-fields{grid-template-columns:minmax(0,1fr);gap:2px}
+.field-grid label,.field{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:6px;font-size:12px;color:#303133;min-height:32px}
+.field-grid>label,.form-section>label,.bind-field:not(:has(.bind-link)){padding-right:27px}
+.field-grid :is(select,input),.field :is(select,input,textarea){height:32px;border-radius:0;border-color:#ddd;font-size:12px}
+.text-content{align-items:center}
+.binding-line{min-height:32px}
+.field-grid input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:#409eff}
 </style>

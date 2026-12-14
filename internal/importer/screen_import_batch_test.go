@@ -161,3 +161,60 @@ func TestScreenImportBatchRenameAndFailureIsolation(t *testing.T) {
 		t.Fatalf("screens: %d %v", count, err)
 	}
 }
+
+func TestScreenImportBatchZIPPreservesOpenDrawing(t *testing.T) {
+	r, db, _ := inlineStageRouter(t)
+	const current = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if _, err := db.Exec(`INSERT INTO screens(id,name,name_norm,slug,mode,created_ms,updated_ms,version)
+ VALUES(?, 'tes','tes','tes','editable',0,0,17)`, current); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO screen_versions(id,screen_id,revision,scene_json,scene_sha256,created_ms)
+ VALUES ('draft-tes',?,2,'{}','draft',0), ('published-tes',?,1,'{}','published',0)`, current, current); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE screens SET draft_version_id='draft-tes',published_version_id='published-tes' WHERE id=?`, current); err != nil {
+		t.Fatal(err)
+	}
+	zip := zipJSONOnly(t, "storage/displays/root/esp.json", []byte(`{"v":"1","d":[{"c":"ht.Node","i":1,"p":{"name":"背景","width":100,"height":100},"s":{"shape":"rect"}}]}`))
+	const name = "ESP控制间空调"
+	var first batchFileResult
+	for i := 0; i < 2; i++ {
+		response := postScreenImportBatch(t, r, map[string]string{"mode": "editable", "conflict": "rename"}, map[string][]byte{name + ".zip": zip})
+		var created struct{ Data struct{ ID string } }
+		if response.Code != 202 || json.Unmarshal(response.Body.Bytes(), &created) != nil || created.Data.ID == "" {
+			t.Fatal(response.Body.String())
+		}
+		task := pollImportTask(t, r, created.Data.ID)
+		raw, err := json.Marshal(task["result"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result batchOutcome
+		if json.Unmarshal(raw, &result) != nil || result.Created != 1 || result.Failed != 0 || len(result.Results) != 1 {
+			t.Fatalf("unexpected import: %+v", task)
+		}
+		item := result.Results[0]
+		if item.ScreenID == current || item.ScreenID == first.ScreenID || item.VersionID == "" || item.Name == first.Name {
+			t.Fatalf("draft not independent: %+v", item)
+		}
+		if i == 0 {
+			if item.Name != name {
+				t.Fatalf("unexpected name: %s", item.Name)
+			}
+			first = item
+		}
+		var count int
+		if err := db.QueryRow(`SELECT count(*) FROM screens WHERE id<>? AND draft_version_id IS NOT NULL AND published_version_id IS NULL`, current).Scan(&count); err != nil || count != i+1 {
+			t.Fatalf("new drafts=%d: %v", count, err)
+		}
+	}
+	var version int
+	var draft, published string
+	if err := db.QueryRow(`SELECT version,draft_version_id,published_version_id FROM screens WHERE id=?`, current).Scan(&version, &draft, &published); err != nil {
+		t.Fatal(err)
+	}
+	if version != 17 || draft != "draft-tes" || published != "published-tes" {
+		t.Fatalf("original changed: %d %s %s", version, draft, published)
+	}
+}

@@ -72,3 +72,30 @@ func (s *server) deviceLabels(c *gin.Context) {
 	}
 	ok(c, gin.H{"items": items, "total": total, "page": page, "pageSize": size})
 }
+
+// A connection may expose several device labels. Unlabelled points belong
+// to the connection itself, including generated simulator points.
+func (s *server) bindingDevices(c *gin.Context) {
+	rows, err := s.db.QueryContext(c.Request.Context(), `SELECT c.group_name,c.id,c.name,p.device_label
+ FROM connections c JOIN points p ON p.connection_id=c.id WHERE p.archived=0
+ GROUP BY c.id,p.device_label ORDER BY c.group_name,c.name,c.id,p.device_label`)
+	if err != nil {
+		fail(c, 500, "INTERNAL_ERROR", "读取设备列表失败")
+		return
+	}
+	defer rows.Close()
+	items := []gin.H{}
+	for rows.Next() {
+		var group, id, name, label string
+		if err := rows.Scan(&group, &id, &name, &label); err != nil {
+			fail(c, 500, "INTERNAL_ERROR", "读取设备失败")
+			return
+		}
+		items = append(items, gin.H{"group": group, "id": id, "name": name, "label": label})
+	}
+	if rows.Err() != nil {
+		fail(c, 500, "INTERNAL_ERROR", "读取设备列表失败")
+		return
+	}
+	ok(c, gin.H{"items": items})
+}

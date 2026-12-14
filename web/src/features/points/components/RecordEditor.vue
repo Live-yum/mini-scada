@@ -16,7 +16,9 @@ const preview = reactive({ busy: false, error: '', samples: [] as PreviewSample[
 const isMQTT = computed(() => props.kind === 'connections' && record.value?.protocol === 'mqtt')
 const isHTTP = computed(() => props.kind === 'connections' && record.value?.protocol === 'http')
 const isOPCUA = computed(() => props.kind === 'connections' && record.value?.protocol === 'opcua')
-const secureOPCUA = computed(() => {const value = record.value?.options; return !!value && typeof value === 'object' && 'securityMode' in value && value.securityMode === 'signAndEncrypt'})
+const opcMode=computed(()=>String((record.value?.options as {securityMode?:string})?.securityMode||'none').toLowerCase())
+const opcLogin=ref('username'),plainConfirmed=ref(false)
+const plainLogin=computed(()=>opcLogin.value==='username'&&opcMode.value!=='signandencrypt')
 const httpsTarget = computed(() => {
   const value = record.value?.options
   return !!value && typeof value === 'object' && 'url' in value && typeof value.url === 'string' && value.url.startsWith('https://')
@@ -47,6 +49,12 @@ async function load() {
   const next = await request<Detail>(`/${props.kind}/${props.id}`)
   const text = JSON.stringify(props.kind === 'connections' ? next.options : next.source, null, 2)
   record.value = next
+  if(next.protocol==='opcua'){
+    const auth=(next.options as {authMode?:string})?.authMode
+    opcLogin.value=auth==='certificate'?'certificate':auth==='none'&&opcMode.value!=='none'?'none':'username'
+    plainConfirmed.value=false
+    credentials.clientKey=''
+  }
   json.value = text
   baseline.value = JSON.stringify(next)
   baselineJSON.value = text
@@ -149,8 +157,9 @@ async function setCredentials(action: 'replace' | 'clear') {
       if (!tlsBroker.value) { error.value = '设置凭据需要 ssl:// TLS 连接。'; return }
       if (!valid(credentials.username) || !valid(credentials.password)) { error.value = '用户名和密码均不能为空，且各不超过 1024 字节。'; return }
     } else if (isOPCUA.value) {
-      if (!secureOPCUA.value) { error.value = 'OPC UA 用户名凭据只允许 SignAndEncrypt 连接。'; return }
-      if (!valid(credentials.username) || !valid(credentials.password) || !valid(credentials.clientKey)) { error.value = '用户名、密码与客户端私钥 PEM 均不能为空，且各不超过限制。'; return }
+      if(plainLogin.value&&!plainConfirmed.value){error.value='请确认非加密登录';return}
+      if(opcLogin.value==='username'&&(!valid(credentials.username)||!valid(credentials.password))){error.value='请填写用户名和密码';return}
+      if(opcMode.value!=='none'&&!credentials.clientKey){error.value='请填写客户端私钥';return}
     } else {
       if (!httpsTarget.value) { error.value = '设置凭据需要 https:// 连接。'; return }
       if (credentials.mode === 'bearer' ? !valid(credentials.token) : (!valid(credentials.username) || !valid(credentials.password))) { error.value = credentials.mode === 'bearer' ? '令牌不能为空且不超过 1024 字节。' : '用户名和密码均不能为空，且各不超过 1024 字节。'; return }
@@ -161,14 +170,15 @@ async function setCredentials(action: 'replace' | 'clear') {
   try {
     const payload = action === 'replace'
       ? isOPCUA.value
-        ? { expectedVersion: x.version, action, username: credentials.username, password: credentials.password, clientKey: credentials.clientKey }
+        ? { expectedVersion: x.version, action, mode:opcLogin.value,allowUnencryptedPassword:plainLogin.value&&plainConfirmed.value,
+          ...(opcLogin.value==='username'?{username:credentials.username,password:credentials.password}:{}),clientKey:opcMode.value==='none'?'':credentials.clientKey }
         : isHTTP.value
           ? { expectedVersion: x.version, action, mode: credentials.mode, token: credentials.token, username: credentials.username, password: credentials.password }
           : { expectedVersion: x.version, action, username: credentials.username, password: credentials.password }
       : { expectedVersion: x.version, action }
     await request(`/connections/${props.id}/credentials`, 'PUT', payload)
     changed = true
-    credentials.username = ''; credentials.password = ''; credentials.token = ''; credentials.clientKey = ''
+    credentials.username = ''; credentials.password = ''; credentials.token = ''; credentials.clientKey = ''; plainConfirmed.value=false
     needsReload.value = true
     await load()
     notice.value = action === 'replace' ? '凭据已更新。' : '凭据已清除。'
@@ -188,7 +198,7 @@ async function setCredentials(action: 'replace' | 'clear') {
 <template>
   <section class="panel">
     <div class="panel-head"><h2>编辑{{ kind === 'connections' ? '连接' : '测点' }}</h2><button class="text-button" :disabled="busy" @click="emit('close')">关闭</button></div>
-    <div v-if="error" class="alert error" role="alert">{{ error }}</div><div v-if="notice" class="alert success">{{ notice }}</div>
+    <div v-if="error" class="alert error" role="alert">{{ error }}</div><div v-if="notice" class="visually-hidden">{{ notice }}</div>
     <div v-if="applyPending" class="alert warning" role="alert">配置已保存，但采集器尚未应用{{ applyNotice }}。请点击“重试应用”重新应用，或重新加载后检查。<button type="button" class="outline" :disabled="applyBusy || busy" @click="retryApply">{{ applyBusy ? '正在重试应用…' : '重试应用' }}</button></div>
     <form v-if="record" class="point-form" @submit.prevent="save">
       <label v-if="kind === 'points'">代码<input v-model="record.code" required maxlength="120"></label>
@@ -259,17 +269,19 @@ async function setCredentials(action: 'replace' | 'clear') {
       </template>
     </template>
     <template v-if="record && isOPCUA">
-      <h3>OPC UA 用户名凭据</h3>
-      <p class="sub">{{ record.hasSecret ? '已保存凭据（不会回填用户名、密码或私钥）。' : '尚未保存凭据。' }} 用户名凭据仅允许 SignAndEncrypt，并且服务端端点必须提供 Basic256Sha256 用户名令牌策略；仅匿名端点会被拒绝。</p>
+      <h3>OPC UA 登录凭据</h3>
       <p v-if="record.enabled" class="alert warning">请先停止连接，再管理凭据。</p>
-      <p v-if="!secureOPCUA" class="alert warning">当前连接不是 SignAndEncrypt；已保存的凭据仍可清除，但不能保存新的用户名凭据。</p>
       <p v-if="dirty" class="alert warning">请先保存或重新加载未保存的修改，再管理凭据。</p>
       <template v-if="!record.enabled">
         <form class="point-form" @submit.prevent="setCredentials('replace')" autocomplete="off">
-          <label>OPC UA 用户名<input v-model="credentials.username" autocomplete="off" maxlength="1024" required :disabled="busy || needsReload || dirty || !secureOPCUA"></label>
-          <label>OPC UA 密码<input v-model="credentials.password" type="password" autocomplete="new-password" maxlength="1024" required :disabled="busy || needsReload || dirty || !secureOPCUA"></label>
-          <label style="flex-basis:100%">客户端私钥 PEM<textarea v-model="credentials.clientKey" maxlength="60000" rows="4" required :disabled="busy || needsReload || dirty || !secureOPCUA"></textarea></label>
-          <button class="primary" :disabled="busy || needsReload || dirty || !secureOPCUA">{{ record.hasSecret ? '替换凭据' : '保存凭据' }}</button>
+          <label>登录方式<select v-model="opcLogin" @change="plainConfirmed=false"><option value="username">用户名密码</option><option v-if="opcMode!=='none'" value="certificate">X.509 证书</option><option v-if="opcMode!=='none'" value="none">匿名</option></select></label>
+          <template v-if="opcLogin==='username'">
+           <label>OPC UA 用户名<input v-model="credentials.username" autocomplete="off" maxlength="1024" required></label>
+           <label>OPC UA 密码<input v-model="credentials.password" type="password" autocomplete="new-password" maxlength="1024" required></label>
+           <label v-if="plainLogin" style="flex-basis:100%"><span><input type="checkbox" required v-model="plainConfirmed"> 允许非加密登录，密码可能以明文发送，仅限可信隔离网络</span></label>
+          </template>
+          <label v-if="opcMode!=='none'" style="flex-basis:100%">客户端私钥 PEM<textarea v-model="credentials.clientKey" maxlength="16384" rows="4" required style="-webkit-text-security:disc"></textarea></label>
+          <button class="primary" :disabled="busy || needsReload || dirty">{{ record.hasSecret ? '替换凭据' : '保存凭据' }}</button>
           <button type="button" class="outline" :disabled="busy || needsReload || dirty || !record.hasSecret" @click="setCredentials('clear')">清除凭据</button>
         </form>
       </template>
