@@ -11,6 +11,7 @@ on:
       - 'internal/historian/sampler.go'
       - 'internal/historian/events.go'
       - 'internal/transport/sample_contract*_test.go'
+      - 'web/e2e/helpers/contract-pixel.mjs'
 
 permissions:
   contents: read
@@ -39,7 +40,8 @@ jobs:
           npm install --global npm@10.8.2
           npm ci
           npm run build:prod
-      - name: Verify isolated history replay and three restarts
+          npx playwright install --with-deps chromium
+      - name: Verify isolated alarm, browser pixel, cold replay, CSV and three restarts
         shell: bash
         run: bash tools/acceptance/iotdb_loopback.sh
       - name: Preserve synthetic test results

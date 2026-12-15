@@ -56,7 +56,7 @@ check transport ./internal/transport \
 control="$out/control"
 mkdir -m 700 "$control"
 assert_owned
-MINISCADA_TEST_IOTDB_CONTROL="$control" check live-restart ./internal/transport TestSampleContractDuringIoTDBRestart &
+SCADA_CONTRACT_PIXELS=1 MINISCADA_TEST_IOTDB_CONTROL="$control" check live-restart ./internal/transport TestSampleContractDuringIoTDBRestart &
 fixture=$!
 await_marker() {
   local marker="$1"
@@ -89,6 +89,14 @@ assert_owned
 check restart-writable ./internal/historian TestIoTDBLoopbackReady
 touch "$control/writable"
 wait "$fixture"
+for marker in 'two HTTP sessions acknowledged the live activation' \
+              'browser pixel for Good/12 verified' \
+              'fresh collector, alarm dispatcher, historian and SQLite handle recovered' \
+              'retry: two same-ms rows, final value 14, rows and bytes reconciled' \
+              'backlog through watermark=0' \
+              'browser pixel for Good/2 verified'; do
+  grep -Fq -- "$marker" "$out/live-restart.log"
+done
 assert_owned
 for round in 1 2 3; do
   assert_owned

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"mini-scada/internal/alarm"
-	"mini-scada/internal/collector"
 	"mini-scada/internal/historian"
 )
 
@@ -77,34 +76,23 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	for _, key := range []string{"MINISCADA_IOTDB_HOST", "MINISCADA_IOTDB_USER", "MINISCADA_IOTDB_PASSWORD"} {
 		t.Setenv(key, "")
 	}
-	h := newViewHarness(t)
-	seedAlarmHTTP(t, h, true)
+	dir := t.TempDir()
+	h, closeService := openContractService(t, dir, true)
 	const slug = "sample-contract"
-	screen, _ := h.publishTestScreen("quality contract", slug)
-	point, version := h.bindPointWithID(screen, isolatedPointID)
+	screen, point, version := publishContractMarker(t, h, slug, isolatedPointID)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := h.s.db.Exec(sql, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec("UPDATE connections SET enabled=0 WHERE id='c'")
 	exec(`UPDATE points SET source_json='{"kind":"constant","value":12}',scan_ms=100,history_mode='all' WHERE id=?`, point)
 	if interruption != nil {
 		// Keep the complete restart window in a single bounded replay batch.
 		exec("UPDATE points SET scan_ms=500 WHERE id=?", point)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	h.s.collector = collector.New()
-	t.Cleanup(func() { h.s.shutdownBarrier(cancel, func() {}) })
-	history, err := startHistory(context.Background(), h.s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.s.history = history
-	if err = h.s.startAlarmRuntime(ctx); err != nil {
-		t.Fatal(err)
-	}
+	ctx := context.Background()
+	history := h.s.history
 	post := func(path string, body any) struct{ ID string } {
 		t.Helper()
 		res := h.do("POST", path, body, true)
@@ -165,9 +153,8 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 		t.Fatal(events)
 	}
 	activation := events[0].Sequence
-	for i := 0; i < 2; i++ {
-		post(prefix+"/activations/"+activation+"/ack", nil)
-	}
+	accepted := acknowledgeContract(t, h, rule, activation)
+	post(prefix+"/activations/"+activation+"/ack", nil)
 	if interruption != nil {
 		interruption.pause()
 		// Require a new observation *after* the store is confirmed down. An old
@@ -192,6 +179,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 			}
 		}
 		requireQualityView(t, "live while database down", h.runtimeQualityValues(slug, version)[point], "good", float64(12))
+		verifyContractPixel(t, h, screen, point, version, 12)
 		during, cancelDuring := context.WithTimeout(ctx, 8*time.Second)
 		defer cancelDuring()
 		if err := history.hub.Barrier(during); err != nil {
@@ -226,7 +214,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	// The offline historian must retain Good and the connection's Bad sample.
 	offline := errors.New("synthetic history offline")
 	var attempted []int64
-	_, err = history.queue.Flush(drain, contractHistorySink(func(ctx context.Context, batch []historian.Record) error {
+	_, err := history.queue.Flush(drain, contractHistorySink(func(ctx context.Context, batch []historian.Record) error {
 		for _, record := range batch {
 			attempted = append(attempted, record.ID)
 		}
@@ -238,7 +226,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	if !errors.Is(err, historian.ErrSinkWrite) || (failedStore == nil && !errors.Is(err, offline)) || len(attempted) < 2 {
 		t.Fatalf("offline flush batch %v: %v", attempted, err)
 	}
-	if events = read(); len(events) != 2 || events[1].Kind != alarm.EventAcknowledged || events[1].ActivationSequence != activation {
+	if events = read(); len(events) != 2 || events[1] != accepted || events[1].Kind != alarm.EventAcknowledged || events[1].ActivationSequence != activation {
 		t.Fatalf("stop or double confirmation changed the ledger: %+v", events)
 	}
 
@@ -273,6 +261,26 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	}
 	if interruption != nil {
 		rejectContractAck(t, drain, history.queue, recoveredStore, point, collisionStamp, waterline, attempted)
+		before := contractPrefix(t, drain, history.queue, waterline)
+		// No automatic writer is configured: the test controls the replay edge.
+		// Close all producers and reopen the same on-disk database before retry.
+		_ = conn.Close()
+		closeService()
+		h, _ = openContractService(t, dir, false)
+		history = h.s.history
+		verifyReopenedPrefix(t, drain, history.queue, waterline, before)
+		if after := read(); len(after) != 3 || after[0] != events[0] || after[1] != accepted || after[2] != events[2] {
+			t.Fatalf("alarm ledger changed on reopen: %+v", after)
+		}
+		post(prefix+"/activations/"+activation+"/ack", nil)
+		requireQualityView(t, "cold runtime", h.runtimeQualityValues(slug, version)[point], "unknown", nil)
+		conn = h.dialStream("/api/v1/runtime/"+slug+"/stream?version="+version, "session=token")
+		defer conn.Close()
+		requireQualityView(t, "cold WS", readStreamSnapshot(t, conn)[point], "unknown", nil)
+		if err := h.s.syncCollector(); err != nil {
+			t.Fatal(err)
+		}
+		check("good", float64(2))
 	}
 	var collisions int
 	var healthy, disconnected, recovered bool
@@ -352,7 +360,10 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 		t.Logf("replayed=%d distinct millisecond keys=%d backlog through watermark=%d", n, len(got), left)
 	}
 	requireQualityView(t, "runtime HTTP after replay", h.runtimeQualityValues(slug, version)[point], "good", float64(2))
-	if after := read(); len(after) != 3 || after[2] != events[2] {
+	if interruption != nil {
+		verifyContractPixel(t, h, screen, point, version, 2)
+	}
+	if after := read(); len(after) != 3 || after[0] != events[0] || after[1] != accepted || after[2] != events[2] {
 		t.Fatalf("replay modified ledger: %+v", after)
 	}
 }
