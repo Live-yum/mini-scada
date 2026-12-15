@@ -2,6 +2,7 @@ package transport
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -411,3 +412,53 @@ var (
 	_ = httptest.NewRecorder
 	_ = testing.Short
 )
+
+func TestDeviceLabelsGlobalSortAndDeepPages(t *testing.T) {
+	s, _, call := newA3Server(t)
+	seedDeviceLabelConnections(t, s)
+	for i := 1; i <= 251; i++ {
+		id := fmt.Sprintf("fixture-%03d", i)
+		insertDeviceLabelPoint(t, s, id, deviceLabelConnA, id, false, 1000)
+	}
+	insertDeviceLabelPoint(t, s, "extra", deviceLabelConnB, "fixture-251", false, 2000)
+	read := func(query string) deviceLabelsBody {
+		t.Helper()
+		w := call("GET", "/points/device-labels?"+query, nil, "")
+		var out deviceLabelsBody
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
+			t.Fatalf("query %s: %d %s", query, w.Code, w.Body.String())
+		}
+		return out
+	}
+	seen := map[string]bool{}
+	for page := 1; page <= 6; page++ {
+		data := read(fmt.Sprintf("sort=points&page=%d", page)).Data
+		if data.Total != 251 || data.Page != page || len(data.Items) == 0 {
+			t.Fatalf("incorrect page: %+v", data)
+		}
+		for j, item := range data.Items {
+			pos := 50*(page-1) + j
+			want := fmt.Sprintf("fixture-%03d", pos)
+			if pos == 0 {
+				want = "fixture-251"
+			}
+			if item.Label != want || seen[item.Label] {
+				t.Fatalf("position %d got %s, want %s", pos, item.Label, want)
+			}
+			seen[item.Label] = true
+		}
+	}
+	if len(seen) != 251 {
+		t.Fatalf("got %d unique labels", len(seen))
+	}
+	last := read("sort=label&q=FIXTURE&page=6").Data
+	if len(last.Items) != 1 || last.Items[0].Label != "fixture-251" || last.Items[0].Count != 2 {
+		t.Fatalf("final page: %+v", last)
+	}
+	for _, query := range []string{"sort=", "sort=other", "sort=label&sort=points"} {
+		w := call("GET", "/points/device-labels?"+query, nil, "")
+		if w.Code != 400 {
+			t.Fatalf("invalid sort %s: %d", query, w.Code)
+		}
+	}
+}

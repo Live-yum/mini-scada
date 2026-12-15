@@ -989,6 +989,10 @@ paths:
           in: query
           description: 标签子串过滤（≤120 UTF-8 字节、不含 NUL；ASCII 大小写不敏感，%/_ 按字面量）
           schema: { type: string, maxLength: 120 }
+        - name: sort
+          in: query
+          description: 标签字典序，或测点数降序（数量相同按标签字典序）
+          schema: { type: string, enum: [label, points], default: label }
       responses:
         "200":
           description: 分页的标签聚合结果

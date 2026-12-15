@@ -108,3 +108,42 @@ test('两台设备各三点，切换范围清空选择，标签改名不跳到�
   await expect(page.getByRole('heading',{name:b,exact:true})).toHaveCount(0)
   await expect(codeRows).toHaveCount(0)
 })
+
+test('251 个标签可完整翻页，全局按测点数排序且保留选中设备',async({page})=>{
+  const {base,session,api}=sessionAPI()
+  const prefix='Page-'+Date.now().toString(36)+'-'
+  const channel=await api('/connections','POST',{name:prefix,protocol:'simulator',options:{}})
+  const label=(i:number)=>prefix+String(i).padStart(3,'0')
+  const add=(i:number,extra=false)=>api('/points','POST',{connectionId:channel.id,deviceLabel:label(i),
+    code:label(i)+(extra?'-extra':''),name:label(i),type:'float64',enabled:false,scanMs:1000,
+    historyMode:'off',source:{kind:'constant',value:i}})
+  for(let i=1;i<=251;i++) await add(i)
+  await add(251,true)
+
+  await page.context().addCookies([{name:'session',value:session,domain:'127.0.0.1',path:'/'}])
+  await page.goto(base+'/#/devices')
+  const list=page.getByRole('complementary',{name:'设备列表'})
+  const rows=list.locator('.tree-row')
+  await page.getByLabel('搜索设备标签').fill(prefix)
+  await expect(list).toContainText('共 251 个')
+  const next=list.getByRole('button',{name:'下一页'})
+  const seen:string[]=[]
+  for(let p=0;p<6;p++){
+    await expect(rows.first()).toContainText(label(p*50+1))
+    await expect(rows).toHaveCount(p<5?50:1)
+    seen.push(...await rows.locator('span:first-child').allTextContents())
+    if(p<5)await next.click()
+  }
+  expect(seen).toEqual(Array.from({length:251},(_,i)=>label(i+1)))
+  await expect(next).toBeDisabled()
+  await rows.first().click()
+  const heading=page.getByRole('heading',{name:label(251),exact:true})
+  await expect(heading).toBeVisible()
+  await list.getByLabel('设备排序').selectOption('points')
+  await expect(rows.first()).toContainText(label(251))
+  await expect(rows.nth(1)).toContainText(label(1))
+  await expect(heading).toBeVisible()
+  await next.click()
+  await expect(rows.first()).toContainText(label(50))
+  await expect(heading).toBeVisible()
+})

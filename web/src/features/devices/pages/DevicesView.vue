@@ -7,8 +7,8 @@ import { request, type Connection, type DeviceLabel, type Page, type Point } fro
 import { formatInZone } from '../../../shared/time/time'
 import { configuredTimeZone } from '../../../shared/time/timeZone'
 import {
-  DEVICE_LABEL_FETCH_LIMIT, DEVICE_POINTS_PAGE_SIZE,
-  devicesQuery, devicePointsQuery, filterDevices, sortDevices, paginateDevices, pageInfo,
+  DEVICES_PAGE_SIZE, DEVICE_POINTS_PAGE_SIZE,
+  devicesQuery, devicePointsQuery, pageInfo,
   validateSearchTerm, findDevice, deviceSummary, type DeviceSort,
 } from '../devicesView'
 
@@ -37,12 +37,10 @@ const busy = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let devicesSeq = 0
 let pointsSeq = 0
+let disposed = false
+let deviceRequest: AbortController | undefined
 
-const sortedDevices = computed(() => sortDevices(filterDevices(devices.value, deviceSearchApplied.value), deviceSort.value))
-const view = computed(() => paginateDevices(sortedDevices.value, devicePage.value))
-const devicesInfo = computed(() => view.value.info)
-const pageDevices = computed(() => view.value.items)
-const devicesTruncated = computed(() => devicesTotal.value > devices.value.length)
+const devicesInfo = computed(() => pageInfo(devicesTotal.value, devicePage.value, DEVICES_PAGE_SIZE))
 const selected = computed<DeviceLabel | null>(() => findDevice(devices.value, selectedLabel.value) ?? selectedDevice.value)
 const pointsInfo = computed(() => pageInfo(pointsTotal.value, pointsPage.value, DEVICE_POINTS_PAGE_SIZE))
 
@@ -55,19 +53,26 @@ function msg(target: 'devices' | 'points', e: unknown) {
 }
 
 async function loadDevices() {
+  if (disposed) return
   const seq = ++devicesSeq
+  deviceRequest?.abort()
+  const controller = deviceRequest = new AbortController()
+  const page = devicePage.value
+  devices.value = []
   devicesLoading.value = true
   devicesError.value = ''
   try {
-    // 聚合列表通常很小：一次加载服务端允许的上限（200）后本地过滤/排序/分页。
-    const result = await request<Page<DeviceLabel>>(devicesQuery({ q: deviceSearchApplied.value, page: 1, pageSize: DEVICE_LABEL_FETCH_LIMIT }))
+    const result = await request<Page<DeviceLabel>>(devicesQuery({ q: deviceSearchApplied.value, page, sort: deviceSort.value }), 'GET', undefined, controller.signal)
     if (seq !== devicesSeq) return
-    devices.value = Array.isArray(result?.items) ? result.items : []
     devicesTotal.value = Number(result?.total) || 0
-    // 搜索和列表截断不代表已选标签被删除；以该标签的点位查询为准。
+    if (page > devicesInfo.value.pageCount) {
+      devicePage.value = devicesInfo.value.pageCount
+      return loadDevices()
+    }
+    devices.value = Array.isArray(result?.items) ? result.items : []
+    // 搜索和翻页不代表已选标签被删除；以该标签的点位查询为准。
     const found = findDevice(devices.value, selectedLabel.value)
     if (found) selectedDevice.value = found
-    if (devicePage.value > devicesInfo.value.pageCount) devicePage.value = devicesInfo.value.pageCount
   } catch (e) {
     if (seq === devicesSeq) msg('devices', e)
   } finally {
@@ -76,6 +81,7 @@ async function loadDevices() {
 }
 
 async function loadPoints() {
+  if (disposed) return
   const label = selectedLabel.value
   if (!label) return
   const seq = ++pointsSeq
@@ -138,6 +144,13 @@ function changeDevicePage(delta: number) {
   const next = Math.min(devicesInfo.value.pageCount, Math.max(1, devicesInfo.value.page + delta))
   if (next === devicePage.value) return
   devicePage.value = next
+  void loadDevices()
+}
+
+function onSortChange(event: Event) {
+  deviceSort.value = (event.target as HTMLSelectElement).value === 'points' ? 'points' : 'label'
+  devicePage.value = 1
+  void loadDevices()
 }
 
 async function refresh() {
@@ -160,7 +173,13 @@ onMounted(async () => {
   } catch { connections.value = [] }
   await loadDevices()
 })
-onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
+onUnmounted(() => {
+  disposed = true
+  devicesSeq++
+  pointsSeq++
+  deviceRequest?.abort()
+  if (searchTimer) clearTimeout(searchTimer)
+})
 </script>
 
 <template>
@@ -186,21 +205,20 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
         <div class="pane-head"><strong>设备</strong><span class="sub">共 {{ devicesTotal }} 个</span></div>
         <div style="padding: 8px 10px 0; display: flex; flex-direction: column; gap: 6px">
           <input :value="deviceSearchInput" class="search" style="width: 100%; min-width: 0" maxlength="120" aria-label="搜索设备标签" placeholder="搜索设备标签" @input="onSearchInput">
-          <select v-model="deviceSort" aria-label="设备排序" style="width: 100%">
+          <select :value="deviceSort" @change="onSortChange" aria-label="设备排序" style="width: 100%">
             <option value="label">按设备标签排序</option>
             <option value="points">按测点数排序</option>
           </select>
         </div>
         <div class="pane-body">
           <p v-if="devicesError" class="empty">设备列表读取失败：{{ devicesError }} <button type="button" class="text-button" @click="loadDevices">重试</button></p>
-          <p v-else-if="!pageDevices.length" class="empty">{{ devicesLoading ? '正在读取…' : deviceSearchApplied ? '没有匹配的设备' : '暂无设备，请先设置设备标签' }}</p>
+          <p v-else-if="!devices.length" class="empty">{{ devicesLoading ? '正在读取…' : deviceSearchApplied ? '没有匹配的设备' : '暂无设备，请先设置设备标签' }}</p>
           <template v-else>
-            <button v-for="device in pageDevices" :key="device.label" type="button" class="tree-row" style="display: block; text-align: left; padding: 7px 8px" :class="{ active: selectedLabel === device.label }" @click="selectDevice(device.label)">
+            <button v-for="device in devices" :key="device.label" type="button" class="tree-row" style="display: block; text-align: left; padding: 7px 8px" :class="{ active: selectedLabel === device.label }" @click="selectDevice(device.label)">
               <span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ device.label }}</span>
               <span class="sub" style="display: block">{{ deviceSummary(device) }} · 更新 {{ formatUpdated(device.lastUpdatedMs) }}</span>
             </button>
           </template>
-          <p v-if="devicesTruncated" class="sub" style="padding: 6px 4px">标签较多，仅加载前 {{ DEVICE_LABEL_FETCH_LIMIT }} 个；请用搜索缩小范围。</p>
         </div>
         <div class="pager device-pages">
           <span>{{ devicesInfo.page }} / {{ devicesInfo.pageCount }}</span>
