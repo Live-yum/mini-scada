@@ -104,6 +104,7 @@ jobs:
           e2e/specs/catalog-fan-rotor.spec.ts
           e2e/specs/catalog-fan-spin.spec.ts
           e2e/specs/catalog-parameters.spec.ts
+          e2e/specs/industrial-catalog.spec.ts
           e2e/specs/editor-catalog-favorites.spec.ts
           e2e/specs/editor-align-increment.spec.ts
           e2e/specs/editor-clipboard-increment.spec.ts

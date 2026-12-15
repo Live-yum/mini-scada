@@ -29,6 +29,7 @@ const projects = [
       '**/catalog-fan-rotor.spec.ts',
       '**/catalog-fan-spin.spec.ts',
       '**/catalog-parameters.spec.ts',
+      '**/industrial-catalog.spec.ts',
       '**/editor-align-increment.spec.ts',
       '**/editor-canvas-p1.spec.ts',
       '**/editor-drag-repaint.spec.ts',

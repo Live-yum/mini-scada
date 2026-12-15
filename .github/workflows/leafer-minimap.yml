@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/leafer-minimap.yml'
       - 'web/scripts/bench-leafer-minimap.mjs'
+      - 'web/src/components/editor/CatalogSymbolPreview.vue'
+      - 'web/src/components/editor/projectCatalog.ts'
   workflow_dispatch:
 
 permissions:
@@ -46,11 +48,18 @@ jobs:
           node --version
           lscpu | grep -E 'Model name:|^CPU\(s\):'
           node web/scripts/bench-leafer-minimap.mjs > "$RUNNER_TEMP/pairs.jsonl"
+      - name: Check density and compare the native symbol catalog in the same browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SCADA_LEAFER_BASELINE_WEB="$PWD/prior/web"
+          SCADA_LEAFER_CATALOG=1 node web/scripts/bench-leafer-minimap.mjs > "$RUNNER_TEMP/symbols.jsonl"
       - name: Preserve synthetic timings only
         uses: actions/upload-artifact@v4
         with:
           name: leafer-minimap
           path: |
             ${{ runner.temp }}/pairs.jsonl
+            ${{ runner.temp }}/symbols.jsonl
           if-no-files-found: error
           retention-days: 7
