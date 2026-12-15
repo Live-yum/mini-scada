@@ -5,6 +5,7 @@ import { createRuntimeStreamClient } from './runtimeStreamClient'
 import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
 import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
 import { markRealtimeUnavailable, normalizeRealtimeSamples } from '../../shared/realtime/realtimeQuality'
+import { lockPublishedObjectList } from '../../shared/scene/model/compileScene'
 import { buildSceneModel, COMPARE_RUNTIME_SAMPLES } from '../../shared/scene/model/sceneModel'
 import type { SceneModel } from '../../shared/scene/model/sceneModel'
 import { expectedNavigationVersion, navigationPath } from './runtimeNavigation'
@@ -94,6 +95,7 @@ async function fetchScene(operation:Operation) {
  // Validate before publishing the snapshot into reactive render state. A broken
  // response must be an explicit fault, never an exception inside a computed.
  scenePointIDs(data.data)
+ lockPublishedObjectList(data.data)
  if(!buildSceneModel(data.data,{},true))throw Error('画面格式无效，无法显示')
  targetVersion=''
  sampleFrames.discard()

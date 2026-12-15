@@ -274,6 +274,7 @@ export interface CompiledScene {
   layers: LayerEntry[]
   lookup: Map<string, LayerEntry>
   objectsRef: readonly unknown[]
+  fixedObjectList: boolean
   objectsLength: number
   truncated: boolean
   entries: CompiledEntry[]
@@ -281,6 +282,7 @@ export interface CompiledScene {
   includedCount: number
   duplicateIds: Set<string>
   pointToSlots: Map<string, Set<number>>
+  everySlotIndexed: boolean
   lastModel: SceneModel | null
   lastDynamic: boolean
   lastSamples: SceneSamples | null
@@ -725,6 +727,7 @@ export function compileScene(value: unknown): CompiledScene | null {
  }
 
  const objectsLength = objects.length
+ const fixedObjectList = fixedObjectLists.has(objects)
  const count = Math.min(objectsLength, SCENE_OBJECT_LIMIT)
  const byID = new Map<string, SceneRecord>()
  const raws: Array<{ raw: unknown; o: SceneRecord }> = new Array(count)
@@ -741,13 +744,13 @@ export function compileScene(value: unknown): CompiledScene | null {
   const {raw, o} = raws[order]
   const type = text(o.type), id = text(o.id), layer = lookup.get(text(o.layerId))
   if (!id || !layer || !layer.visible || type === 'group') {
-   entries[order] = {raw, o, order, included:false, warnings:EMPTY, slot:-1, guard:guardOf(o)}
+   entries[order] = {raw, o, order, included:false, warnings:EMPTY, slot:-1, guard:fixedObjectList ? null : guardOf(o)}
    continue
   }
   const warnings: string[] = []
   const world = resolveWorld(o, byID, lookup, warnings)
   if (!world) {
-   entries[order] = {raw, o, order, included:false, warnings, slot:-1, guard:guardOf(o)}
+   entries[order] = {raw, o, order, included:false, warnings, slot:-1, guard:fixedObjectList ? null : guardOf(o)}
    continue
   }
   const pivot = rotationPivot(o.pivot)
@@ -831,7 +834,7 @@ export function compileScene(value: unknown): CompiledScene | null {
    ownPointId:ownPointID(o), navigateId, back, history, popup, dbl:dbl && Object.freeze(dbl),
    safeAncestors, parentUnsupported, actionUnsupported, staticFlag,
    dynamic:freezeCompiledPlan(dynamic),
-   guard:guardOf(o),
+   guard:fixedObjectList ? null : guardOf(o),
   }
   entries[order] = entry
   included.push(entry)
@@ -854,11 +857,15 @@ export function compileScene(value: unknown): CompiledScene | null {
 
  // pointId -> 图元槽位。槽位按升序追加，因此 Set 的遍历顺序对增量构建是确定的。
  const pointToSlots = new Map<string, Set<number>>()
- let indexedSlot = -1
+ let indexedSlot = -1, lastBoundSlot = -1, boundCount = 0
  const addIndexedPointID = (id: string): void => {
   let slots = pointToSlots.get(id)
   if (slots === undefined) { slots = new Set(); pointToSlots.set(id, slots) }
   slots.add(indexedSlot)
+  if (lastBoundSlot !== indexedSlot) {
+   lastBoundSlot = indexedSlot
+   boundCount++
+  }
  }
  for (let slot = 0; slot < included.length; slot += 1) {
   indexedSlot = slot
@@ -874,14 +881,35 @@ export function compileScene(value: unknown): CompiledScene | null {
   canvas,
   width, height, background,
   layersRef:layers, layers:layerEntries, lookup,
-  objectsRef:objects, objectsLength,
+  objectsRef:objects, objectsLength, fixedObjectList,
   truncated:objectsLength > SCENE_OBJECT_LIMIT,
   entries, includedEntries:included, includedCount:included.length,
   duplicateIds,
-  pointToSlots,
+  pointToSlots, everySlotIndexed: boundCount === included.length,
   // 增量构建台账，由 buildSceneModel 维护；它派生自本场景，因此随编译结果一起失效。
   lastModel:null, lastDynamic:false, lastSamples:null, lastSlotIssues:null,
  }
+}
+
+// Used only on a private JSON response before publishing it to the runtime.
+// These are exactly the containers whose identity the per-frame guard checks.
+// No recursive walk of paths, images or other geometry. Mutable editors and
+// merely shallow-frozen caller arrays never opt in. Capture the proof at
+// compile time so locking an array later cannot bless a stale cached plan.
+const fixedObjectLists = new WeakSet<readonly unknown[]>()
+export function lockPublishedObjectList(scene: unknown): void {
+ const objects=obj(scene).objects
+ if(!Array.isArray(objects)||objects.length<5000||objects.length>SCENE_OBJECT_LIMIT||fixedObjectLists.has(objects))return
+ for(const item of objects){
+  if(!item||typeof item!=='object'||Array.isArray(item))return
+ }
+ for(const item of objects){
+  if(Array.isArray(item.bindings))Object.freeze(item.bindings)
+  if(Array.isArray(item.actions))Object.freeze(item.actions)
+  Object.freeze(item)
+ }
+ Object.freeze(objects)
+ fixedObjectLists.add(objects)
 }
 
 // 信任缓存前的廉价结构守卫。它能检测出会让缓存分析过期的编辑：不同的
@@ -906,6 +934,7 @@ export function compiledSceneIntact(compiled: CompiledScene, value: unknown): bo
  // compiled.objectsRef 只在 scene.objects 为数组时写入，因此这里必然为数组。
  if (!Array.isArray(rawObjects)) return false
  if (rawObjects.length !== compiled.objectsLength) return false
+ if (compiled.fixedObjectList) return true
  const objects = rawObjects
  const entries = compiled.entries
  for (let index = 0; index < entries.length; index += 1) {

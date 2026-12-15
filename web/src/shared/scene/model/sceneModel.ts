@@ -171,7 +171,12 @@ function materializeInto(entry: IncludedEntry, samples: SceneSamples, dynamic: b
   if (opacity < 0 || opacity > 1) { issues = addIssue(issues, '图元透明度无效'); visibilityTrusted = false }
   effectiveOpacity *= Math.max(0, Math.min(1, opacity))
  }
- const geometry = {...entry.geometryBase}
+ // A locked, ordinary runtime rectangle without a layout/text writer can
+ // share the compiler's deeply frozen geometry. Mutable/editor callers keep
+ // their historical per-shape copy, including nonstandard prototypes.
+ const sharedGeometry = entry.guard===null && type==='rect' && !entry.layout && !entry.dynamic?.text &&
+  Object.getPrototypeOf(entry.geometryBase)===Object.prototype
+ const geometry: SceneRecord = sharedGeometry ? entry.geometryBase : {...entry.geometryBase}
  const style = {...entry.styleBase}
  style.opacity = effectiveOpacity
  const postIssues = entry.postIssues
@@ -344,11 +349,22 @@ function buildModel(compiled: CompiledScene, samples: SceneSamples, dynamic: boo
 }
 
 // 编译计划可能读取变化测点样本的槽位。
-function affectedSlots(compiled: CompiledScene, samples: SceneSamples, changedPointIDs: Iterable<string> | string | null | undefined): Set<number> {
+function affectedSlots(compiled: CompiledScene, samples: SceneSamples, changedPointIDs: Iterable<string> | string | null | undefined): Set<number> | null {
  const slots = new Set<number>()
  const index = compiled.pointToSlots
  if (index.size === 0) return slots
  const changed = changedSamplePointIDs(compiled.lastSamples, samples)
+ // Only use full reconciliation for automatic projection when all slots
+ // are known dirty. This skips the slot union and secondary patch index.
+ // A static shape or one unchanged source keeps the normal delta path.
+ if (changedPointIDs === COMPARE_RUNTIME_SAMPLES && compiled.includedCount >= 5000 &&
+     compiled.everySlotIndexed && changed.size >= index.size) {
+  let allChanged = true
+  for (const id of index.keys()) {
+   if (!changed.has(id)) { allChanged = false; break }
+  }
+  if (allChanged) return null
+ }
  if (typeof changedPointIDs === 'string') {
   if (changedPointIDs) changed.add(changedPointIDs)
  } else if (changedPointIDs !== null && changedPointIDs !== undefined && typeof changedPointIDs[Symbol.iterator] === 'function') {
@@ -382,6 +398,7 @@ function buildModelDelta(compiled: CompiledScene, samples: SceneSamples, changed
  const previousIssues = compiled.lastSlotIssues
  if (previousIssues === null) return null
  const affected = affectedSlots(compiled, samples, changedPointIDs)
+ if (affected === null) return null
  let shapes = previous.shapes
  let slotIssues = previousIssues
  if (affected.size > 0) {
