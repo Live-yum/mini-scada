@@ -31,7 +31,16 @@ test('组件目录可搜索、插入、编辑并持久化工业图元', async ({
   await expect(equipment).toHaveAttribute('aria-pressed','true')
   const tank = page.locator('[data-catalog-key="tank"]')
   await expect(tank).toBeVisible()
-  await expect(tank.locator('svg rect').first()).toBeVisible()
+  const liquid = tank.locator('canvas.catalog-drawing')
+  await expect(liquid).toBeVisible()
+  // Validate the tank's actual water fill, not just a mounted path.
+  await expect.poll(() => liquid.evaluate((canvas:HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data
+    let count=0
+    for(let i=0; i<pixels.length; i+=4)
+      if(pixels[i]===118 && pixels[i+1]===193 && pixels[i+2]===233 && pixels[i+3]===255)count++
+    return count
+  })).toBeGreaterThan(3)
   await expect(page.locator('[data-catalog-key="gauge"]')).toHaveCount(0)
   await tank.click()
   await page.locator('.placement-overlay').click()
@@ -42,6 +51,11 @@ test('组件目录可搜索、插入、编辑并持久化工业图元', async ({
   const gauge = page.locator('[data-catalog-key="gauge"]')
   await expect(gauge).toBeVisible()
   await expect(tank).toHaveCount(0)
+  await expect.poll(() => gauge.locator('canvas.catalog-drawing').evaluate((canvas:HTMLCanvasElement) => {
+    const pixels=canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data
+    for(let i=0;i<pixels.length;i+=4)if(pixels[i]>150&&pixels[i]-pixels[i+1]>50&&pixels[i+3]>150)return true
+    return false
+  })).toBe(true)
   await gauge.click()
   await page.locator('.placement-overlay').click()
   await page.getByRole('button', { name: '保存草稿', exact: true }).click()
@@ -124,7 +138,15 @@ test('暖通和配电六种符号可编辑、保存重开并发布为只读画�
   await nav.getByRole('button',{name,exact:true}).click()
   for(const key of keys){
    const card=page.locator('[data-catalog-key="'+key+'"]')
-   await expect(card.locator('svg').first()).toBeVisible()
+   const preview=card.locator('canvas.catalog-drawing')
+   await expect(preview).toBeVisible()
+   await expect.poll(()=>preview.evaluate((canvas:HTMLCanvasElement)=>{
+    const {width,height}=canvas
+    const pixels=canvas.getContext('2d')!.getImageData(0,0,width,height).data
+    let ink=0
+    for(let i=3;i<pixels.length;i+=4)if(pixels[i]>0)ink++
+    return ink
+   })).toBeGreaterThan(20)
    await card.click()
    await page.locator('.placement-overlay').click()
   }

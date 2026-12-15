@@ -47,6 +47,6 @@ function insert(){
 .template-fields label{display:grid;gap:4px}
 .template-fields input,.template-fields select{width:100%;min-width:0;margin:0}
 .template-preview{height:128px;background:var(--c-panel-2);border:1px solid var(--c-line);padding:6px}
-.template-preview :deep(svg){display:block;width:100%;height:100%}
+.template-preview :deep(.catalog-drawing){display:block;width:100%;height:100%}
 .template-form p{margin:0}
 </style>

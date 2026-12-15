@@ -169,15 +169,28 @@ export const industrialCatalog: CatalogItem[] = [
   command('basics', 'arrow', '箭头', '折线和箭头头部', '→', 'arrow'),
 ]
 
-export function catalogPreviewBox(objects: EditorPresetPrimitive[]): string {
+// Numeric bounds are shared by the display and serialization helpers.
+// Include negative local vertices (e.g. fan blades) and the previous 6-unit inset.
+export function catalogPreviewBounds(objects: readonly EditorPresetPrimitive[]) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity
+  function include(x: number, y: number) {
+    x1 = Math.min(x1, x); y1 = Math.min(y1, y)
+    x2 = Math.max(x2, x); y2 = Math.max(y2, y)
+  }
   for (const item of objects) {
     const x = item.x ?? 0, y = item.y ?? 0
-    const left = item.points?.map(p => x + p.x) ?? [x, x + (item.width ?? 0)]
-    const top = item.points?.map(p => y + p.y) ?? [y, y + (item.height ?? 0)]
-    x1 = Math.min(x1, ...left); y1 = Math.min(y1, ...top)
-    x2 = Math.max(x2, ...left); y2 = Math.max(y2, ...top)
+    if (item.points) {
+      for (const point of item.points) include(x + point.x, y + point.y)
+    } else {
+      include(x, y)
+      include(x + (item.width ?? 0), y + (item.height ?? 0))
+    }
   }
-  if (!Number.isFinite(x1)) return '0 0 32 32'
-  return `${x1 - 6} ${y1 - 6} ${x2 - x1 + 12} ${y2 - y1 + 12}`
+  if (!Number.isFinite(x1)) return { x: 0, y: 0, width: 32, height: 32 }
+  return { x: x1 - 6, y: y1 - 6, width: x2 - x1 + 12, height: y2 - y1 + 12 }
+}
+
+export function catalogPreviewBox(objects: EditorPresetPrimitive[]): string {
+  const { x, y, width, height } = catalogPreviewBounds(objects)
+  return `${x} ${y} ${width} ${height}`
 }
