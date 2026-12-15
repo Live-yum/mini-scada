@@ -42,6 +42,10 @@ jobs:
         run: python3 -m unittest discover -s scripts -p test_license_report.py
       - name: Test all Go packages
         run: go test -count=1 -p 3 ./...
+      - name: Check alarm queue saturation and timing races
+        run: |
+          go test -race -count=1 -v ./internal/alarm -run '^Test(DispatcherStorm|DispatchTiming)'
+          go test -run '^$' -bench '^BenchmarkRecordDispatchDuration$' -benchmem -benchtime=100000x ./internal/alarm
       - name: Check historian races
         run: go test -race -count=1 ./internal/historian
       - name: Mixed protocol isolation (loopback, 500 points)

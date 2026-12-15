@@ -39,6 +39,20 @@ export interface TTLStatus {
   ruleCount?: number
   rules?: unknown[]
 }
+export interface AlarmDiagnostics {
+  queued: number
+  capacity?: number
+  dropped: number
+  writeFailures: number
+  timing?: {
+    samples: number
+    window: number
+    queueP95Us: number
+    serviceP95Us: number
+    totalP95Us: number
+    totalMaxUs: number
+  }
+}
 export interface MQTTDiagnostics { rateDropped: number; pointsOverLimit: number }
 export interface AssetGCStatus {
   at?: string
@@ -117,6 +131,7 @@ export interface SystemStatus {
   disk: DiskStatus
   ttl?: TTLStatus | null
   mqtt?: MQTTDiagnostics | null
+  alarms?: AlarmDiagnostics | null
   iotdb?: IoTDBRuntime
   assetGc?: AssetGCStatus | null
   originalsGc?: OriginalsGCStatus | null

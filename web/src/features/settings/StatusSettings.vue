@@ -20,6 +20,9 @@ const ttlText: Record<string, string> = {
 }
 const ttl = computed(() => status.value?.ttl ?? null)
 const mqtt = computed(() => status.value?.mqtt ?? null)
+const alarms = computed(() => status.value?.alarms ?? null)
+const timing = computed(() => alarms.value?.timing)
+const latency = (us:number) => Number.isSafeInteger(us) && us >= 0 ? (us / 1000).toFixed(3) + ' ms' : '—'
 const eventQueue = computed(() => status.value?.history.eventQueue ?? null)
 </script>
 
@@ -73,6 +76,26 @@ const eventQueue = computed(() => status.value?.history.eventQueue ?? null)
       </section>
 
     </div>
+
+    <section v-if="alarms" class="panel" aria-label="报警处理耗时">
+      <div class="panel-head"><div><h2>报警处理</h2><p class="sub">拒绝与写入失败按本次进程累计。耗时仅统计处理完成的观察，不代表未完成队列。</p></div></div>
+      <div class="status-grid queue-grid">
+        <div class="status-card"><span>当前排队</span><strong>{{ formatCount(alarms.queued) }}<template v-if="alarms.capacity"> / {{ formatCount(alarms.capacity) }}</template></strong></div>
+        <div class="status-card"><span>入队拒绝</span><strong>{{ formatCount(alarms.dropped) }}</strong></div>
+        <div class="status-card"><span>写入失败次数</span><strong>{{ formatCount(alarms.writeFailures) }}</strong><small>含重试</small></div>
+      </div>
+      <p v-if="alarms.dropped" class="alert warning">有报警观察未入队，数据连续性已中断。请核对采集负载、数据库及事件记录。</p>
+      <template v-if="timing && timing.samples > 0">
+        <p class="sub">最近 {{ formatCount(timing.samples) }} 条已完成观察，最多 {{ formatCount(timing.window) }} 条。各段 P95 单独计算，不可相加。</p>
+        <dl class="kv settings-kv">
+          <dt>排队 P95</dt><dd>{{ latency(timing.queueP95Us) }}</dd>
+          <dt>处理 P95（含重试）</dt><dd>{{ latency(timing.serviceP95Us) }}</dd>
+          <dt>入队至完成 P95</dt><dd>{{ latency(timing.totalP95Us) }}</dd>
+          <dt>入队至完成最大值</dt><dd>{{ latency(timing.totalMaxUs) }}</dd>
+        </dl>
+      </template>
+      <p v-else class="sub">暂无已完成的报警耗时统计。</p>
+    </section>
 
     <ConnectionEventsPanel />
   </div>

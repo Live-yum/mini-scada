@@ -136,7 +136,7 @@ func (s *server) systemSettings(c *gin.Context) {
 	var alarms any
 	if s.alarms != nil {
 		stats := s.alarms.dispatch.Stats()
-		alarms = gin.H{"queued": stats.Queued, "dropped": stats.Dropped, "writeFailures": stats.WriteFailures}
+		alarms = gin.H{"queued": stats.Queued, "dropped": stats.Dropped, "writeFailures": stats.WriteFailures, "capacity": stats.Capacity, "timing": stats.Timing}
 	}
 	ok(c, gin.H{"history": history, "disk": disk, "ttl": ttl, "mqtt": mqtt, "alarms": alarms, "iotdb": iotdb, "assetGc": s.assetGCSnapshot(), "originalsGc": s.originalsGCSnapshot(), "mgp": mgpstatus.Detect(), "system": gin.H{"settings": settingsResponse(systemDoc), "version": systemVersion}})
 }

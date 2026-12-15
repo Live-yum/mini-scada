@@ -23,15 +23,17 @@ type ObservationSink interface {
 }
 
 type dispatchEntry struct {
-	sample PointObservation
-	link   *EndpointLinkObservation
-	reset  bool
+	admitted time.Time
+	sample   PointObservation
+	link     *EndpointLinkObservation
+	reset    bool
 }
 
 // Dispatcher serializes bounded, immutable alarm inputs. Offer never performs
 // I/O. An overflow drops the newest input and marks the next admitted input as
 // preceded by a gap. One owner runs Run and stops it with its service context.
 type Dispatcher struct {
+	durations dispatchDurations
 	mu        sync.Mutex
 	afterLoss bool
 	queue     chan dispatchEntry
@@ -42,6 +44,8 @@ type Dispatcher struct {
 }
 
 type DispatchStats struct {
+	Capacity               int
+	Timing                 DispatchTiming
 	Queued                 int
 	Dropped, WriteFailures uint64
 }
@@ -80,6 +84,7 @@ func (d *Dispatcher) offer(entry dispatchEntry) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	entry.reset = d.afterLoss
+	entry.admitted = time.Now()
 	select {
 	case d.queue <- entry:
 		d.afterLoss = false
@@ -92,7 +97,7 @@ func (d *Dispatcher) offer(entry dispatchEntry) bool {
 }
 
 func (d *Dispatcher) Stats() DispatchStats {
-	return DispatchStats{Queued: len(d.queue), Dropped: d.dropped.Load(), WriteFailures: d.errors.Load()}
+	return DispatchStats{Capacity: cap(d.queue), Timing: d.durations.snapshot(), Queued: len(d.queue), Dropped: d.dropped.Load(), WriteFailures: d.errors.Load()}
 }
 
 func (d *Dispatcher) Run(ctx context.Context) error {
@@ -110,6 +115,7 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case entry := <-d.queue:
+			started := time.Now()
 			if entry.reset {
 				if err := d.persist(ctx, d.sink.ResetPending); err != nil {
 					return err
@@ -125,6 +131,7 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 			}); err != nil {
 				return err
 			}
+			d.durations.add(started.Sub(entry.admitted), time.Since(started))
 		}
 	}
 }

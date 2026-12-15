@@ -212,10 +212,15 @@ paths:
         ttl 为 IoTDB 保留期只读诊断（未配置历史库时为 null；status 为
         matching/custom/unconfigured/unavailable，expectedTTLms 取自 system.settings；只报告不修改）；
         mqtt 为 MQTT 速率丢弃与超限点数计数；system 为已持久化设置与版本。
+        alarms 为报警调度器状态（未启动为 null）：queued/capacity 是排队条数与容量；
+        dropped/writeFailures 是本次启动累计拒绝/写入失败次数（含重试）。
+        timing 记录最近最多 window 条完成的观察，samples 为实际条数；为 0 时忽略耗时字段。
+        queueP95Us、serviceP95Us、totalP95Us、totalMaxUs 分别为排队 P95、处理 P95
+        （含重试）、入队至完成 P95 和最大值，单位微秒。仅为进程内统计。
         所有错误只返回类别，不含地址或凭据。
       responses:
         "200":
-          description: history、disk、ttl、mqtt、system 五部分
+          description: history、disk、ttl、mqtt、alarms、system 等管理端诊断信息
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Envelope" }
