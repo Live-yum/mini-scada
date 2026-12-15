@@ -51,9 +51,48 @@ check historian ./internal/historian \
   TestIoTDBIntegration TestIoTDBAllTypesAndBoundaries TestIoTDBTTLStatus
 check transport ./internal/transport \
   TestHistoryEndToEndIoTDB TestOPCUAIoTDBPublishedHistory TestSampleContractAcrossRuntimeAlarmsAndIoTDB
+# Do not interrupt an external server or an unknown running service. The Go
+# fixture requests two state changes using fixed markers in this fresh job.
+control="$out/control"
+mkdir -m 700 "$control"
+assert_owned
+MINISCADA_TEST_IOTDB_CONTROL="$control" check live-restart ./internal/transport TestSampleContractDuringIoTDBRestart &
+fixture=$!
+await_marker() {
+  local marker="$1"
+  for ((attempt=0;attempt<900;attempt++)); do
+    if [ -f "$control/$marker" ]; then return 0; fi
+    if ! kill -0 "$fixture" 2>/dev/null; then
+      echo "live contract exited before $marker" >&2
+      return 1
+    fi
+    sleep 0.2
+  done
+  echo "timeout waiting for live contract: $marker" >&2
+  return 1
+}
+assert_stopped() {
+  [ "$("${compose[@]}" ps --all -q iotdb)" = "$container" ]
+  [ "$(docker inspect --format '{{.Image}}' "$container")" = "$image" ]
+  [ "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$container")" = "$project" ]
+  [ "$(docker inspect --format '{{.State.Status}}' "$container")" = exited ]
+}
+await_marker pause
+assert_owned
+docker stop --time 45 "$container" >/dev/null
+assert_stopped
+touch "$control/offline"
+await_marker resume
+assert_stopped
+docker start "$container" >/dev/null
+assert_owned
+check restart-writable ./internal/historian TestIoTDBLoopbackReady
+touch "$control/writable"
+wait "$fixture"
+assert_owned
 for round in 1 2 3; do
   assert_owned
   MINISCADA_TEST_IOTDB_CONTAINER="$container" check "restore-$round" ./internal/historian TestIoTDBContainerStopRestoreDuringWrites
   assert_owned
 done
-printf 'Readiness, 7 historian, 3 transport and 3 stop/restore passes verified.\n' | tee "$out/result.txt"
+printf 'Readiness, 7 historian, 3 transport, 1 live restart and 3 stop/restore passes verified.\n' | tee "$out/result.txt"
