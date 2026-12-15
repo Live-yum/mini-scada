@@ -19,6 +19,9 @@ const devicesTotal = ref(0)
 const devicePage = ref(1)
 const deviceSearchInput = ref('')
 const deviceSearchApplied = ref('')
+// A pending filter still shows the previous total. Never paginate that old
+// result and let the delayed search reset a user who already moved on.
+const deviceSearchPending = ref(false)
 const deviceSort = ref<DeviceSort>('label')
 const devicesLoading = ref(false)
 const devicesError = ref('')
@@ -112,7 +115,10 @@ async function loadPoints() {
 function onSearchInput(event: Event) {
   deviceSearchInput.value = (event.target as HTMLInputElement).value
   if (searchTimer) clearTimeout(searchTimer)
+  deviceSearchPending.value = true
   searchTimer = setTimeout(() => {
+    searchTimer = undefined
+    deviceSearchPending.value = false
     const checked = validateSearchTerm(deviceSearchInput.value)
     if (!checked.ok) { error.value = checked.error; return }
     error.value = ''
@@ -141,6 +147,7 @@ async function changePointsPage(delta: number) {
 }
 
 function changeDevicePage(delta: number) {
+  if (deviceSearchPending.value || devicesLoading.value) return
   const next = Math.min(devicesInfo.value.pageCount, Math.max(1, devicesInfo.value.page + delta))
   if (next === devicePage.value) return
   devicePage.value = next
@@ -220,10 +227,10 @@ onUnmounted(() => {
             </button>
           </template>
         </div>
-        <div class="pager device-pages">
+        <div class="pager device-pages" :aria-busy="deviceSearchPending || devicesLoading">
           <span>{{ devicesInfo.page }} / {{ devicesInfo.pageCount }}</span>
-          <button class="outline" title="上一页" aria-label="上一页" :disabled="devicesLoading || !devicesInfo.hasPrev" @click="changeDevicePage(-1)">‹</button>
-          <button class="outline" title="下一页" aria-label="下一页" :disabled="devicesLoading || !devicesInfo.hasNext" @click="changeDevicePage(1)">›</button>
+          <button class="outline" title="上一页" aria-label="上一页" :disabled="deviceSearchPending || devicesLoading || !devicesInfo.hasPrev" @click="changeDevicePage(-1)">‹</button>
+          <button class="outline" title="下一页" aria-label="下一页" :disabled="deviceSearchPending || devicesLoading || !devicesInfo.hasNext" @click="changeDevicePage(1)">›</button>
         </div>
       </aside>
       <div class="pane-main">

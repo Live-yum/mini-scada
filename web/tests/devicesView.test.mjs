@@ -1,5 +1,5 @@
 import {vueModuleURL} from './helpers/vueModuleURL.mjs'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {dirname,resolve} from 'node:path'
@@ -285,4 +285,51 @@ test('device and point read failures surface an error with retry', async () => {
     assert.match(text(view.host),/PT-001/)
     assert.doesNotMatch(text(view.host),/测点读取失败/)
   }finally{view.close()}
+})
+
+test('device paging cannot race the search timer even when both totals are 251',async()=>{
+  const queries=[]
+  let release
+  globalThis.__devicesRequest=path=>{
+    if(path.startsWith('/connections?'))return Promise.resolve(page([]))
+    const q=new URL(path,'http://local').searchParams
+    queries.push([q.get('q'),q.get('page')])
+    if(q.get('q')==='设备' && q.get('page')==='1'){
+      return new Promise(resolve=>{release=()=>resolve(page(labels,{total:251}))})
+    }
+    return Promise.resolve(page(labels,{total:251}))
+  }
+  const view=await mountDevicesView()
+  try{
+    await settle()
+    vi.useFakeTimers()
+    const next=()=>ariaField(view.host,'下一页')
+    assert.equal(next().props.disabled,false)
+    fireInput(ariaField(view.host,'搜索设备标签'),'设')
+    fireInput(ariaField(view.host,'搜索设备标签'),'设备')
+    await settle()
+    assert.equal(next().props.disabled,true)
+    click(next()) // direct synthetic event: the handler must guard the same transition
+    await vi.advanceTimersByTimeAsync(249)
+    assert.deepEqual(queries,[[null,'1']])
+    await vi.advanceTimersByTimeAsync(1)
+    await settle()
+    assert.equal(next().props.disabled,true)
+    assert.deepEqual(queries,[[null,'1'],['设备','1']])
+    release()
+    await settle()
+    assert.equal(next().props.disabled,false)
+    click(next())
+    await settle()
+    await vi.advanceTimersByTimeAsync(500)
+    await settle()
+    assert.deepEqual(queries,[[null,'1'],['设备','1'],['设备','2']])
+    assert.match(text(view.host),/2 \/ 6/)
+    fireInput(ariaField(view.host,'搜索设备标签'),'测'.repeat(41))
+    await vi.advanceTimersByTimeAsync(250)
+    await settle()
+    assert.match(text(view.host),/120 字节/)
+    assert.equal(next().props.disabled,false)
+    assert.equal(queries.length,3)
+  }finally{vi.useRealTimers();view.close()}
 })
