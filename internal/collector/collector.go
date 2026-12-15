@@ -1020,7 +1020,8 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 		_, result := m.readModbusOne(ctx, c, cfg, generation, p)
 		accumulate(result)
 	}
-	for key, points := range groups {
+	for _, key := range sortedModbusRegisterGroups(groups) {
+		points := groups[key]
 		for _, block := range mergeRegisterBlocks(points) {
 			if ctx.Err() != nil {
 				return
@@ -1072,6 +1073,23 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 			}
 		}
 	}
+}
+
+// sortedModbusRegisterGroups makes the per-connection polling order stable.
+// Go map iteration must not decide which unit/area is read first: predictable
+// ordering improves reproducibility and makes slow-device isolation measurable.
+func sortedModbusRegisterGroups(groups map[modbusRegisterGroup][]point) []modbusRegisterGroup {
+	keys := make([]modbusRegisterGroup, 0, len(groups))
+	for key := range groups {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].unit != keys[j].unit {
+			return keys[i].unit < keys[j].unit
+		}
+		return keys[i].area < keys[j].area
+	})
+	return keys
 }
 
 func (m *Manager) readModbusOne(ctx context.Context, c config, cfg modbus.Config, generation uint64, p point) (bool, modbus.TCPEvidence) {
