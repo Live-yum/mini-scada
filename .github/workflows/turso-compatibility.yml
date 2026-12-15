@@ -31,13 +31,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.19.5
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Build embedded UI
         working-directory: web
         run: |
-          npm install --global npm@10.8.2
+          npm install --global npm@11.21.3
           npm ci
           npm run build:prod
       - uses: actions/setup-go@v5

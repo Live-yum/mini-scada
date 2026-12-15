@@ -2,22 +2,22 @@
 
 生成方式：`python scripts/license_report.py`。完整复核用[缓存校验入口](verification/source-inventory.md)，清单项为识别线索，不表示获准分发。这是**源码级**清单：Go 模块（`go list -m all`）与 npm 包（`package-lock.json` / `node_modules`）。IoTDB、转换器等容器镜像、操作系统包与其他运行时不在本清单内，交付 SBOM 需另行覆盖。
 
-生成时间（UTC）：2026-12-15T20:53:35Z
+生成时间（UTC）：2026-12-15T21:00:20Z
 
 ## 汇总
 
 | 来源 | 数量 | 未识别 |
 |---|---|---|
 | Go 模块 | 77 | 2 |
-| npm 包 | 239 | 0 |
+| npm 包 | 216 | 0 |
 
 许可证分布（合并）：
 
-- MIT：247
+- MIT：226
 - BSD-3-Clause：38
 - Apache-2.0：19
-- ISC：4
 - BSD-2-Clause：3
+- ISC：2
 - 见许可证文件（需人工确认）：2
 - 0BSD：1
 - EPL-2.0：1
@@ -109,10 +109,10 @@
 
 | 包 | 版本 | 许可证 |
 |---|---|---|
-| @babel/helper-string-parser | 7.29.17 | MIT |
-| @babel/helper-validator-identifier | 7.29.17 | MIT |
-| @babel/parser | 7.29.17 | MIT |
-| @babel/types | 7.29.17 | MIT |
+| @babel/helper-string-parser | 7.29.20 | MIT |
+| @babel/helper-validator-identifier | 7.29.20 | MIT |
+| @babel/parser | 7.29.20 | MIT |
+| @babel/types | 7.29.20 | MIT |
 | @codemirror/autocomplete | 6.20.4 | MIT |
 | @codemirror/commands | 6.11.2 | MIT |
 | @codemirror/lang-javascript | 6.2.5 | MIT |
@@ -122,37 +122,40 @@
 | @codemirror/state | 6.7.6 | MIT |
 | @codemirror/streamparser | 6.0.0 | MIT |
 | @codemirror/view | 6.44.3 | MIT |
-| @ctrl/tinycolor | 3.6.1 | MIT |
+| @ctrl/tinycolor | 4.3.2 | MIT |
 | @element-plus/icons-vue | 2.3.2 | MIT |
-| @esbuild/aix-ppc64 | 0.24.2 | MIT |
-| @esbuild/android-arm | 0.24.2 | MIT |
-| @esbuild/android-arm64 | 0.24.2 | MIT |
-| @esbuild/android-x64 | 0.24.2 | MIT |
-| @esbuild/darwin-arm64 | 0.24.2 | MIT |
-| @esbuild/darwin-x64 | 0.24.2 | MIT |
-| @esbuild/freebsd-arm64 | 0.24.2 | MIT |
-| @esbuild/freebsd-x64 | 0.24.2 | MIT |
-| @esbuild/linux-arm | 0.24.2 | MIT |
-| @esbuild/linux-arm64 | 0.24.2 | MIT |
-| @esbuild/linux-ia32 | 0.24.2 | MIT |
-| @esbuild/linux-loong64 | 0.24.2 | MIT |
-| @esbuild/linux-mips64el | 0.24.2 | MIT |
-| @esbuild/linux-ppc64 | 0.24.2 | MIT |
-| @esbuild/linux-riscv64 | 0.24.2 | MIT |
-| @esbuild/linux-s390x | 0.24.2 | MIT |
-| @esbuild/linux-x64 | 0.24.2 | MIT |
-| @esbuild/netbsd-arm64 | 0.24.2 | MIT |
-| @esbuild/netbsd-x64 | 0.24.2 | MIT |
-| @esbuild/openbsd-arm64 | 0.24.2 | MIT |
-| @esbuild/openbsd-x64 | 0.24.2 | MIT |
-| @esbuild/sunos-x64 | 0.24.2 | MIT |
-| @esbuild/win32-arm64 | 0.24.2 | MIT |
-| @esbuild/win32-ia32 | 0.24.2 | MIT |
-| @esbuild/win32-x64 | 0.24.2 | MIT |
+| @esbuild/aix-ppc64 | 0.25.12 | MIT |
+| @esbuild/android-arm | 0.25.12 | MIT |
+| @esbuild/android-arm64 | 0.25.12 | MIT |
+| @esbuild/android-x64 | 0.25.12 | MIT |
+| @esbuild/darwin-arm64 | 0.25.12 | MIT |
+| @esbuild/darwin-x64 | 0.25.12 | MIT |
+| @esbuild/freebsd-arm64 | 0.25.12 | MIT |
+| @esbuild/freebsd-x64 | 0.25.12 | MIT |
+| @esbuild/linux-arm | 0.25.12 | MIT |
+| @esbuild/linux-arm64 | 0.25.12 | MIT |
+| @esbuild/linux-ia32 | 0.25.12 | MIT |
+| @esbuild/linux-loong64 | 0.25.12 | MIT |
+| @esbuild/linux-mips64el | 0.25.12 | MIT |
+| @esbuild/linux-ppc64 | 0.25.12 | MIT |
+| @esbuild/linux-riscv64 | 0.25.12 | MIT |
+| @esbuild/linux-s390x | 0.25.12 | MIT |
+| @esbuild/linux-x64 | 0.25.12 | MIT |
+| @esbuild/netbsd-arm64 | 0.25.12 | MIT |
+| @esbuild/netbsd-x64 | 0.25.12 | MIT |
+| @esbuild/openbsd-arm64 | 0.25.12 | MIT |
+| @esbuild/openbsd-x64 | 0.25.12 | MIT |
+| @esbuild/openharmony-arm64 | 0.25.12 | MIT |
+| @esbuild/sunos-x64 | 0.25.12 | MIT |
+| @esbuild/win32-arm64 | 0.25.12 | MIT |
+| @esbuild/win32-ia32 | 0.25.12 | MIT |
+| @esbuild/win32-x64 | 0.25.12 | MIT |
 | @floating-ui/core | 1.8.0 | MIT |
 | @floating-ui/dom | 1.8.0 | MIT |
 | @floating-ui/utils | 0.2.12 | MIT |
+| @jridgewell/resolve-uri | 3.1.3 | MIT |
 | @jridgewell/sourcemap-codec | 1.6.0 | MIT |
+| @jridgewell/trace-mapping | 0.3.31 | MIT |
 | @leafer-in/interface | 2.3.5 | MIT |
 | @leafer-ui/app | 2.3.5 | MIT |
 | @leafer-ui/bounds | 2.3.5 | MIT |
@@ -239,79 +242,58 @@
 | @types/estree | 1.0.11 | MIT |
 | @types/lodash | 4.17.28 | MIT |
 | @types/lodash-es | 4.17.12 | MIT |
-| @types/web-bluetooth | 0.0.16 | MIT |
-| @vitejs/plugin-vue | 5.2.1 | MIT |
-| @vitest/expect | 3.2.7 | MIT |
-| @vitest/mocker | 3.2.7 | MIT |
+| @types/web-bluetooth | 0.0.21 | MIT |
+| @vitejs/plugin-vue | 5.2.4 | MIT |
+| @vitest/mocker | 5.1.2 | MIT |
 | @vitest/mocker/node_modules/estree-walker | 3.0.3 | MIT |
-| @vitest/pretty-format | 3.2.7 | MIT |
-| @vitest/runner | 3.2.7 | MIT |
-| @vitest/snapshot | 3.2.7 | MIT |
-| @vitest/spy | 3.2.7 | MIT |
-| @vitest/utils | 3.2.7 | MIT |
-| @volar/language-core | 2.4.32 | MIT |
-| @volar/language-service | 2.4.32 | MIT |
-| @volar/source-map | 2.4.32 | MIT |
-| @volar/typescript | 2.4.32 | MIT |
-| @vue/compiler-core | 3.5.13 | MIT |
-| @vue/compiler-dom | 3.5.13 | MIT |
-| @vue/compiler-sfc | 3.5.13 | MIT |
-| @vue/compiler-ssr | 3.5.13 | MIT |
-| @vue/compiler-vue2 | 2.7.16 | MIT |
+| @vitest/mocker/node_modules/magic-string | 1.5.0 | MIT |
+| @vitest/spy | 5.1.2 | MIT |
+| @volar/language-core | 2.4.33 | MIT |
+| @volar/language-service | 2.4.33 | MIT |
+| @volar/source-map | 2.4.33 | MIT |
+| @volar/typescript | 2.4.33 | MIT |
+| @vue/compiler-core | 3.5.47 | MIT |
+| @vue/compiler-dom | 3.5.47 | MIT |
+| @vue/compiler-sfc | 3.5.47 | MIT |
+| @vue/compiler-ssr | 3.5.47 | MIT |
 | @vue/devtools-api | 6.6.4 | MIT |
-| @vue/language-core | 2.2.0 | MIT |
-| @vue/reactivity | 3.5.13 | MIT |
-| @vue/runtime-core | 3.5.13 | MIT |
-| @vue/runtime-dom | 3.5.13 | MIT |
-| @vue/server-renderer | 3.5.13 | MIT |
-| @vue/shared | 3.5.13 | MIT |
-| @vueuse/core | 9.13.0 | MIT |
-| @vueuse/core/node_modules/vue-demi | 0.14.10 | MIT |
-| @vueuse/metadata | 9.13.0 | MIT |
-| @vueuse/shared | 9.13.0 | MIT |
-| @vueuse/shared/node_modules/vue-demi | 0.14.10 | MIT |
+| @vue/language-core | 3.4.1 | MIT |
+| @vue/reactivity | 3.5.47 | MIT |
+| @vue/runtime-core | 3.5.47 | MIT |
+| @vue/runtime-dom | 3.5.47 | MIT |
+| @vue/server-renderer | 3.5.47 | MIT |
+| @vue/shared | 3.5.47 | MIT |
+| @vueuse/core | 15.0.0 | MIT |
+| @vueuse/metadata | 15.0.0 | MIT |
+| @vueuse/shared | 15.0.0 | MIT |
 | acorn | 8.19.2 | MIT |
-| alien-signals | 0.4.14 | MIT |
+| alien-signals | 3.2.1 | MIT |
 | assertion-error | 2.0.1 | MIT |
 | async-validator | 4.2.5 | MIT |
-| balanced-match | 1.0.2 | MIT |
-| brace-expansion | 2.1.8 | MIT |
-| cac | 6.7.14 | MIT |
-| chai | 5.3.3 | MIT |
-| check-error | 2.1.3 | MIT |
+| chai | 6.3.0 | MIT |
 | crelt | 1.0.7 | MIT |
 | csstype | 3.2.4 | MIT |
 | dayjs | 1.11.23 | MIT |
-| de-indent | 1.0.2 | MIT |
-| debug | 4.4.3 | MIT |
-| deep-eql | 5.0.2 | MIT |
-| echarts | 5.6.0 | Apache-2.0 |
-| element-plus | 2.9.3 | MIT |
-| entities | 4.5.0 | BSD-2-Clause |
-| es-module-lexer | 1.7.0 | MIT |
-| esbuild | 0.24.2 | MIT |
-| escape-html | 1.0.3 | MIT |
+| echarts | 6.1.0 | Apache-2.0 |
+| element-plus | 2.14.9 | MIT |
+| entities | 7.0.1 | BSD-2-Clause |
+| es-module-lexer | 2.3.2 | MIT |
+| esbuild | 0.25.12 | MIT |
 | estree-walker | 2.0.2 | MIT |
 | expect-type | 1.4.0 | Apache-2.0 |
 | fdir | 6.5.0 | MIT |
 | fsevents | 2.3.3 | MIT |
-| he | 1.2.0 | MIT |
-| js-tokens | 9.0.1 | MIT |
 | leafer-ui | 2.3.5 | MIT |
 | lodash | 4.18.1 | MIT |
 | lodash-es | 4.18.1 | MIT |
 | lodash-unified | 1.0.3 | MIT |
-| loupe | 3.2.1 | MIT |
 | magic-string | 0.30.21 | MIT |
 | memoize-one | 6.0.0 | MIT |
-| minimatch | 9.0.9 | ISC |
-| ms | 2.1.3 | MIT |
 | muggle-string | 0.4.1 | MIT |
 | nanoid | 3.3.20 | MIT |
 | normalize-wheel-es | 1.2.0 | BSD-3-Clause |
+| obug | 3.0.0 | MIT |
 | path-browserify | 1.0.1 | MIT |
-| pathe | 2.0.3 | MIT |
-| pathval | 2.0.1 | MIT |
 | picocolors | 1.1.1 | ISC |
 | picomatch | 4.0.7 | MIT |
 | pinia | 2.3.0 | MIT |
@@ -320,34 +302,29 @@
 | playwright-core | 1.66.0 | Apache-2.0 |
 | postcss | 8.5.34 | MIT |
 | rollup | 4.70.0 | MIT |
-| siginfo | 2.0.0 | ISC |
 | source-map-js | 1.3.0 | BSD-3-Clause |
-| stackback | 0.0.2 | MIT |
-| std-env | 3.10.0 | MIT |
-| strip-literal | 3.1.0 | MIT |
+| std-env | 4.3.0 | MIT |
 | style-mod | 4.1.5 | MIT |
-| tinybench | 2.9.0 | MIT |
-| tinyexec | 0.3.2 | MIT |
+| tinybench | 6.2.5 | MIT |
+| tinyexec | 1.5.1 | MIT |
 | tinyglobby | 0.2.17 | MIT |
-| tinypool | 1.1.1 | MIT |
-| tinyrainbow | 2.0.0 | MIT |
-| tinyspy | 4.0.6 | MIT |
 | tslib | 2.3.0 | 0BSD |
 | typescript | 5.7.3 | Apache-2.0 |
-| vite | 6.0.7 | MIT |
-| vite-node | 3.2.4 | MIT |
-| vitest | 3.2.7 | MIT |
+| vite | 6.4.6 | MIT |
+| vitest | 5.1.2 | MIT |
+| vitest/node_modules/magic-string | 1.5.0 | MIT |
 | vscode-jsonrpc | 10.0.2 | MIT |
 | vscode-languageserver-protocol | 3.18.7 | MIT |
 | vscode-languageserver-textdocument | 1.0.16 | MIT |
 | vscode-languageserver-types | 3.18.6 | MIT |
 | vscode-uri | 3.2.0 | MIT |
-| vue | 3.5.13 | MIT |
+| vue | 3.5.47 | MIT |
+| vue-component-type-helpers | 3.4.1 | MIT |
 | vue-router | 4.5.0 | MIT |
-| vue-tsc | 2.2.0 | MIT |
+| vue-tsc | 3.4.1 | MIT |
 | w3c-keyname | 2.2.8 | MIT |
-| why-is-node-running | 2.3.0 | MIT |
-| zrender | 5.6.1 | BSD-3-Clause |
+| why-is-node-running | 3.2.1 | MIT |
+| zrender | 6.1.0 | BSD-3-Clause |
 
 ## 需人工核实
 

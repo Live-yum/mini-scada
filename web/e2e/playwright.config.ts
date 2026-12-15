@@ -23,6 +23,8 @@ const projects = [
       '**/alarm-active-overview.spec.ts',
       '**/alarm-admin.spec.ts',
       '**/appearance.spec.ts',
+      '**/history-result-snapshot.spec.ts',
+      '**/trend-groups.spec.ts',
       '**/leafer-engine-contract.spec.ts',
       '**/candidate-mapping.spec.ts',
       '**/alarm-lifecycle.spec.ts',

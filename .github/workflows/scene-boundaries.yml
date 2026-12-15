@@ -24,7 +24,7 @@ jobs:
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.19.5
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install locked dependencies, build the embedded frontend and identify inputs
@@ -34,7 +34,7 @@ jobs:
           git rev-parse HEAD
           sha256sum web/package-lock.json web/scripts/bench-isolated-scene-partitions.mjs
           grep -m1 '^model name' /proc/cpuinfo
-          npm install --global npm@10.8.2
+          npm install --global npm@11.21.3
           (cd web && npm ci && npm run build:prod && npx playwright install --with-deps chromium)
       - name: Check all five independent draft and publication boundaries
         shell: bash

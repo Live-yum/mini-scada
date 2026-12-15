@@ -37,7 +37,7 @@ jobs:
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.19.5
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Check early exit, nonzero exit, timeout and cleanup
@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm install --global npm@10.8.2
+          npm install --global npm@11.21.3
           npm ci
           npm run build:prod
       - name: Restore into a new directory and verify a second clean process exit

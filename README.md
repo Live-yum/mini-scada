@@ -18,7 +18,7 @@ Mini SCADA 是一套面向本机部署的只读工业监控平台。用浏览器
 
 ## 快速启动
 
-准备 Git、Go、Node.js 和 npm。可按 CI 使用 Go 1.23.4、Node.js 20.19.5 和 npm 10.8.2。首次构建需要下载依赖。在终端执行以下命令。
+准备 Git、Go、Node.js 和 npm。可按 CI 使用 Go 1.23.4、Node.js 24.24.0 和 npm 11.21.3。前端工具支持 Node 22.12+（仅 22.x）、24.x 或 26+，推荐与 CI 一致。首次构建需要下载依赖。在终端执行以下命令。
 
 ```sh
 git clone https://github.com/Live-yum/mini-scada.git

@@ -41,9 +41,9 @@ if ($Tool -eq 'go') {
         exit 0
     }
 }
-if ($Tool -eq 'node') { if ($Arguments[0] -eq '--version') { 'v20.19.5' }; exit 0 }
+if ($Tool -eq 'node') { if ($Arguments[0] -eq '--version') { 'v24.24.0' }; exit 0 }
 if ($Tool -eq 'npm') {
-    if ($Arguments[0] -eq '--version') { '10.8.2'; exit 0 }
+    if ($Arguments[0] -eq '--version') { '11.21.3'; exit 0 }
     if ($env:MINISCADA_OFFLINE_STUB_FAIL -eq '1') { exit 7 }
     if ($env:npm_config_offline -ne 'true' -or $env:npm_config_ignore_scripts -ne 'true' -or $Arguments -notcontains '--offline' -or $Arguments -notcontains '--ignore-scripts') { exit 10 }
     foreach ($file in @('node_modules/vue-tsc/bin/vue-tsc.js','node_modules/vite/bin/vite.js')) {
