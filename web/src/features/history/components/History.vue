@@ -20,10 +20,11 @@ type Item = {pointId: string; samples: Array<{timeMs: number; value: unknown; qu
 type TabKey = 'chart' | 'table' | 'stats'
 type TrendGroup = {id:string;name:string;description:string;version:number;points:Point[]}
 
-const selected = ref<Point[]>([]), start = ref(''), end = ref(''), error = ref(''), items = ref<Item[]>([]), cursor = ref(''), busy = ref(false)
+const props=defineProps<{initialPoint?:Point;initialTemporary?:boolean}>()
+const selected = ref<Point[]>(props.initialPoint?[props.initialPoint]:[]), start = ref(''), end = ref(''), error = ref(''), items = ref<Item[]>([]), cursor = ref(''), busy = ref(false)
 // Result metadata belongs to the successful query, not the editable picker.
 const resultPoints = ref<Point[]>([])
-const group=ref<TrendGroup|null>(null),temporary=ref(false),groupBusy=ref(false),groupError=ref(''),groupRefresh=ref(0),editingGroup=ref(false)
+const group=ref<TrendGroup|null>(null),temporary=ref(!!props.initialTemporary),groupBusy=ref(false),groupError=ref(''),groupRefresh=ref(0),editingGroup=ref(false)
 const groupName=ref(''),groupDescription=ref('')
 const groupsOpen=ref(true)
 const groupDirty=computed(()=>!!group.value&&JSON.stringify(selected.value.map(p=>p.id))!==JSON.stringify(group.value.points.map(p=>p.id)))

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import AlarmPointContext from './AlarmPointContext.vue'
 import ActiveAlarmsOverview from './ActiveAlarmsOverview.vue'
 import type {ActiveAlarmRow} from './activeAlarmOverview'
 import {alarmSeverityLabel,type AlarmSeverity} from '../../../shared/presentation/alarmSeverity'
@@ -266,6 +267,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
             {{ selected.enabled ? '停用规则' : '启用规则' }}
           </button>
         </div>
+        <AlarmPointContext v-if="selected" :key="selected.id" :point-id="selected.pointId" :archived="selected.pointArchived" />
         <div v-if="selected" class="controls">
           <select v-model="eventKind" aria-label="历史状态"><option value="">全部状态</option><option v-for="(label,key) in states" :key="key" :value="key">{{label}}</option></select>
           <template v-if="activationTime">
@@ -280,7 +282,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
           <thead><tr><th scope="col">序号</th><th scope="col">状态</th><th scope="col">时间</th><th scope="col">关联激活</th><th scope="col">操作</th></tr></thead>
           <tbody>
             <tr v-for="item in shownEvents" :key="item.sequence">
-              <td>{{ item.sequence }}</td><td>{{ states[item.kind] }}<span v-if="item.kind==='activated' && recovered.has(item.sequence)"> · 已恢复</span></td><td>{{ eventDate(item.occurredAt) }}</td><td>{{ item.activationSequence || '—' }}</td>
+              <td>{{ item.sequence }}</td><td>{{ states[item.kind] }}<span v-if="item.kind==='activated' && recovered.has(item.sequence)"> · 已恢复</span></td><td><time :datetime="item.occurredAt" :title="item.occurredAt">{{ eventDate(item.occurredAt) }}</time></td><td>{{ item.activationSequence || '—' }}</td>
               <td><button v-if="item.kind === 'activated' && !acknowledged.has(item.sequence)" class="text-button" type="button" :disabled="!!acking || loadingEvents" @click="ack(item)">确认 #{{ item.sequence }}</button><span v-else-if="item.kind === 'activated'">已确认</span><span v-else>{{ item.actor || '—' }}</span></td>
             </tr>
           </tbody>
