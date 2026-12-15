@@ -1,0 +1,56 @@
+name: Isolated alarm rule fan-out
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/alarm-fanout.yml'
+      - 'scripts/bench_alarm_fanout.py'
+      - 'internal/alarm/point_fanout_bench_test.go'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1b96fcec605cbe8301c25ddfc908960573818871
+          path: reference
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.23.4
+          cache-dependency-path: candidate/go.sum
+      - name: Require the same module graph, identify fixtures and prefill the cache
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp go.mod ../reference/go.mod
+          cmp go.sum ../reference/go.sum
+          git rev-parse HEAD
+          sha256sum internal/alarm/{store,point_observation,point_fanout_bench_test}.go
+          grep -m1 '^model name' /proc/cpuinfo
+          go test -buildvcs=false -run '^$' ./internal/alarm
+      - name: Check both alarm suites and measure ten pairs in alternating order
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/bench_alarm_fanout.py ../reference | tee "$RUNNER_TEMP/fanout.log"
+          test "$(grep -c '^summary ' "$RUNNER_TEMP/fanout.log")" -eq 8
+          go test -race -count=1 ./internal/alarm
+      - name: Keep synthetic metrics
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alarm-observations
+          path: ${{ runner.temp }}/fanout.log
+          if-no-files-found: warn
+          retention-days: 14

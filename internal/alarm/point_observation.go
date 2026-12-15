@@ -2,7 +2,9 @@ package alarm
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -90,9 +92,25 @@ func (s Store) observeMatching(ctx context.Context, sample Sample, limit int, qu
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	// No second lookup when disabled, and no batch setup for one rule.
+	// When a point or endpoint fans out, read all current states in this
+	// transaction, not one additional SQL statement per rule.
+	var states []storedState
+	if len(ids) > 1 {
+		states, err = readMatchedStates(ctx, tx, ids)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var events []Event
-	for _, id := range ids {
-		event, changed, err := observeTx(ctx, tx, id, sample)
+	for i, id := range ids {
+		var event Event
+		var changed bool
+		if states == nil {
+			event, changed, err = observeTx(ctx, tx, id, sample)
+		} else {
+			event, changed, err = applyObservation(ctx, tx, id, states[i], sample)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -104,4 +122,46 @@ func (s Store) observeMatching(ctx context.Context, sample Sample, limit int, qu
 		return nil, err
 	}
 	return events, nil
+}
+
+// ids is the sorted, bounded (64 point or 128 link) result of the preceding
+// eligibility query. Both reads use the same SQLite transaction. Never reuse
+// a snapshot after an acknowledgement, a new sample or a failed commit.
+func readMatchedStates(ctx context.Context, tx *sql.Tx, ids []string) ([]storedState, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	marks := strings.Repeat("?,", len(ids)-1) + "?"
+	rows, err := tx.QueryContext(ctx, `SELECT `+storedStateColumns+`,r.id FROM alarm_rules r WHERE r.id IN (`+marks+`) ORDER BY r.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	states := make([]storedState, len(ids))
+	i := 0
+	for rows.Next() {
+		var id string
+		var raw storedStateRow
+		dest := raw.columns(&id)
+		state, err := raw.decode(rows.Scan(dest[:]...))
+		if err != nil {
+			return nil, err
+		}
+		if i >= len(ids) || id != ids[i] {
+			return nil, ErrAlarmConflict
+		}
+		states[i] = state
+		i++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if i != len(ids) {
+		return nil, ErrAlarmConflict
+	}
+	return states, nil
 }

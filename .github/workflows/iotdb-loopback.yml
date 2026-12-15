@@ -9,6 +9,8 @@ on:
       - 'internal/historian/iotdb_fault_test.go'
       - 'internal/historian/iotdb.go'
       - 'internal/transport/history_storm_contract_test.go'
+      - 'internal/alarm/store.go'
+      - 'internal/alarm/point_observation.go'
       - 'internal/historian/outbox.go'
       - 'internal/historian/sampler.go'
       - 'internal/historian/events.go'
