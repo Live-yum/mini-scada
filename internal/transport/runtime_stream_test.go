@@ -31,10 +31,17 @@ func websocketHeaders(values map[string][]string) http.Header {
 
 func (h viewHarness) bindPoint(screenID string) (string, string) {
 	h.t.Helper()
+	return h.bindPointWithID(screenID, "")
+}
+
+func (h viewHarness) bindPointWithID(screenID, pointID string) (string, string) {
+	h.t.Helper()
+	if pointID == "" {
+		pointID = strings.Repeat("cd", 16)
+	}
 	if _, e := h.s.db.Exec(`INSERT INTO connections(id,name,protocol,options_json,created_ms,updated_ms) VALUES('c','c','simulator','{}',0,0)`); e != nil {
 		h.t.Fatal(e)
 	}
-	pointID := strings.Repeat("cd", 16)
 	if _, e := h.s.db.Exec(`INSERT INTO points(id,connection_id,code,name,source_key,source_json,type,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,0,0)`, pointID, "c", "S", "S", "s1", "{}", "float64"); e != nil {
 		h.t.Fatal(e)
 	}

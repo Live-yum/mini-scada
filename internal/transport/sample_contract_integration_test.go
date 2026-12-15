@@ -3,6 +3,10 @@ package transport
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -21,6 +25,55 @@ func (f contractHistorySink) Write(ctx context.Context, batch []historian.Record
 // alarm ledger and SQLite outbox. The sink is deliberately local: this test
 // does not claim to verify IoTDB query semantics.
 func TestSampleContractAcrossRuntimeAlarmsAndOutbox(t *testing.T) {
+	runSampleContract(t, "", nil, nil)
+}
+
+// Run only with a disposable IoTDB instance on loopback. A separate local
+// listener closes incoming connections to exercise the real driver's failure path
+// without stopping the configured instance or using a fixed unused port.
+func TestSampleContractAcrossRuntimeAlarmsAndIoTDB(t *testing.T) {
+	port := os.Getenv("MINISCADA_TEST_IOTDB_PORT")
+	if port == "" {
+		t.Skip("MINISCADA_TEST_IOTDB_PORT not set")
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	defer func() {
+		_ = listener.Close()
+		<-done
+	}()
+	open := func(port string, timeout int) *historian.IoTDB {
+		t.Helper()
+		store, err := historian.NewIoTDB(historian.Config{
+			Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 1, TimeoutMS: timeout,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(store.Close)
+		return store
+	}
+	down := open(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), 300)
+	store := open(port, 3000)
+	runSampleContract(t, fmt.Sprintf("%032x", time.Now().UnixNano()), down, store)
+}
+
+func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recoveredStore *historian.IoTDB) {
+	t.Helper()
+
 	for _, key := range []string{"MINISCADA_IOTDB_HOST", "MINISCADA_IOTDB_USER", "MINISCADA_IOTDB_PASSWORD"} {
 		t.Setenv(key, "")
 	}
@@ -28,7 +81,7 @@ func TestSampleContractAcrossRuntimeAlarmsAndOutbox(t *testing.T) {
 	seedAlarmHTTP(t, h, true)
 	const slug = "sample-contract"
 	screen, _ := h.publishTestScreen("quality contract", slug)
-	point, version := h.bindPoint(screen)
+	point, version := h.bindPointWithID(screen, isolatedPointID)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := h.s.db.Exec(sql, args...); err != nil {
@@ -128,13 +181,16 @@ func TestSampleContractAcrossRuntimeAlarmsAndOutbox(t *testing.T) {
 	// The offline historian must retain Good and the connection's Bad sample.
 	offline := errors.New("synthetic history offline")
 	var attempted []int64
-	_, err = history.queue.Flush(drain, contractHistorySink(func(_ context.Context, batch []historian.Record) error {
+	_, err = history.queue.Flush(drain, contractHistorySink(func(ctx context.Context, batch []historian.Record) error {
 		for _, record := range batch {
 			attempted = append(attempted, record.ID)
 		}
+		if failedStore != nil {
+			return failedStore.Write(ctx, batch)
+		}
 		return offline
 	}), 500)
-	if !errors.Is(err, offline) || len(attempted) < 2 {
+	if err == nil || (failedStore == nil && !errors.Is(err, offline)) || len(attempted) < 2 {
 		t.Fatalf("offline flush batch %v: %v", attempted, err)
 	}
 	if events = read(); len(events) != 2 || events[1].Kind != alarm.EventAcknowledged || events[1].ActivationSequence != activation {
@@ -151,12 +207,14 @@ func TestSampleContractAcrossRuntimeAlarmsAndOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	var healthy, disconnected, recovered bool
-	n, err := history.queue.Flush(drain, contractHistorySink(func(_ context.Context, batch []historian.Record) error {
+	expected := make(map[int64]historian.Sample)
+	n, err := history.queue.Flush(drain, contractHistorySink(func(ctx context.Context, batch []historian.Record) error {
 		for i, record := range batch {
 			if i < len(attempted) && record.ID != attempted[i] {
 				t.Fatalf("replay changed FIFO: %d != %d", record.ID, attempted[i])
 			}
 			s := record.Sample
+			expected[s.TimeMS] = s
 			if s.PointID != point || s.ReceivedMS <= 0 {
 				t.Fatalf("unexpected history sample: %+v", s)
 			}
@@ -164,10 +222,33 @@ func TestSampleContractAcrossRuntimeAlarmsAndOutbox(t *testing.T) {
 			disconnected = disconnected || (s.Quality == "bad" && s.Value == nil)
 			recovered = recovered || (s.Quality == "good" && s.Value == float64(2))
 		}
+		if recoveredStore != nil {
+			return recoveredStore.Write(ctx, batch)
+		}
 		return nil
 	}), 500)
 	if err != nil || n < len(attempted)+1 || !healthy || !disconnected || !recovered {
 		t.Fatalf("replay n=%d good=%v bad=%v recovered=%v err=%v", n, healthy, disconnected, recovered, err)
+	}
+	if recoveredStore != nil {
+		queryCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		got, truncated, err := recoveredStore.Query(queryCtx, point, "float64", time.Now().Add(-time.Minute).UnixMilli(), time.Now().Add(time.Minute).UnixMilli(), 500)
+		if err != nil || truncated || len(got) != len(expected) {
+			t.Fatalf("IoTDB readback: %d rows want %d, truncated=%v err=%v", len(got), len(expected), truncated, err)
+		}
+		for _, actual := range got {
+			want, ok := expected[actual.TimeMS]
+			// The store fills the source-time column with sample time when the
+			// source did not report its own timestamp; SourceKind is preserved.
+			if want.SourceMS == 0 {
+				want.SourceMS = want.TimeMS
+			}
+			if !ok || actual != want {
+				t.Fatalf("IoTDB readback row %+v, want %+v", actual, want)
+			}
+			delete(expected, actual.TimeMS)
+		}
 	}
 	requireQualityView(t, "runtime HTTP after replay", h.runtimeQualityValues(slug, version)[point], "good", float64(2))
 	if after := read(); len(after) != 3 || after[2] != events[2] {
