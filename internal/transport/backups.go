@@ -120,7 +120,19 @@ func (s *server) runBackupTask(task *backupTask, db, assets, originals string) {
 	s.backupMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), backupTaskTimeout)
 	defer cancel()
-	err := backup.Create(ctx, backup.Options{Database: db, Assets: assets, Originals: originals, Output: task.path, ConfirmStopped: true})
+	var err error
+	if s.snapshotDB != nil {
+		var temp string
+		temp, err = os.MkdirTemp("", "mini-scada-online-backup-")
+		if err == nil {
+			defer os.RemoveAll(temp)
+			db = filepath.Join(temp, "config.db")
+			err = s.snapshotDB(ctx, s.db, db)
+		}
+	}
+	if err == nil {
+		err = backup.Create(ctx, backup.Options{Database: db, Assets: assets, Originals: originals, Output: task.path, ConfirmStopped: true})
+	}
 	var manifest backup.Manifest
 	if err == nil {
 		manifest, err = backup.Verify(ctx, task.path)
