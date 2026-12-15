@@ -28,3 +28,42 @@ test('does not silently strip imported visual behavior, images or active connect
  }
  assert.equal(planReusableTemplateInsert(drawing(),{schemaVersion:2,objects:[]},()=>[]).ok,false)
 })
+
+test('50 static objects insert twice as independent copies; 51 never allocate IDs',()=>{
+ const source=drawing()
+ source.objects=Array.from({length:51},(_,i)=>({
+   ...structuredClone(source.objects[0]),id:'part-'+i,z:i,transform:[1,0,0,1,15+2*i,12],
+ }))
+ const ids=source.objects.map(o=>o.id)
+ const original=structuredClone(source)
+ assert.equal(captureComponentTemplate(source,ids,'screen-a').ok,false)
+ const captured=captureComponentTemplate(source,ids.slice(0,50),'screen-a')
+ assert.equal(captured.ok,true)
+ assert.equal(captured.document.objects.length,50)
+ const target={layers:[{id:'destination'}],objects:[]}
+ const oversized=structuredClone(captured.document)
+ oversized.objects.push(structuredClone(oversized.objects[0]))
+ assert.equal(planReusableTemplateInsert(target,oversized,()=>assert.fail('allocated before validation')).ok,false)
+ const insert=prefix=>{
+   const plan=planReusableTemplateInsert(target,captured.document,n=>Array.from({length:n},(_,i)=>prefix+i))
+   assert.equal(plan.ok,true)
+   assert.equal(plan.objects.length,50)
+   target.objects.push(...plan.objects)
+   return plan.objects
+ }
+ const first=insert('a-'),second=insert('b-')
+ assert.equal(new Set(target.objects.map(o=>o.id)).size,100)
+ const secondBefore=structuredClone(second)
+ first[0].style.fill='#aaa'
+ first[1].geometry.width=70
+ first[2].transform[4]=123
+ first[3].bindings=[{property:'visible',op:'bool',pointIds:['p']}]
+ assert.equal(captured.document.objects[0].style.fill,'#555')
+ const firstBefore=structuredClone(first)
+ captured.document.objects[0].style.fill='#fff'
+ captured.document.objects[1].geometry.width=45
+ captured.document.objects[2].transform[4]=500
+ assert.deepEqual(first,firstBefore)
+ assert.deepEqual(second,secondBefore)
+ assert.deepEqual(source,original)
+})
