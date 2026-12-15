@@ -35,7 +35,7 @@
 | 本地构建与静态检查 | 源码树检查 1,226 条跟踪路径、4 个合成样例。`go vet ./...`、生产前端、嵌入式服务和 `scadactl` 构建成功 | 5 个文件已格式化，按 LF 复核全部 602 个 Go 文件，差异为 0。构建产物未做现场交付 |
 | Go 功能与竞态 | 全量顶层测试 1,072 通过、32 跳过、0 失败。基线版本的采集器、全部驱动、报警、历史和传输的 `-race` 均通过。另选 13 项关键用例各重复 5 次通过 | 包括分组顺序、类型映射、块读取回退、代次、跨层样本、分享权限、重新发布、设备深分页和点表导入。重复 5 次不抵扣 M1-04 的 20 次要求 |
 | 前端 | Vitest 141 个文件共 737 项通过。分层检查 219 个文件、0 违规 | 本地复用已有依赖，自动检查从锁文件安装。本地浏览器测试改动未改变前端产品代码与锁文件 |
-| 本地浏览器功能 | Chromium 30 项、Edge 26 项通过。两端覆盖风机、画布、文本、离线字体、运行状态和报警。Chromium 另验点表和 251 个设备标签翻页 | 修复后另跑风机与运行页回归，两端各 14 项通过，重复用例不累加。设备工作台还需纳入 Edge |
+| 本地浏览器功能 | Chromium 30 项、Edge 26 项通过。两端覆盖风机、画布、文本、离线字体、运行状态和报警。Chromium 另验点表和 251 个设备标签翻页 | 修复后另跑风机与运行页回归，两端各 14 项通过，重复用例不累加。基线当时未把设备工作台纳入 Edge |
 | 3,000 点历史短测 | `TestHistoryLoadSmoke` 通过，约 12 秒，Outbox 6,000 条，事件队列剩余、溢出和写入错误均为 0，关停排空耗时 198 ms | 验证本机队列写入和关停，真库验证使用单独的较小样本 |
 | 3,000 点运行流 | `TestRuntime3000StreamSmoke` 通过，10 个客户端各 300 点，30 秒记录 90,000 个正常样本、3,000 个非正常样本。超过 30 秒延迟统计上限的样本为 0，正常样本最大间隔约 1.102 秒，采集至 WS 的 P95 上界 101 ms | 仅到 WebSocket。另见 [单页浏览器基线](#measurements) 和下方十页演练 |
 | 3,000 点浏览器演练 | 正式用例连续三轮 30 秒及一轮 120 秒均通过。每轮 3,000/3,000 点，停采、重启、断网和恢复四项通过 | [逐轮延迟和验收条件](#probe)。未改变生产画布或引擎配置 |
@@ -320,7 +320,7 @@ $env:SCADA_VERIFICATION_BINARY = (Resolve-Path 'verification/mini-scada.exe').Pa
 $env:PLAYWRIGHT_INCLUDE_EDGE = '1'
 $specs = @('catalog-fan-rotor','catalog-fan-spin','runtime-canvas-p1','runtime-multi-text','runtime-clean','alarm-lifecycle','alarm-admin','alarm-active-overview','offline-font-and-canvas-properties') | ForEach-Object { "e2e/specs/$_.spec.ts" }
 npm --prefix web run e2e -- --project=chromium @specs e2e/specs/workbench-points-workspace.spec.ts
-npm --prefix web run e2e -- --project=edge @specs
+npm --prefix web run e2e -- --project=edge @specs e2e/specs/workbench-points-workspace.spec.ts
 # 以下为扩大回归的命令，先用 --list 核对当前选中项。
 npm --prefix web run e2e -- --project=chromium
 npm --prefix web run e2e -- --project=edge
@@ -433,7 +433,7 @@ $run.perClientMetrics | Select-Object raster,dpr,pointsPainted,painted,p95UpperM
 - [判定核心文档](../alarm-evaluation.md) 与 [持久化阶段文档](../alarm-storage.md) 仍描述未接采集与 HTTP 的早期状态。根据 `app.go`、`alarm_runtime.go` 和 `alarm.go` 标明历史范围，补当前接入图与已知丢弃窗口。
 - [报警管理说明](../alarm-admin-api.md) 的管理权限应和运行页受限的对象报警摘要分开描述，补活动列表、规则启停和冲突语义。复核 `TestAlarmRuleEnableEndpointUsesCASAndPreservesActiveHistory` 及 `TestRuntimeObjectAlarmsScopedToPublishedObjectAndCurrentActivation`。
 - [场景文档](../scene-document.md) 的 16 MiB 说明需补 HTTP 入口与服务层实测差别。若统一限额，先评估资源与兼容性，独立交付，保留旧版本拒绝行为的测试。
-- 设备分页在 Chromium 单独执行。当前浏览器工作流未选中 `workbench-points-workspace.spec.ts`，Edge 的 `testMatch` 也未包含它。将该规格补入两处，运行 `--list` 后确认实际选中。依赖调整后同步更新 [第三方清单](../third-party-licenses.md) 和 [SBOM 说明](../delivery-sbom.md)。
+- 设备分页规格 `workbench-points-workspace.spec.ts` 已加入浏览器工作流和 Edge 的 `testMatch`，两端在正式执行前用 `--list --grep '251 个标签'` 检查关键用例，零匹配须失败。离线浏览器路径分别由 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 和 `PLAYWRIGHT_EDGE_EXECUTABLE_PATH` 指定；不要混用。选中数不代表通过数，需核对两端实际执行结果。依赖调整后同步更新 [第三方清单](../third-party-licenses.md) 和 [SBOM 说明](../delivery-sbom.md)。
 
 ### V3　候选版本验收
 
