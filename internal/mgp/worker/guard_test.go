@@ -95,6 +95,56 @@ func waitForGrandchildPID(t *testing.T, stdout io.Reader) int {
 	}
 }
 
+// A single negative observation can race with process teardown. Two immediate
+// probes used to leave the entire polling loop on a negative and fail on a
+// subsequent positive, even though the original deadline had barely started.
+// Require two consecutive negative observations one polling interval apart.
+// Any observed live process resets that streak. Never extend the deadline.
+func confirmedExit(alive func() bool, now func() time.Time, sleep func(time.Duration), timeout time.Duration) bool {
+	deadline := now().Add(timeout)
+	absent := false
+	for {
+		if alive() {
+			absent = false
+		} else if absent {
+			return true
+		} else {
+			absent = true
+		}
+		left := deadline.Sub(now())
+		if left <= 0 {
+			return false
+		}
+		sleep(min(left, 50*time.Millisecond))
+	}
+}
+
+func TestConfirmedExitRequiresConsecutiveEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		reads   []bool
+		pass    bool
+		elapsed time.Duration
+	}{
+		{"exited", []bool{false, false}, true, 50 * time.Millisecond},
+		{"teardown transition", []bool{false, true, false, false}, true, 150 * time.Millisecond},
+		{"still running", []bool{true}, false, 200 * time.Millisecond},
+		{"one false at deadline", []bool{true, true, true, true, false}, false, 200 * time.Millisecond},
+		{"unstable", []bool{false, true, false, true, false}, false, 200 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var elapsed time.Duration
+			i := 0
+			live := func() bool { v := tc.reads[min(i, len(tc.reads)-1)]; i++; return v }
+			now := func() time.Time { return time.Unix(0, 0).Add(elapsed) }
+			sleep := func(d time.Duration) { elapsed += d }
+			if got := confirmedExit(live, now, sleep, 200*time.Millisecond); got != tc.pass || elapsed != tc.elapsed {
+				t.Fatalf("passed=%v elapsed=%v; want %v/%v", got, elapsed, tc.pass, tc.elapsed)
+			}
+		})
+	}
+}
+
 // TestGuardedProcessKillsWholeTreeOnCancel 验证取消时 kill 进程树：直接子进程
 // 被回收，孙进程（取消方）也被 Job Object/进程组一并杀死。
 func TestGuardedProcessKillsWholeTreeOnCancel(t *testing.T) {
@@ -116,11 +166,7 @@ func TestGuardedProcessKillsWholeTreeOnCancel(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > 10*time.Second {
 		t.Fatalf("kill 后回收子进程耗时异常: %v", elapsed)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for processAlive(pid) && time.Now().Before(deadline) {
-		time.Sleep(50 * time.Millisecond)
-	}
-	if processAlive(pid) {
+	if !confirmedExit(func() bool { return processAlive(pid) }, time.Now, time.Sleep, 10*time.Second) {
 		t.Fatalf("取消后孙进程 %d 仍在运行（残留孤儿）", pid)
 	}
 }
