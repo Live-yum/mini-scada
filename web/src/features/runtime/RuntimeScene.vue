@@ -2,7 +2,7 @@
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
 import SceneCanvas from '../../shared/scene/renderer/SceneCanvas.vue'
 import type {SceneClickPayload} from '../../shared/scene/renderer/sceneCanvas'
-import {buildSceneModel,changedSamplePointIDs} from '../../shared/scene/model/sceneModel'
+import {buildSceneModel, COMPARE_RUNTIME_SAMPLES} from '../../shared/scene/model/sceneModel'
 import type {SceneModel} from '../../shared/scene/model/sceneModel'
 import {createWheelZoom} from '../../shared/scene/renderer/wheelZoom'
 import {VIEW_MIN_ZOOM,VIEW_MAX_ZOOM,pinchZoom,readViewportSettings,touchDistance,zoomStep} from '../../shared/scene/model/sceneViewport'
@@ -12,14 +12,12 @@ type SceneSamples=Record<string,{value:unknown;quality:string}>
 // 未传 model 的独立使用/测试保留原来的组件内增量构建逻辑。
 const props=defineProps<{scene:unknown;slug:string;version:string;samples:SceneSamples;model?:SceneModel|null}>()
 const emit=defineEmits<{'point-select':[value:SceneClickPayload]}>()
-// 组件内增量模型基线：scene 与 samples 都按不可变快照使用。只有值对象引用发生变化的
-// 测点可能改变图元，因此把前后样本表的差异交给 buildSceneModel 做增量构建；场景引用
-// 变化、samples 引用未变（无法比较）或首次构建时传 undefined 走全量构建。
+// 后续不可变样本快照直接让构建器比较自己的基线，不在组件里重复扫描。
 let modelScene:unknown=null
 let modelSamples:SceneSamples|null=null
 const internalModel=computed<SceneModel|null>(()=>{
  const scene=props.scene, samples=props.samples
- const changed=modelScene===scene&&modelSamples!==null&&modelSamples!==samples?changedSamplePointIDs(modelSamples,samples):undefined
+ const changed=modelScene===scene&&modelSamples!==null&&modelSamples!==samples?COMPARE_RUNTIME_SAMPLES:undefined
  const next=buildSceneModel(scene,samples,true,changed)
  modelScene=scene;modelSamples=samples
  return next

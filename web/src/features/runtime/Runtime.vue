@@ -5,7 +5,7 @@ import { createRuntimeStreamClient } from './runtimeStreamClient'
 import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
 import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
 import { markRealtimeUnavailable, normalizeRealtimeSamples } from '../../shared/realtime/realtimeQuality'
-import { buildSceneModel, changedSamplePointIDs } from '../../shared/scene/model/sceneModel'
+import { buildSceneModel, COMPARE_RUNTIME_SAMPLES } from '../../shared/scene/model/sceneModel'
 import type { SceneModel } from '../../shared/scene/model/sceneModel'
 import { expectedNavigationVersion, navigationPath } from './runtimeNavigation'
 import { applyServerTimeZone, loadConfiguredTimeZone, reportTimeZoneUnavailable, timeZoneError } from '../../shared/time/timeZone'
@@ -369,14 +369,12 @@ function revalidate(){
  if(!streamClient)startStream()
 }
 // 共享画面模型（F-03）：scene/samples 变化时只构建一次，绘制与选中/跳转校验共用。
-// delta 基线保存在闭包里：samples 引用变化时只重建受影响图元。此前 isSelectable
-// 与 isNavigable 各自全量构建，每帧 2 次全量构建还会把编译缓存的 lastModel 刷成
-// 新对象，导致 SceneCanvas 的 delta 基线失配、整帧退化为全量 apply。
+// 样本变更由构建器根据其真实缓存基线推导，避免组件再扫描一次前后快照。
 let modelScene:unknown=null
 let modelSamples:Record<string,Sample>|null=null
 const sceneModel=computed<SceneModel|null>(()=>{
  const nextScene=scene.value,nextSamples=samples.value
- const changed=modelScene===nextScene&&modelSamples!==null&&modelSamples!==nextSamples?changedSamplePointIDs(modelSamples,nextSamples):undefined
+ const changed=modelScene===nextScene&&modelSamples!==null&&modelSamples!==nextSamples?COMPARE_RUNTIME_SAMPLES:undefined
  const next=buildSceneModel(nextScene,nextSamples,true,changed)
  modelScene=nextScene
  modelSamples=nextSamples

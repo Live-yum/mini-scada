@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import {buildSceneModel, changedSamplePointIDs, compiledScene} from '../src/shared/scene/model/sceneModel'
+import {buildSceneModel, changedSamplePointIDs, compiledScene, COMPARE_RUNTIME_SAMPLES} from '../src/shared/scene/model/sceneModel'
 import {compileScene} from '../src/shared/scene/model/compileScene'
 
 // ---------------------------------------------------------------------------
@@ -585,4 +585,18 @@ test('a sparse value delta copies only shapes unless warning content actually ch
  const recovered=buildSceneModel(scene,litSamples,true,[point])
  assert.deepEqual(recovered,freshFullBuild(scene,litSamples))
  assert.deepEqual(initial.issues,[],'older published model stays immutable')
+})
+
+test('unbound scene skips enumerating realtime samples while retaining its patch baseline', () => {
+  const scene={canvas:{width:100,height:100},layers:[{id:'main'}],objects:[shape('unbound','rect')]}
+  const first=buildSceneModel(scene,{[P.fillOwn]:good(false)},true)
+  let scans=0
+  const nextSamples=new Proxy({[P.fillOwn]:good(true)},{
+    ownKeys(target){scans++;return Reflect.ownKeys(target)}
+  })
+  const next=buildSceneModel(scene,nextSamples,true,COMPARE_RUNTIME_SAMPLES)
+  assert.equal(scans,0)
+  assert.equal(next.baseModel,first)
+  assert.equal(next.shapes[0],first.shapes[0])
+  assert.deepEqual(next.changedIds,[])
 })
