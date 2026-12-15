@@ -1,0 +1,3308 @@
+{
+ "measured": "2026-12-15",
+ "scope": "isolated synthetic, loopback, shared Linux host; not an SLA or a release",
+ "environment": {
+  "cpu": "Intel Xeon Platinum 8573C",
+  "memoryLimitGiB": 10,
+  "platform": "linux/amd64",
+  "go": "1.23.4",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "browser": "Chromium 160.0.8195.19",
+  "viewport": [
+   1440,
+   900
+  ],
+  "dpr": 1,
+  "leafer": "2.3.4"
+ },
+ "source": {
+  "before": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+  "collectorAfter": "3f440fbe4ef8d62fc5410485b2918cf247389363",
+  "switchMeasurement": "1059514baf77702642d62c81320f43bd1d8962ce",
+  "sha256": {
+   "go.sum": "07a2a72fc7d2e4295500f905e3184150d0602ca2a49aef0d7c7d208d5f746d06",
+   "web/package-lock.json": "425e01f9b777ad70b5b1c2b84241104de75dcf2454f58131e7efaeb3c4f63679",
+   "web/e2e/specs/runtime-engineering-baseline.spec.ts": "2fa986590f4e6521359497fb5b68724aec0a09b0013b0038454555bc31f5f7c8",
+   "web/e2e/specs/runtime-3000-browser-rehearsal.spec.ts": "9cff8ad0236f3e9314e82b2f8ff09abeec1606a4f67fdb1c6f4907d15a44aea8",
+   "internal/collector/mixed_protocol_isolation_test.go": "cdbb0f8ff349ae253c8c29e4b803b512ab7df2753aa5d5e115d7274fb3d1aab3",
+   "linuxBaselineServer": "e89ba5bdc77f47f36c778846dc496d7af4b679b20f9ecaff7b3eef8d4643e291"
+  }
+ },
+ "singlePage": [
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 1000,
+    "points": 200,
+    "cadence": 500
+   },
+   "dynamic": 200,
+   "tag": "1000x200x500",
+   "startupMs": 402,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 60,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 158.1,
+    "p95": 161.3
+   },
+   "collectToReceiveMs": {
+    "p50": 100.6,
+    "p95": 102
+   },
+   "receiveToPixelMs": {
+    "p50": 59.1,
+    "p95": 60.3
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.7,
+    "max": 16.8
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 5100,
+   "rendererTaskMs": 301,
+   "rendererMetricWindowMs": 6178,
+   "heapBeforeBytes": 9837164,
+   "heapAfterBytes": 10602036,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 1000,
+    "points": 200,
+    "cadence": 1000
+   },
+   "dynamic": 200,
+   "tag": "1000x200x1000",
+   "startupMs": 436,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 59.9,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 73,
+    "p95": 94.5
+   },
+   "collectToReceiveMs": {
+    "p50": 18.3,
+    "p95": 51.9
+   },
+   "receiveToPixelMs": {
+    "p50": 54.8,
+    "p95": 56
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.7,
+    "max": 33.3
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 10000,
+   "rendererTaskMs": 530,
+   "rendererMetricWindowMs": 12091,
+   "heapBeforeBytes": 7665880,
+   "heapAfterBytes": 9547308,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 1000,
+    "points": 500,
+    "cadence": 500
+   },
+   "dynamic": 500,
+   "tag": "1000x500x500",
+   "startupMs": 505,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 59.8,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 63.1,
+    "p95": 181.5
+   },
+   "collectToReceiveMs": {
+    "p50": 12,
+    "p95": 141.2
+   },
+   "receiveToPixelMs": {
+    "p50": 51.3,
+    "p95": 65.4
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.8,
+    "max": 33.3
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 5017,
+   "rendererTaskMs": 342,
+   "rendererMetricWindowMs": 6113,
+   "heapBeforeBytes": 8453780,
+   "heapAfterBytes": 16539076,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 1000,
+    "points": 500,
+    "cadence": 1000
+   },
+   "dynamic": 500,
+   "tag": "1000x500x1000",
+   "startupMs": 404,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 60,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 89.1,
+    "p95": 103.6
+   },
+   "collectToReceiveMs": {
+    "p50": 37.5,
+    "p95": 41.5
+   },
+   "receiveToPixelMs": {
+    "p50": 51.3,
+    "p95": 64.5
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.8,
+    "max": 16.8
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 10000,
+   "rendererTaskMs": 404,
+   "rendererMetricWindowMs": 12120,
+   "heapBeforeBytes": 8486188,
+   "heapAfterBytes": 11416480,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 3000,
+    "points": 200,
+    "cadence": 500
+   },
+   "dynamic": 600,
+   "tag": "3000x200x500",
+   "startupMs": 903,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 60,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 59.3,
+    "p95": 65.5
+   },
+   "collectToReceiveMs": {
+    "p50": 5.9,
+    "p95": 12.9
+   },
+   "receiveToPixelMs": {
+    "p50": 52.6,
+    "p95": 53.4
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.7,
+    "max": 16.8
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 5000,
+   "rendererTaskMs": 282,
+   "rendererMetricWindowMs": 6081,
+   "heapBeforeBytes": 11984056,
+   "heapAfterBytes": 17988348,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 3000,
+    "points": 200,
+    "cadence": 1000
+   },
+   "dynamic": 600,
+   "tag": "3000x200x1000",
+   "startupMs": 990,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 59.6,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 142.1,
+    "p95": 194.3
+   },
+   "collectToReceiveMs": {
+    "p50": 81.2,
+    "p95": 84.2
+   },
+   "receiveToPixelMs": {
+    "p50": 61.7,
+    "p95": 112.2
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.8,
+    "max": 66.7
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 10000,
+   "rendererTaskMs": 452,
+   "rendererMetricWindowMs": 12161,
+   "heapBeforeBytes": 11959188,
+   "heapAfterBytes": 18081132,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 3000,
+    "points": 500,
+    "cadence": 500
+   },
+   "dynamic": 600,
+   "tag": "3000x500x500",
+   "startupMs": 945,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 59.6,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 126,
+    "p95": 141.8
+   },
+   "collectToReceiveMs": {
+    "p50": 75,
+    "p95": 81.5
+   },
+   "receiveToPixelMs": {
+    "p50": 50.9,
+    "p95": 65
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.8,
+    "max": 33.4
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 4999,
+   "rendererTaskMs": 584,
+   "rendererMetricWindowMs": 6155,
+   "heapBeforeBytes": 12080932,
+   "heapAfterBytes": 16702420,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 3000,
+    "points": 500,
+    "cadence": 1000
+   },
+   "dynamic": 600,
+   "tag": "3000x500x1000",
+   "startupMs": 993,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 58.5,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 93.7,
+    "p95": 121.2
+   },
+   "collectToReceiveMs": {
+    "p50": 20.2,
+    "p95": 38.1
+   },
+   "receiveToPixelMs": {
+    "p50": 60.3,
+    "p95": 101.5
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.8,
+    "max": 116.6
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 10000,
+   "rendererTaskMs": 923,
+   "rendererMetricWindowMs": 12130,
+   "heapBeforeBytes": 12148856,
+   "heapAfterBytes": 16166836,
+   "domNodesAfter": 95,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 5000,
+    "points": 200,
+    "cadence": 500
+   },
+   "dynamic": 1000,
+   "tag": "5000x200x500",
+   "startupMs": 1008,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 58.04,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 160.3,
+    "p95": 179.9
+   },
+   "collectToReceiveMs": {
+    "p50": 97.4,
+    "p95": 122.6
+   },
+   "receiveToPixelMs": {
+    "p50": 62.2,
+    "p95": 73.7
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.8,
+    "max": 66.7
+   },
+   "longTaskCount": 1,
+   "longTaskMaxMs": 85,
+   "elapsedMs": 5100,
+   "rendererTaskMs": 819,
+   "rendererMetricWindowMs": 6199,
+   "heapBeforeBytes": 19680120,
+   "heapAfterBytes": 27312872,
+   "domNodesAfter": 64,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 5000,
+    "points": 200,
+    "cadence": 1000
+   },
+   "dynamic": 1000,
+   "tag": "5000x200x1000",
+   "startupMs": 999,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 60,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 114,
+    "p95": 116.4
+   },
+   "collectToReceiveMs": {
+    "p50": 48.5,
+    "p95": 51.6
+   },
+   "receiveToPixelMs": {
+    "p50": 64.9,
+    "p95": 65.7
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.7,
+    "max": 16.8
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 10000,
+   "rendererTaskMs": 575,
+   "rendererMetricWindowMs": 12137,
+   "heapBeforeBytes": 19935496,
+   "heapAfterBytes": 29318836,
+   "domNodesAfter": 64,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 5000,
+    "points": 500,
+    "cadence": 500
+   },
+   "dynamic": 1000,
+   "tag": "5000x500x500",
+   "startupMs": 999,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 59.4,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 101.3,
+    "p95": 157.8
+   },
+   "collectToReceiveMs": {
+    "p50": 40.7,
+    "p95": 43.9
+   },
+   "receiveToPixelMs": {
+    "p50": 60.9,
+    "p95": 115.8
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.7,
+    "max": 50
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 5000,
+   "rendererTaskMs": 367,
+   "rendererMetricWindowMs": 6139,
+   "heapBeforeBytes": 19989380,
+   "heapAfterBytes": 28764608,
+   "domNodesAfter": 64,
+   "gcTrace": null
+  },
+  {
+   "revision": "a15aca34570ac2917fc83c588bdab4e28a3c84d4",
+   "scenario": {
+    "objects": 5000,
+    "points": 500,
+    "cadence": 1000
+   },
+   "dynamic": 1000,
+   "tag": "5000x500x1000",
+   "startupMs": 916,
+   "browser": "160.0.8195.19",
+   "viewport": {
+    "width": 1440,
+    "height": 900
+   },
+   "rateHzAcrossWindow": 60,
+   "receivedGoodSamples": 13,
+   "pendingSuperseded": 0,
+   "invalidClockSamples": 0,
+   "sampleAgeMs": {
+    "p50": 105,
+    "p95": 107.4
+   },
+   "collectToReceiveMs": {
+    "p50": 45.6,
+    "p95": 47.3
+   },
+   "receiveToPixelMs": {
+    "p50": 59,
+    "p95": 61.2
+   },
+   "frameIntervalMs": {
+    "p50": 16.7,
+    "p95": 16.7,
+    "max": 16.8
+   },
+   "longTaskCount": 0,
+   "longTaskMaxMs": 0,
+   "elapsedMs": 10000,
+   "rendererTaskMs": 612,
+   "rendererMetricWindowMs": 12134,
+   "heapBeforeBytes": 20157956,
+   "heapAfterBytes": 17944844,
+   "domNodesAfter": 64,
+   "gcTrace": null
+  }
+ ],
+ "tenPage": [
+  {
+   "configuredSeconds": 30,
+   "measuredMs": 30384,
+   "clients": 10,
+   "perClient": 300,
+   "totalPoints": 3000,
+   "browser": "160.0.8195.19",
+   "painted": 90000,
+   "pointCoverage": 3000,
+   "good": 92863,
+   "bad": 0,
+   "repeated": 2863,
+   "unexpected": 0,
+   "invalidClock": 0,
+   "superseded": 0,
+   "pendingAtEnd": 0,
+   "overflow": 0,
+   "collectorToPixelP95UpperMs": 161,
+   "stopToPlaceholdersMs": 172,
+   "restartToPixelsMs": 170,
+   "browserOfflineToPlaceholdersMs": 83,
+   "browserOnlineToPixelsMs": 153
+  },
+  {
+   "configuredSeconds": 30,
+   "measuredMs": 30357,
+   "clients": 10,
+   "perClient": 300,
+   "totalPoints": 3000,
+   "browser": "160.0.8195.19",
+   "painted": 90000,
+   "pointCoverage": 3000,
+   "good": 93000,
+   "bad": 0,
+   "repeated": 3000,
+   "unexpected": 0,
+   "invalidClock": 0,
+   "superseded": 0,
+   "pendingAtEnd": 0,
+   "overflow": 0,
+   "collectorToPixelP95UpperMs": 160,
+   "stopToPlaceholdersMs": 181,
+   "restartToPixelsMs": 180,
+   "browserOfflineToPlaceholdersMs": 84,
+   "browserOnlineToPixelsMs": 196
+  },
+  {
+   "configuredSeconds": 30,
+   "measuredMs": 30374,
+   "clients": 10,
+   "perClient": 300,
+   "totalPoints": 3000,
+   "browser": "160.0.8195.19",
+   "painted": 90000,
+   "pointCoverage": 3000,
+   "good": 92877,
+   "bad": 0,
+   "repeated": 2877,
+   "unexpected": 0,
+   "invalidClock": 0,
+   "superseded": 0,
+   "pendingAtEnd": 0,
+   "overflow": 0,
+   "collectorToPixelP95UpperMs": 163,
+   "stopToPlaceholdersMs": 190,
+   "restartToPixelsMs": 181,
+   "browserOfflineToPlaceholdersMs": 77,
+   "browserOnlineToPixelsMs": 161
+  },
+  {
+   "configuredSeconds": 120,
+   "measuredMs": 120527,
+   "clients": 10,
+   "perClient": 300,
+   "totalPoints": 3000,
+   "browser": "160.0.8195.19",
+   "painted": 360000,
+   "pointCoverage": 3000,
+   "good": 372000,
+   "bad": 0,
+   "repeated": 12000,
+   "unexpected": 0,
+   "invalidClock": 0,
+   "superseded": 0,
+   "pendingAtEnd": 0,
+   "overflow": 0,
+   "collectorToPixelP95UpperMs": 160,
+   "stopToPlaceholdersMs": 195,
+   "restartToPixelsMs": 203,
+   "browserOfflineToPlaceholdersMs": 97,
+   "browserOnlineToPixelsMs": 165
+  }
+ ],
+ "switchRuns": [
+  {
+   "opened": 50,
+   "closed": 50,
+   "observations": [
+    {
+     "round": 5,
+     "opened": 5,
+     "closed": 4,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 8,
+      "Frames": 10,
+      "JSEventListeners": 173,
+      "Nodes": 455,
+      "JSHeapUsedSize": 17465096,
+      "JSHeapTotalSize": 26689536
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4725732,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 10,
+     "opened": 10,
+     "closed": 9,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 8,
+      "Frames": 10,
+      "JSEventListeners": 173,
+      "Nodes": 456,
+      "JSHeapUsedSize": 17982608,
+      "JSHeapTotalSize": 28860416
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4724932,
+      "JSHeapTotalSize": 5390336
+     }
+    },
+    {
+     "round": 15,
+     "opened": 15,
+     "closed": 14,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 5,
+      "Frames": 5,
+      "JSEventListeners": 91,
+      "Nodes": 418,
+      "JSHeapUsedSize": 14943100,
+      "JSHeapTotalSize": 25714688
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4864688,
+      "JSHeapTotalSize": 6438912
+     }
+    },
+    {
+     "round": 20,
+     "opened": 20,
+     "closed": 19,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 11,
+      "Frames": 15,
+      "JSEventListeners": 260,
+      "Nodes": 492,
+      "JSHeapUsedSize": 18962120,
+      "JSHeapTotalSize": 25190400
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4842220,
+      "JSHeapTotalSize": 5652480
+     }
+    },
+    {
+     "round": 25,
+     "opened": 25,
+     "closed": 24,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 7,
+      "Frames": 9,
+      "JSEventListeners": 186,
+      "Nodes": 374,
+      "JSHeapUsedSize": 16857956,
+      "JSHeapTotalSize": 23879680
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4882500,
+      "JSHeapTotalSize": 5652480
+     }
+    },
+    {
+     "round": 30,
+     "opened": 30,
+     "closed": 29,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 435,
+      "Nodes": 666,
+      "JSHeapUsedSize": 26899116,
+      "JSHeapTotalSize": 31817728
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4758880,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 35,
+     "opened": 35,
+     "closed": 34,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 435,
+      "Nodes": 653,
+      "JSHeapUsedSize": 26751068,
+      "JSHeapTotalSize": 31555584
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4837184,
+      "JSHeapTotalSize": 6438912
+     }
+    },
+    {
+     "round": 40,
+     "opened": 40,
+     "closed": 39,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 435,
+      "Nodes": 656,
+      "JSHeapUsedSize": 26760912,
+      "JSHeapTotalSize": 31555584
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4821964,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 45,
+     "opened": 45,
+     "closed": 44,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 11,
+      "Frames": 15,
+      "JSEventListeners": 260,
+      "Nodes": 488,
+      "JSHeapUsedSize": 18880520,
+      "JSHeapTotalSize": 24928256
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4759300,
+      "JSHeapTotalSize": 5652480
+     }
+    },
+    {
+     "round": 50,
+     "opened": 50,
+     "closed": 49,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 11,
+      "Frames": 15,
+      "JSEventListeners": 260,
+      "Nodes": 491,
+      "JSHeapUsedSize": 18976876,
+      "JSHeapTotalSize": 24928256
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4835820,
+      "JSHeapTotalSize": 5652480
+     }
+    }
+   ],
+   "periodMedians": [
+    4725732,
+    4821964
+   ]
+  },
+  {
+   "opened": 50,
+   "closed": 50,
+   "observations": [
+    {
+     "round": 5,
+     "opened": 5,
+     "closed": 4,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 5,
+      "Frames": 5,
+      "JSEventListeners": 86,
+      "Nodes": 418,
+      "JSHeapUsedSize": 14554604,
+      "JSHeapTotalSize": 25378816
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4756556,
+      "JSHeapTotalSize": 6438912
+     }
+    },
+    {
+     "round": 10,
+     "opened": 10,
+     "closed": 9,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 5,
+      "Frames": 5,
+      "JSEventListeners": 86,
+      "Nodes": 418,
+      "JSHeapUsedSize": 14892824,
+      "JSHeapTotalSize": 30957568
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4739972,
+      "JSHeapTotalSize": 6701056
+     }
+    },
+    {
+     "round": 15,
+     "opened": 15,
+     "closed": 14,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 3,
+      "Frames": 3,
+      "JSEventListeners": 84,
+      "Nodes": 246,
+      "JSHeapUsedSize": 12283916,
+      "JSHeapTotalSize": 23879680
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4743040,
+      "JSHeapTotalSize": 5652480
+     }
+    },
+    {
+     "round": 20,
+     "opened": 20,
+     "closed": 19,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 8,
+      "Frames": 10,
+      "JSEventListeners": 173,
+      "Nodes": 454,
+      "JSHeapUsedSize": 18020772,
+      "JSHeapTotalSize": 30171136
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4739176,
+      "JSHeapTotalSize": 5390336
+     }
+    },
+    {
+     "round": 25,
+     "opened": 25,
+     "closed": 24,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 3,
+      "Frames": 3,
+      "JSEventListeners": 84,
+      "Nodes": 246,
+      "JSHeapUsedSize": 12367508,
+      "JSHeapTotalSize": 24141824
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4768964,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 30,
+     "opened": 30,
+     "closed": 29,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 8,
+      "Frames": 10,
+      "JSEventListeners": 173,
+      "Nodes": 455,
+      "JSHeapUsedSize": 18091512,
+      "JSHeapTotalSize": 28860416
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4745928,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 35,
+     "opened": 35,
+     "closed": 34,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 7,
+      "Frames": 9,
+      "JSEventListeners": 172,
+      "Nodes": 370,
+      "JSHeapUsedSize": 16555224,
+      "JSHeapTotalSize": 22831104
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4670556,
+      "JSHeapTotalSize": 5390336
+     }
+    },
+    {
+     "round": 40,
+     "opened": 40,
+     "closed": 39,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 8,
+      "Frames": 10,
+      "JSEventListeners": 173,
+      "Nodes": 457,
+      "JSHeapUsedSize": 17950052,
+      "JSHeapTotalSize": 28598272
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4738384,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 45,
+     "opened": 45,
+     "closed": 44,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 5,
+      "Frames": 5,
+      "JSEventListeners": 86,
+      "Nodes": 418,
+      "JSHeapUsedSize": 14912012,
+      "JSHeapTotalSize": 24928256
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4722824,
+      "JSHeapTotalSize": 6701056
+     }
+    },
+    {
+     "round": 50,
+     "opened": 50,
+     "closed": 49,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 8,
+      "Frames": 10,
+      "JSEventListeners": 173,
+      "Nodes": 455,
+      "JSHeapUsedSize": 18007608,
+      "JSHeapTotalSize": 28860416
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4739224,
+      "JSHeapTotalSize": 5652480
+     }
+    }
+   ],
+   "periodMedians": [
+    4743040,
+    4738384
+   ]
+  },
+  {
+   "opened": 50,
+   "closed": 50,
+   "observations": [
+    {
+     "round": 5,
+     "opened": 5,
+     "closed": 4,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 14,
+      "Frames": 20,
+      "JSEventListeners": 347,
+      "Nodes": 530,
+      "JSHeapUsedSize": 20298308,
+      "JSHeapTotalSize": 25640960
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4637088,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 10,
+     "opened": 10,
+     "closed": 9,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 5,
+      "Frames": 5,
+      "JSEventListeners": 86,
+      "Nodes": 418,
+      "JSHeapUsedSize": 14987188,
+      "JSHeapTotalSize": 31219712
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4729012,
+      "JSHeapTotalSize": 6176768
+     }
+    },
+    {
+     "round": 15,
+     "opened": 15,
+     "closed": 14,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 435,
+      "Nodes": 654,
+      "JSHeapUsedSize": 26711376,
+      "JSHeapTotalSize": 31555584
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4719428,
+      "JSHeapTotalSize": 5652480
+     }
+    },
+    {
+     "round": 20,
+     "opened": 20,
+     "closed": 19,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 435,
+      "Nodes": 661,
+      "JSHeapUsedSize": 26726820,
+      "JSHeapTotalSize": 31293440
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4689792,
+      "JSHeapTotalSize": 6176768
+     }
+    },
+    {
+     "round": 25,
+     "opened": 25,
+     "closed": 24,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 435,
+      "Nodes": 668,
+      "JSHeapUsedSize": 26729588,
+      "JSHeapTotalSize": 31031296
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4723108,
+      "JSHeapTotalSize": 5914624
+     }
+    },
+    {
+     "round": 30,
+     "opened": 30,
+     "closed": 29,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 8,
+      "Frames": 10,
+      "JSEventListeners": 173,
+      "Nodes": 455,
+      "JSHeapUsedSize": 17807568,
+      "JSHeapTotalSize": 29384704
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4726360,
+      "JSHeapTotalSize": 5390336
+     }
+    },
+    {
+     "round": 35,
+     "opened": 35,
+     "closed": 34,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 11,
+      "Frames": 15,
+      "JSEventListeners": 265,
+      "Nodes": 494,
+      "JSHeapUsedSize": 19030112,
+      "JSHeapTotalSize": 25452544
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4850980,
+      "JSHeapTotalSize": 5652480
+     }
+    },
+    {
+     "round": 40,
+     "opened": 40,
+     "closed": 39,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 11,
+      "Frames": 15,
+      "JSEventListeners": 260,
+      "Nodes": 484,
+      "JSHeapUsedSize": 18863952,
+      "JSHeapTotalSize": 25452544
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4787120,
+      "JSHeapTotalSize": 5652480
+     }
+    },
+    {
+     "round": 45,
+     "opened": 45,
+     "closed": 44,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 440,
+      "Nodes": 659,
+      "JSHeapUsedSize": 26616540,
+      "JSHeapTotalSize": 31293440
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4753008,
+      "JSHeapTotalSize": 6438912
+     }
+    },
+    {
+     "round": 50,
+     "opened": 50,
+     "closed": 49,
+     "live": 1,
+     "beforeGC": {
+      "Documents": 18,
+      "Frames": 26,
+      "JSEventListeners": 435,
+      "Nodes": 654,
+      "JSHeapUsedSize": 26891048,
+      "JSHeapTotalSize": 31817728
+     },
+     "afterGC": {
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 82,
+      "Nodes": 74,
+      "JSHeapUsedSize": 4827724,
+      "JSHeapTotalSize": 6176768
+     }
+    }
+   ],
+   "periodMedians": [
+    4719428,
+    4787120
+   ]
+  }
+ ],
+ "collector": {
+  "scanMs": 250,
+  "fullSeconds": [
+   60,
+   300,
+   300,
+   120
+  ],
+  "shortSeconds": [
+   1,
+   4,
+   4,
+   3
+  ],
+  "legend": {
+   "mixed-full": "a15aca3 + identical deterministic test",
+   "candidate-full": "collector and drivers matching 3f440fb",
+   "merged-5000": "integrated collector",
+   "explore": "integrated collector / constrained short experiment",
+   "overRatio": "healthy polling links above 1.20",
+   "overGap": "healthy polling links with gap at least 750 ms",
+   "passed": "functional assertions; thresholds only enforced in full mode"
+  },
+  "summary": [
+   {
+    "case": "candidate-full-1",
+    "variant": "poll",
+    "mode": "full",
+    "links": 5,
+    "points": 500,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.019,
+    "healthyPollWorstGapMs": 432.39,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 500,
+    "closeMs": 0.488,
+    "intermittent": {
+     "good": 118934,
+     "nonGood": 0,
+     "coverage": 100,
+     "firstPointP95Ms": 401.271,
+     "maxGapMs": 459.404,
+     "requests": 3002,
+     "suppressed": 601
+    }
+   },
+   {
+    "case": "candidate-full-2",
+    "variant": "poll",
+    "mode": "full",
+    "links": 5,
+    "points": 500,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.011,
+    "healthyPollWorstGapMs": 364.068,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 500,
+    "closeMs": 0.622,
+    "intermittent": {
+     "good": 114305,
+     "nonGood": 0,
+     "coverage": 100,
+     "firstPointP95Ms": 401.931,
+     "maxGapMs": 488.902,
+     "requests": 4805,
+     "suppressed": 961
+    }
+   },
+   {
+    "case": "candidate-full-3",
+    "variant": "poll",
+    "mode": "full",
+    "links": 5,
+    "points": 500,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.003,
+    "healthyPollWorstGapMs": 551.01,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 500,
+    "closeMs": 0.586,
+    "intermittent": {
+     "good": 116792,
+     "nonGood": 0,
+     "coverage": 100,
+     "firstPointP95Ms": 402.56,
+     "maxGapMs": 426.282,
+     "requests": 4190,
+     "suppressed": 838
+    }
+   },
+   {
+    "case": "explore-100-50000-poll",
+    "variant": "poll",
+    "mode": "short",
+    "links": 100,
+    "points": 50000,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.725,
+    "healthyPollWorstGapMs": 571.28,
+    "overRatio": 28,
+    "overGap": 0,
+    "recovered": 50000,
+    "closeMs": 11.324,
+    "intermittent": {
+     "good": 3920,
+     "nonGood": 9,
+     "coverage": 500,
+     "firstPointP95Ms": 550.083,
+     "maxGapMs": 2054.97,
+     "requests": 99,
+     "suppressed": 20
+    }
+   },
+   {
+    "case": "explore-100-50000-subscribe",
+    "variant": "subscribe",
+    "mode": "short",
+    "links": 100,
+    "points": 50000,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.127,
+    "healthyPollWorstGapMs": 383.979,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 50000,
+    "closeMs": 11.56,
+    "intermittent": {
+     "good": 2444,
+     "nonGood": 15,
+     "coverage": 500,
+     "firstPointP95Ms": 658.511,
+     "maxGapMs": 3164.65,
+     "requests": 110,
+     "suppressed": 22
+    }
+   },
+   {
+    "case": "explore-50-20000-poll",
+    "variant": "poll",
+    "mode": "short",
+    "links": 50,
+    "points": 20000,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.63,
+    "healthyPollWorstGapMs": 602.124,
+    "overRatio": 27,
+    "overGap": 0,
+    "recovered": 20000,
+    "closeMs": 7.591,
+    "intermittent": {
+     "good": 5822,
+     "nonGood": 0,
+     "coverage": 400,
+     "firstPointP95Ms": 485.28,
+     "maxGapMs": 724.887,
+     "requests": 85,
+     "suppressed": 17
+    }
+   },
+   {
+    "case": "explore-50-20000-subscribe",
+    "variant": "subscribe",
+    "mode": "short",
+    "links": 50,
+    "points": 20000,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.448,
+    "healthyPollWorstGapMs": 448.089,
+    "overRatio": 1,
+    "overGap": 0,
+    "recovered": 20000,
+    "closeMs": 4.59,
+    "intermittent": {
+     "good": 6106,
+     "nonGood": 0,
+     "coverage": 400,
+     "firstPointP95Ms": 302.387,
+     "maxGapMs": 604.106,
+     "requests": 77,
+     "suppressed": 16
+    }
+   },
+   {
+    "case": "merged-5000-poll",
+    "variant": "poll",
+    "mode": "short",
+    "links": 20,
+    "points": 5000,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.016,
+    "healthyPollWorstGapMs": 274.955,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 5000,
+    "closeMs": 1.654,
+    "intermittent": {
+     "good": 3679,
+     "nonGood": 0,
+     "coverage": 250,
+     "firstPointP95Ms": 401.783,
+     "maxGapMs": 401.844,
+     "requests": 57,
+     "suppressed": 12
+    }
+   },
+   {
+    "case": "merged-5000-subscribe",
+    "variant": "subscribe",
+    "mode": "short",
+    "links": 20,
+    "points": 5000,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.01,
+    "healthyPollWorstGapMs": 307.215,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 5000,
+    "closeMs": 1.665,
+    "intermittent": {
+     "good": 4000,
+     "nonGood": 0,
+     "coverage": 250,
+     "firstPointP95Ms": 406.353,
+     "maxGapMs": 406.362,
+     "requests": 60,
+     "suppressed": 12
+    }
+   },
+   {
+    "case": "mixed-full-1",
+    "variant": "poll",
+    "mode": "full",
+    "links": 5,
+    "points": 500,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 0.999,
+    "healthyPollWorstGapMs": 341.65,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 500,
+    "closeMs": 0.707,
+    "intermittent": {
+     "good": 33859,
+     "nonGood": 2123,
+     "coverage": 100,
+     "firstPointP95Ms": 3049.802,
+     "maxGapMs": 6025.197,
+     "requests": 7539,
+     "suppressed": 1508
+    }
+   },
+   {
+    "case": "mixed-full-2",
+    "variant": "poll",
+    "mode": "full",
+    "links": 5,
+    "points": 500,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.001,
+    "healthyPollWorstGapMs": 392.587,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 500,
+    "closeMs": 0.676,
+    "intermittent": {
+     "good": 35623,
+     "nonGood": 2099,
+     "coverage": 100,
+     "firstPointP95Ms": 3049.354,
+     "maxGapMs": 6328.137,
+     "requests": 7554,
+     "suppressed": 1511
+    }
+   },
+   {
+    "case": "mixed-full-3",
+    "variant": "poll",
+    "mode": "full",
+    "links": 5,
+    "points": 500,
+    "passed": true,
+    "healthyPollWorstP95Ratio": 1.006,
+    "healthyPollWorstGapMs": 384.663,
+    "overRatio": 0,
+    "overGap": 0,
+    "recovered": 500,
+    "closeMs": 0.556,
+    "intermittent": {
+     "good": 35245,
+     "nonGood": 2094,
+     "coverage": 100,
+     "firstPointP95Ms": 3056.829,
+     "maxGapMs": 3538.032,
+     "requests": 7462,
+     "suppressed": 1492
+    }
+   }
+  ],
+  "full": [
+   {
+    "name": "candidate-full-1",
+    "links": [
+     {
+      "window": "baseline",
+      "link": "mix00/modbus_tcp",
+      "good": 119520,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.636769ms",
+      "p95": "252.189236ms",
+      "maxSilence": "318.373604ms",
+      "requests": 3940,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix01/modbus_tcp",
+      "good": 119500,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.609362ms",
+      "p95": "252.78415ms",
+      "maxSilence": "309.143912ms",
+      "requests": 2802,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix02/opcua",
+      "good": 119520,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.634634ms",
+      "p95": "252.206635ms",
+      "maxSilence": "321.940701ms",
+      "requests": 119520,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix03/http",
+      "good": 119500,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.630074ms",
+      "p95": "252.97739ms",
+      "maxSilence": "360.215534ms",
+      "requests": 119500,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix04/simulator",
+      "good": 119552,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.629785ms",
+      "p95": "251.578574ms",
+      "maxSilence": "318.904135ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix00/modbus_tcp",
+      "good": 0,
+      "nonGood": 38903,
+      "coverage": 0,
+      "firstPointGaps": 0,
+      "p50": "0s",
+      "p95": "0s",
+      "maxSilence": "5m0.000933937s",
+      "requests": 1952,
+      "withheld": 1952,
+      "transitions": 1,
+      "reconnecting": 1
+     },
+     {
+      "window": "fault",
+      "link": "mix01/modbus_tcp",
+      "good": 118934,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1189,
+      "p50": "250.659118ms",
+      "p95": "401.270816ms",
+      "maxSilence": "459.403899ms",
+      "requests": 3002,
+      "withheld": 601,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix02/opcua",
+      "good": 119422,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.627876ms",
+      "p95": "256.881993ms",
+      "maxSilence": "359.121023ms",
+      "requests": 119422,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix03/http",
+      "good": 119330,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.631633ms",
+      "p95": "256.853181ms",
+      "maxSilence": "432.389546ms",
+      "requests": 119330,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix04/simulator",
+      "good": 119479,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.658525ms",
+      "p95": "253.25311ms",
+      "maxSilence": "340.846742ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix00/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.689858ms",
+      "p95": "252.996604ms",
+      "maxSilence": "301.602733ms",
+      "requests": 720,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix01/modbus_tcp",
+      "good": 47801,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 478,
+      "p50": "250.626513ms",
+      "p95": "252.713533ms",
+      "maxSilence": "326.893788ms",
+      "requests": 2281,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix02/opcua",
+      "good": 47764,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.582996ms",
+      "p95": "254.887117ms",
+      "maxSilence": "313.780776ms",
+      "requests": 47764,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix03/http",
+      "good": 47784,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.642645ms",
+      "p95": "253.769647ms",
+      "maxSilence": "372.193207ms",
+      "requests": 47784,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix04/simulator",
+      "good": 47772,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.695777ms",
+      "p95": "252.785257ms",
+      "maxSilence": "307.509974ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     }
+    ],
+    "snapshots": [
+     {
+      "window": "baseline",
+      "heapBytes": 28422192,
+      "goroutines": 25,
+      "userTicks": 3709,
+      "systemTicks": 1046,
+      "rssKiB": 64336,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "fault",
+      "heapBytes": 21819888,
+      "goroutines": 27,
+      "userTicks": 7975,
+      "systemTicks": 2102,
+      "rssKiB": 61064,
+      "fd": 18,
+      "sockets": 12
+     },
+     {
+      "window": "recovery",
+      "heapBytes": 21362776,
+      "goroutines": 25,
+      "userTicks": 9634,
+      "systemTicks": 2589,
+      "rssKiB": 59508,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "closed",
+      "heapBytes": 21527752,
+      "goroutines": 18,
+      "userTicks": 9634,
+      "systemTicks": 2589,
+      "rssKiB": 59656,
+      "fd": 13,
+      "sockets": 7
+     }
+    ]
+   },
+   {
+    "name": "candidate-full-2",
+    "links": [
+     {
+      "window": "baseline",
+      "link": "mix00/modbus_tcp",
+      "good": 119574,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.625224ms",
+      "p95": "251.934836ms",
+      "maxSilence": "338.693419ms",
+      "requests": 4222,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix01/modbus_tcp",
+      "good": 119582,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.603284ms",
+      "p95": "253.1703ms",
+      "maxSilence": "331.709018ms",
+      "requests": 5818,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix02/opcua",
+      "good": 119651,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.591552ms",
+      "p95": "254.486275ms",
+      "maxSilence": "332.390016ms",
+      "requests": 119651,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix03/http",
+      "good": 119600,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.608135ms",
+      "p95": "252.76246ms",
+      "maxSilence": "380.774699ms",
+      "requests": 119600,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix04/simulator",
+      "good": 119539,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.616212ms",
+      "p95": "251.682803ms",
+      "maxSilence": "337.095473ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix00/modbus_tcp",
+      "good": 0,
+      "nonGood": 38912,
+      "coverage": 0,
+      "firstPointGaps": 0,
+      "p50": "0s",
+      "p95": "0s",
+      "maxSilence": "5m0.001260396s",
+      "requests": 1955,
+      "withheld": 1955,
+      "transitions": 1,
+      "reconnecting": 1
+     },
+     {
+      "window": "fault",
+      "link": "mix01/modbus_tcp",
+      "good": 114305,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1142,
+      "p50": "250.737848ms",
+      "p95": "401.930665ms",
+      "maxSilence": "488.901855ms",
+      "requests": 4805,
+      "withheld": 961,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix02/opcua",
+      "good": 119462,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.602529ms",
+      "p95": "255.763448ms",
+      "maxSilence": "328.386194ms",
+      "requests": 119462,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix03/http",
+      "good": 119452,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.615424ms",
+      "p95": "255.416926ms",
+      "maxSilence": "364.067724ms",
+      "requests": 119452,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix04/simulator",
+      "good": 119570,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.622968ms",
+      "p95": "252.076083ms",
+      "maxSilence": "316.530786ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix00/modbus_tcp",
+      "good": 47883,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 478,
+      "p50": "250.618199ms",
+      "p95": "252.276522ms",
+      "maxSilence": "343.566256ms",
+      "requests": 1421,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix01/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.630054ms",
+      "p95": "252.657407ms",
+      "maxSilence": "338.078934ms",
+      "requests": 1330,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix02/opcua",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.676759ms",
+      "p95": "253.711769ms",
+      "maxSilence": "338.146873ms",
+      "requests": 47800,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix03/http",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.622586ms",
+      "p95": "251.846126ms",
+      "maxSilence": "338.311337ms",
+      "requests": 47800,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix04/simulator",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.631746ms",
+      "p95": "251.260602ms",
+      "maxSilence": "339.386707ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     }
+    ],
+    "snapshots": [
+     {
+      "window": "baseline",
+      "heapBytes": 22877648,
+      "goroutines": 25,
+      "userTicks": 4728,
+      "systemTicks": 1358,
+      "rssKiB": 63400,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "fault",
+      "heapBytes": 21058016,
+      "goroutines": 26,
+      "userTicks": 8675,
+      "systemTicks": 2443,
+      "rssKiB": 61140,
+      "fd": 16,
+      "sockets": 10
+     },
+     {
+      "window": "recovery",
+      "heapBytes": 22074280,
+      "goroutines": 25,
+      "userTicks": 10066,
+      "systemTicks": 2860,
+      "rssKiB": 59500,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "closed",
+      "heapBytes": 22239808,
+      "goroutines": 14,
+      "userTicks": 10067,
+      "systemTicks": 2860,
+      "rssKiB": 59972,
+      "fd": 13,
+      "sockets": 7
+     }
+    ]
+   },
+   {
+    "name": "candidate-full-3",
+    "links": [
+     {
+      "window": "baseline",
+      "link": "mix00/modbus_tcp",
+      "good": 119500,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.585524ms",
+      "p95": "254.107125ms",
+      "maxSilence": "354.358274ms",
+      "requests": 3941,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix01/modbus_tcp",
+      "good": 119592,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.59828ms",
+      "p95": "253.187266ms",
+      "maxSilence": "341.499291ms",
+      "requests": 4437,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix02/opcua",
+      "good": 119498,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.593251ms",
+      "p95": "254.347605ms",
+      "maxSilence": "441.252789ms",
+      "requests": 119498,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix03/http",
+      "good": 119422,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1193,
+      "p50": "250.601245ms",
+      "p95": "255.177265ms",
+      "maxSilence": "557.069373ms",
+      "requests": 119422,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix04/simulator",
+      "good": 119500,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.640608ms",
+      "p95": "251.708734ms",
+      "maxSilence": "354.126523ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix00/modbus_tcp",
+      "good": 0,
+      "nonGood": 39001,
+      "coverage": 0,
+      "firstPointGaps": 0,
+      "p50": "0s",
+      "p95": "0s",
+      "maxSilence": "5m0.000741337s",
+      "requests": 1955,
+      "withheld": 1955,
+      "transitions": 1,
+      "reconnecting": 1
+     },
+     {
+      "window": "fault",
+      "link": "mix01/modbus_tcp",
+      "good": 116792,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1168,
+      "p50": "250.744115ms",
+      "p95": "402.560021ms",
+      "maxSilence": "426.281582ms",
+      "requests": 4190,
+      "withheld": 838,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix02/opcua",
+      "good": 119501,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.643047ms",
+      "p95": "255.14524ms",
+      "maxSilence": "432.56188ms",
+      "requests": 119501,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix03/http",
+      "good": 119513,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.647953ms",
+      "p95": "253.922289ms",
+      "maxSilence": "551.009918ms",
+      "requests": 119513,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix04/simulator",
+      "good": 119588,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.630232ms",
+      "p95": "251.420548ms",
+      "maxSilence": "313.35125ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix00/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.573464ms",
+      "p95": "253.066646ms",
+      "maxSilence": "273.878952ms",
+      "requests": 804,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix01/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.662917ms",
+      "p95": "253.083148ms",
+      "maxSilence": "271.448164ms",
+      "requests": 1707,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix02/opcua",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.600094ms",
+      "p95": "252.934264ms",
+      "maxSilence": "288.803153ms",
+      "requests": 47800,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix03/http",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.647866ms",
+      "p95": "252.613952ms",
+      "maxSilence": "292.763593ms",
+      "requests": 47800,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix04/simulator",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.629781ms",
+      "p95": "251.843657ms",
+      "maxSilence": "273.837504ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     }
+    ],
+    "snapshots": [
+     {
+      "window": "baseline",
+      "heapBytes": 28865616,
+      "goroutines": 25,
+      "userTicks": 4720,
+      "systemTicks": 1232,
+      "rssKiB": 63216,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "fault",
+      "heapBytes": 17838400,
+      "goroutines": 26,
+      "userTicks": 8090,
+      "systemTicks": 2213,
+      "rssKiB": 60016,
+      "fd": 16,
+      "sockets": 10
+     },
+     {
+      "window": "recovery",
+      "heapBytes": 22101712,
+      "goroutines": 25,
+      "userTicks": 9397,
+      "systemTicks": 2591,
+      "rssKiB": 60060,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "closed",
+      "heapBytes": 22267096,
+      "goroutines": 13,
+      "userTicks": 9397,
+      "systemTicks": 2591,
+      "rssKiB": 60460,
+      "fd": 13,
+      "sockets": 7
+     }
+    ]
+   },
+   {
+    "name": "mixed-full-1",
+    "links": [
+     {
+      "window": "baseline",
+      "link": "mix00/modbus_tcp",
+      "good": 119414,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.62263ms",
+      "p95": "252.887784ms",
+      "maxSilence": "326.269312ms",
+      "requests": 4329,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix01/modbus_tcp",
+      "good": 119448,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.665274ms",
+      "p95": "253.270819ms",
+      "maxSilence": "325.171257ms",
+      "requests": 3738,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix02/opcua",
+      "good": 119438,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.651907ms",
+      "p95": "254.134908ms",
+      "maxSilence": "324.02066ms",
+      "requests": 119438,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix03/http",
+      "good": 119462,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.632419ms",
+      "p95": "253.521918ms",
+      "maxSilence": "373.120536ms",
+      "requests": 119462,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix04/simulator",
+      "good": 119470,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.637479ms",
+      "p95": "251.696494ms",
+      "maxSilence": "327.695506ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix00/modbus_tcp",
+      "good": 0,
+      "nonGood": 48694,
+      "coverage": 0,
+      "firstPointGaps": 0,
+      "p50": "0s",
+      "p95": "0s",
+      "maxSilence": "5m0.000163643s",
+      "requests": 1952,
+      "withheld": 1952,
+      "transitions": 1,
+      "reconnecting": 1
+     },
+     {
+      "window": "fault",
+      "link": "mix01/modbus_tcp",
+      "good": 33859,
+      "nonGood": 2123,
+      "coverage": 100,
+      "firstPointGaps": 352,
+      "p50": "251.050912ms",
+      "p95": "3.049802157s",
+      "maxSilence": "6.025196939s",
+      "requests": 7539,
+      "withheld": 1508,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix02/opcua",
+      "good": 119599,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.635772ms",
+      "p95": "253.444822ms",
+      "maxSilence": "306.401936ms",
+      "requests": 119599,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix03/http",
+      "good": 119598,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.611876ms",
+      "p95": "251.758973ms",
+      "maxSilence": "341.649618ms",
+      "requests": 119598,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix04/simulator",
+      "good": 119603,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.625714ms",
+      "p95": "251.490745ms",
+      "maxSilence": "314.825353ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix00/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.624401ms",
+      "p95": "253.312866ms",
+      "maxSilence": "297.470957ms",
+      "requests": 1284,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix01/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.588497ms",
+      "p95": "252.927398ms",
+      "maxSilence": "332.778153ms",
+      "requests": 658,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix02/opcua",
+      "good": 47823,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 478,
+      "p50": "250.595144ms",
+      "p95": "252.704893ms",
+      "maxSilence": "372.473134ms",
+      "requests": 47823,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix03/http",
+      "good": 47735,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.618594ms",
+      "p95": "251.927396ms",
+      "maxSilence": "474.064967ms",
+      "requests": 47735,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix04/simulator",
+      "good": 47828,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.660047ms",
+      "p95": "251.199952ms",
+      "maxSilence": "318.450243ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     }
+    ],
+    "snapshots": [
+     {
+      "window": "baseline",
+      "heapBytes": 18048944,
+      "goroutines": 25,
+      "userTicks": 4467,
+      "systemTicks": 1266,
+      "rssKiB": 67368,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "fault",
+      "heapBytes": 18795104,
+      "goroutines": 27,
+      "userTicks": 7954,
+      "systemTicks": 2442,
+      "rssKiB": 64376,
+      "fd": 18,
+      "sockets": 12
+     },
+     {
+      "window": "recovery",
+      "heapBytes": 24072408,
+      "goroutines": 25,
+      "userTicks": 9740,
+      "systemTicks": 2906,
+      "rssKiB": 62608,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "closed",
+      "heapBytes": 24237808,
+      "goroutines": 13,
+      "userTicks": 9740,
+      "systemTicks": 2906,
+      "rssKiB": 63052,
+      "fd": 13,
+      "sockets": 7
+     }
+    ]
+   },
+   {
+    "name": "mixed-full-2",
+    "links": [
+     {
+      "window": "baseline",
+      "link": "mix00/modbus_tcp",
+      "good": 119600,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.620783ms",
+      "p95": "252.004946ms",
+      "maxSilence": "301.678308ms",
+      "requests": 4410,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix01/modbus_tcp",
+      "good": 119572,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.587127ms",
+      "p95": "252.047342ms",
+      "maxSilence": "318.509568ms",
+      "requests": 6463,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix02/opcua",
+      "good": 119600,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.610999ms",
+      "p95": "253.596405ms",
+      "maxSilence": "302.265937ms",
+      "requests": 119600,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix03/http",
+      "good": 119567,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.627241ms",
+      "p95": "251.734405ms",
+      "maxSilence": "353.021698ms",
+      "requests": 119567,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix04/simulator",
+      "good": 119600,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.650109ms",
+      "p95": "251.252403ms",
+      "maxSilence": "286.720658ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix00/modbus_tcp",
+      "good": 0,
+      "nonGood": 48701,
+      "coverage": 0,
+      "firstPointGaps": 0,
+      "p50": "0s",
+      "p95": "0s",
+      "maxSilence": "5m0.000199971s",
+      "requests": 1951,
+      "withheld": 1951,
+      "transitions": 1,
+      "reconnecting": 1
+     },
+     {
+      "window": "fault",
+      "link": "mix01/modbus_tcp",
+      "good": 35623,
+      "nonGood": 2099,
+      "coverage": 100,
+      "firstPointGaps": 369,
+      "p50": "251.056113ms",
+      "p95": "3.04935431s",
+      "maxSilence": "6.328137363s",
+      "requests": 7554,
+      "withheld": 1511,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix02/opcua",
+      "good": 119601,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1196,
+      "p50": "250.63917ms",
+      "p95": "252.159563ms",
+      "maxSilence": "312.919167ms",
+      "requests": 119601,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix03/http",
+      "good": 119582,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.651311ms",
+      "p95": "251.750085ms",
+      "maxSilence": "392.587487ms",
+      "requests": 119582,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix04/simulator",
+      "good": 119589,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1196,
+      "p50": "250.64861ms",
+      "p95": "251.442068ms",
+      "maxSilence": "324.156412ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix00/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.619918ms",
+      "p95": "253.291353ms",
+      "maxSilence": "293.209095ms",
+      "requests": 1401,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix01/modbus_tcp",
+      "good": 47900,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 478,
+      "p50": "250.633253ms",
+      "p95": "252.165049ms",
+      "maxSilence": "274.841328ms",
+      "requests": 479,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix02/opcua",
+      "good": 47810,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.594393ms",
+      "p95": "252.667851ms",
+      "maxSilence": "298.743243ms",
+      "requests": 47810,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix03/http",
+      "good": 47801,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.673484ms",
+      "p95": "252.330141ms",
+      "maxSilence": "345.756898ms",
+      "requests": 47801,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix04/simulator",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.61854ms",
+      "p95": "252.188239ms",
+      "maxSilence": "310.632238ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     }
+    ],
+    "snapshots": [
+     {
+      "window": "baseline",
+      "heapBytes": 22060632,
+      "goroutines": 25,
+      "userTicks": 4260,
+      "systemTicks": 1321,
+      "rssKiB": 66908,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "fault",
+      "heapBytes": 23788656,
+      "goroutines": 26,
+      "userTicks": 8163,
+      "systemTicks": 2523,
+      "rssKiB": 64160,
+      "fd": 16,
+      "sockets": 10
+     },
+     {
+      "window": "recovery",
+      "heapBytes": 24498624,
+      "goroutines": 25,
+      "userTicks": 9653,
+      "systemTicks": 2930,
+      "rssKiB": 63456,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "closed",
+      "heapBytes": 24663640,
+      "goroutines": 13,
+      "userTicks": 9653,
+      "systemTicks": 2930,
+      "rssKiB": 63748,
+      "fd": 13,
+      "sockets": 7
+     }
+    ]
+   },
+   {
+    "name": "mixed-full-3",
+    "links": [
+     {
+      "window": "baseline",
+      "link": "mix00/modbus_tcp",
+      "good": 119444,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.670296ms",
+      "p95": "254.403889ms",
+      "maxSilence": "366.197921ms",
+      "requests": 6513,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix01/modbus_tcp",
+      "good": 119410,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.630532ms",
+      "p95": "254.377321ms",
+      "maxSilence": "370.295845ms",
+      "requests": 6468,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix02/opcua",
+      "good": 119411,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.66507ms",
+      "p95": "254.736629ms",
+      "maxSilence": "371.712821ms",
+      "requests": 119411,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix03/http",
+      "good": 119298,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1193,
+      "p50": "250.661282ms",
+      "p95": "254.847004ms",
+      "maxSilence": "432.385143ms",
+      "requests": 119298,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "baseline",
+      "link": "mix04/simulator",
+      "good": 119450,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.640838ms",
+      "p95": "252.372475ms",
+      "maxSilence": "320.584012ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix00/modbus_tcp",
+      "good": 0,
+      "nonGood": 48537,
+      "coverage": 0,
+      "firstPointGaps": 0,
+      "p50": "0s",
+      "p95": "0s",
+      "maxSilence": "5m0.00043594s",
+      "requests": 1946,
+      "withheld": 1946,
+      "transitions": 1,
+      "reconnecting": 1
+     },
+     {
+      "window": "fault",
+      "link": "mix01/modbus_tcp",
+      "good": 35245,
+      "nonGood": 2094,
+      "coverage": 100,
+      "firstPointGaps": 365,
+      "p50": "251.156682ms",
+      "p95": "3.056829383s",
+      "maxSilence": "3.538031871s",
+      "requests": 7462,
+      "withheld": 1492,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix02/opcua",
+      "good": 119448,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.605984ms",
+      "p95": "256.325758ms",
+      "maxSilence": "350.460127ms",
+      "requests": 119448,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix03/http",
+      "good": 119441,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1194,
+      "p50": "250.615125ms",
+      "p95": "253.698971ms",
+      "maxSilence": "384.662614ms",
+      "requests": 119441,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "fault",
+      "link": "mix04/simulator",
+      "good": 119506,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 1195,
+      "p50": "250.671156ms",
+      "p95": "252.047322ms",
+      "maxSilence": "327.493038ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix00/modbus_tcp",
+      "good": 47752,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.591924ms",
+      "p95": "253.85814ms",
+      "maxSilence": "367.806021ms",
+      "requests": 1245,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix01/modbus_tcp",
+      "good": 47800,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.633891ms",
+      "p95": "254.516585ms",
+      "maxSilence": "317.034556ms",
+      "requests": 676,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix02/opcua",
+      "good": 47740,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.635609ms",
+      "p95": "256.079596ms",
+      "maxSilence": "436.603104ms",
+      "requests": 47740,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix03/http",
+      "good": 47710,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.637738ms",
+      "p95": "254.292569ms",
+      "maxSilence": "467.803983ms",
+      "requests": 47710,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     },
+     {
+      "window": "recovery",
+      "link": "mix04/simulator",
+      "good": 47779,
+      "nonGood": 0,
+      "coverage": 100,
+      "firstPointGaps": 477,
+      "p50": "250.669904ms",
+      "p95": "251.862235ms",
+      "maxSilence": "356.294704ms",
+      "requests": 0,
+      "withheld": 0,
+      "transitions": 0,
+      "reconnecting": 0
+     }
+    ],
+    "snapshots": [
+     {
+      "window": "baseline",
+      "heapBytes": 21007712,
+      "goroutines": 25,
+      "userTicks": 5174,
+      "systemTicks": 1434,
+      "rssKiB": 67736,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "fault",
+      "heapBytes": 18608112,
+      "goroutines": 26,
+      "userTicks": 9011,
+      "systemTicks": 2574,
+      "rssKiB": 65172,
+      "fd": 16,
+      "sockets": 10
+     },
+     {
+      "window": "recovery",
+      "heapBytes": 18845928,
+      "goroutines": 25,
+      "userTicks": 10898,
+      "systemTicks": 3022,
+      "rssKiB": 64040,
+      "fd": 14,
+      "sockets": 8
+     },
+     {
+      "window": "closed",
+      "heapBytes": 19010928,
+      "goroutines": 13,
+      "userTicks": 10898,
+      "systemTicks": 3022,
+      "rssKiB": 64312,
+      "fd": 13,
+      "sockets": 7
+     }
+    ]
+   }
+  ]
+ }
+}

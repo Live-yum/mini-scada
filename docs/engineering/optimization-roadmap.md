@@ -2,7 +2,7 @@
 
 > 2026-12-15 · [基线版本 718c29f](https://github.com/Live-yum/mini-scada/tree/718c29fa87cafd6dbeabfca29326bfc6f0b71f9b) · [复验代码 3fa2685](https://github.com/Live-yum/mini-scada/commit/3fa26852ab0e88319cb23ab485321a27875244ae) · 本地只读监控版。
 
-**下一步先测多连接隔离。** 3,000 点浏览器演练、Go 格式和本机 IoTDB 专项已通过。先用 5 条连接、500 个点对照健康、故障和恢复三个阶段，再以同一批样本验证报警和历史补传，并行完善编辑器。暂时保留 `leafer-ui@2.3.4`，按实测决定是否试升 2.3.5 或替换渲染器。
+**5 连接 / 500 点已完成轮询三段对照。** 本轮从 `a15aca3` 继续；早期 Windows 与真库记录仍保留在下方，不可混为同一次验收。[Linux 基线及分轮数据](../performance/baseline.md) · [测试策略与七项开源对标](../testing/test-strategy.md) · [候选核验与未完成项](../verification/release-5160c58.md)。下一步优先核实依赖风险，专机复测大规模延迟，补共用网关整轮预算、真库对账与长稳。保留 `leafer-ui@2.3.4`，不因短测更换引擎。
 
 [当前验证结果](#verified) · [M0 基线](#m0) · [M1 采集](#m1) · [M2 与 M5 数据和报警](#m25) · [M3 编辑器](#m3) · [M4 画布](#m4) · [Leafer 选型](#leafer) · [验证命令](#checks) · [M6 发布与回退](#m6)
 
@@ -428,11 +428,11 @@ $run.perClientMetrics | Select-Object raster,dpr,pointsPainted,painted,p95UpperM
 
 ### V2　每阶段收尾核对文档
 
-先处理以下已定位的差异，分别给出主线版本、代码位置、修订结论和回归测试。后续按相同方式核对命令、环境变量、API、默认容量、退避时间和权限。
+已核对以下差异。后续继续按相同方式核对命令、环境变量、API、默认容量、退避时间和权限。
 
-- [判定核心文档](../alarm-evaluation.md) 与 [持久化阶段文档](../alarm-storage.md) 仍描述未接采集与 HTTP 的早期状态。根据 `app.go`、`alarm_runtime.go` 和 `alarm.go` 标明历史范围，补当前接入图与已知丢弃窗口。
-- [报警管理说明](../alarm-admin-api.md) 的管理权限应和运行页受限的对象报警摘要分开描述，补活动列表、规则启停和冲突语义。复核 `TestAlarmRuleEnableEndpointUsesCASAndPreservesActiveHistory` 及 `TestRuntimeObjectAlarmsScopedToPublishedObjectAndCurrentActivation`。
-- [场景文档](../scene-document.md) 的 16 MiB 说明需补 HTTP 入口与服务层实测差别。若统一限额，先评估资源与兼容性，独立交付，保留旧版本拒绝行为的测试。
+- [判定核心](../alarm-evaluation.md) 与 [持久化](../alarm-storage.md) 已区分核心边界和现行接入，补充应用接线与丢弃窗口。参见[样本投影](../data/sample-quality-and-time-semantics.md)与 [#24](https://github.com/Live-yum/mini-scada/pull/24)。
+- [报警管理](../alarm-admin-api.md) 已区分管理会话与受限运行页，补充活动列表、规则启停和冲突。另见[双会话与趋势](../verification/alarm-context-sessions.md)。
+- [场景契约](../scene-document.md) 已区分 HTTP 整包 8 MiB 和服务层原始场景 16 MiB；[#23](https://github.com/Live-yum/mini-scada/pull/23) 验证两层边界与拒绝后的版本，未放宽限额。
 - 设备分页规格 `workbench-points-workspace.spec.ts` 已加入浏览器工作流和 Edge 的 `testMatch`，两端在正式执行前用 `--list --grep '251 个标签'` 检查关键用例，零匹配须失败。离线浏览器路径分别由 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 和 `PLAYWRIGHT_EDGE_EXECUTABLE_PATH` 指定；不要混用。选中数不代表通过数，需核对两端实际执行结果。依赖调整后同步更新 [第三方清单](../third-party-licenses.md) 和 [SBOM 说明](../delivery-sbom.md)。
 
 ### V3　候选版本验收
@@ -457,9 +457,10 @@ $run.perClientMetrics | Select-Object raster,dpr,pointsPainted,painted,p95UpperM
 - [x] 完成常规构建、核心回归、两项服务端负载短测及两档单页像素测量。
 - [x] 完成 [M0-04](#probe) 三轮 30 秒与一轮 120 秒演练。完成 5 个文件的格式修正与全库 Go 格式复核。
 - [x] 在真实隔离 IoTDB 上复验停库补传、未知写入结果重试和 OPC UA 发布历史。
-- [ ] 按 M1-01 生成 5 连接 / 500 点混合协议样本，完成健康、故障、恢复三段对照，先确认是否存在跨连接阻塞。
-- [ ] 在持续采集期间联合验证报警、补传、同毫秒冲突和导出。用双会话核对并发确认。
-- [ ] 补测 Edge 设备翻页、动态布局的真实像素和 8 MiB / 16 MiB 分层边界，将关键场景纳入持续检查。
+- [x] 5 连接 / 500 点轮询配置完成标准时窗对照，健康组未见超过暂定门槛的跨连接阻塞。[分轮指标与边界](../performance/baseline.md)；订阅完整时窗及专机规模仍待验。
+- [x] [双会话确认](../verification/alarm-context-sessions.md)、[历史确认失败与同毫秒重放](../data/sample-quality-and-time-semantics.md)、报警趋势入口已补回归。
+- [ ] 持续采集、真实远端停写、补传、同毫秒冲突、重启、导出仍需在同一候选按同一序列对账。
+- [x] Edge 设备翻页、动态布局像素、8 MiB / 16 MiB 分层边界已进入回归；另补[点表到运行读数](../verification/point-import-matrix.md)和[模板插入参数](../verification/template-insertion-parameters.md)。
 - [ ] 联跑 M2/M5，固定 M3 场景和 M4 采样序列。完成 Leafer A/B 后再决定依赖变更。
 - [ ] 核对 M6 各项实证，发布和现场结论分别签署。
 
@@ -468,3 +469,4 @@ $run.perClientMetrics | Select-Object raster,dpr,pointsPainted,painted,p95UpperM
 | 基线 / 候选 SHA | 工作包 | 复现与根因 | 命令 / 环境 / 夹具 | 检查结果及链接 | 性能变化与未覆盖项 | 回退与复验 | 负责人 / 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `718c29f` / `3fa2685` | M0 | 固定像素采样坐标，补齐测试表并等待真库可写 | Windows、仿真点、合成画面与独立 IoTDB | [验证范围](#verified) | [浏览器演练](#probe)，现场长稳待验 | 保留原始失败与各轮复验结果 | 采集负责人启动 M1-01 |
+| `a15aca3` / `5160c58` | M0–M6 实验室核验 | 超时轮转、分页竞态、事件确认、版本边界、回收与清单漏项 | [分轮结果](../performance/baseline.md) | [候选检查与阻断](../verification/release-5160c58.md) | 大档延迟、真库对账、长稳和现场未验完 | 按功能撤销并复跑，先保全事件与队列 | 发布负责人待指定；先处理 L5 |

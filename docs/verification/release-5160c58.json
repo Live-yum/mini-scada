@@ -1,0 +1,152 @@
+{
+  "scope": "Synthetic laboratory verification only; not a release",
+  "date": "2026-12-15",
+  "pullRequest": 33,
+  "candidate": "5160c5850c72923d0bc0e4b8ded17221e43b01a0",
+  "merged": "9fb3a3c8f26c989bdd25db25bb347ca8f54eb7a6",
+  "gitTree": "9707af24fd119da42d9fd9ccf054d099cfdf88b4",
+  "local": {
+    "platform": "linux/amd64",
+    "go": "1.23.4",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "serverSha256": "10d5ca93fafb95f769c7bb4661e4de59f447321ec6c4aab01d8be247f68ccc5b",
+    "sourceFiles": 1257,
+    "fixtures": 4,
+    "goTopLevel": {
+      "passed": 1073,
+      "failed": 0,
+      "skipped": [
+        "mini-scada/drivers/modbus#TestRTUBlockFrameReadOnly",
+        "mini-scada/drivers/modbus#TestRTUReadFramesWithIsolatedSimulator",
+        "mini-scada/drivers/modbus#TestRTUConcurrentConnectionsUseOnePort",
+        "mini-scada/internal/assets/lifecycle#TestLifecycleHelperProcess",
+        "mini-scada/internal/collector#TestMixedProtocolIsolation",
+        "mini-scada/internal/historian#TestC2ChildEnqueueAndHang",
+        "mini-scada/internal/historian#TestIoTDBUnknownResultRetryIsIdempotent",
+        "mini-scada/internal/historian#TestIoTDBContainerStopRestoreDuringWrites",
+        "mini-scada/internal/historian#TestOutboxReplaysAfterIoTDBRecovery",
+        "mini-scada/internal/historian#TestIoTDBSchemaConfirmationsAreReusedOnRealLoopback",
+        "mini-scada/internal/historian#TestIoTDBAlignedBatchCandidateAndProperRetryOnLoopback",
+        "mini-scada/internal/historian#TestIoTDBIntegration",
+        "mini-scada/internal/historian#TestIoTDBAllTypesAndBoundaries",
+        "mini-scada/internal/historian#TestIoTDBTTLStatus",
+        "mini-scada/internal/importer#TestHTAndMGPTextLayoutReal",
+        "mini-scada/internal/importer#TestHTMGPSymbolRealPump",
+        "mini-scada/internal/importer#TestHTMGPSymbolPythonGoParity",
+        "mini-scada/internal/importer#TestRealHTPlaceholderAudit",
+        "mini-scada/internal/collector#TestModbusIsolation500PointSmoke",
+        "mini-scada/internal/mgp/convert#TestExportHTBehaviorTraceReal",
+        "mini-scada/internal/mgp/convert#TestExportHTParityReal",
+        "mini-scada/internal/mgp/extract#TestExtractPointsParityReal",
+        "mini-scada/internal/mgp/parse#TestAnalyzeParityReal",
+        "mini-scada/internal/mgp/render#TestChooseFontWindowsPriority",
+        "mini-scada/internal/mgp/render#TestRenderRealParity",
+        "mini-scada/internal/mgp/render#TestRenderTextSample",
+        "mini-scada/internal/mgp/worker#TestWorkerHelperProcess",
+        "mini-scada/internal/transport#TestHistoryEndToEndIoTDB",
+        "mini-scada/internal/transport#TestHistoryLoadSmoke",
+        "mini-scada/internal/transport#TestOPCUAIoTDBPublishedHistory",
+        "mini-scada/internal/transport#TestRuntime3000StreamSmoke",
+        "mini-scada/internal/transport#TestSampleContractAcrossRuntimeAlarmsAndIoTDB"
+      ]
+    },
+    "lintedFrontendFiles": 220,
+    "vitestFiles": 141,
+    "vitestPassed": 741,
+    "selectedChromiumPassed": 10,
+    "pty": {
+      "fixture": "synthetic",
+      "quality": "good",
+      "value": 42,
+      "appExit": 0
+    },
+    "backupRestore": "passed",
+    "extra": "候选另跑 3,000 点历史（Outbox 6,000，溢出与写入错误 0，停机排空 89 ms）、十路 WS 30 秒（Good 90,000、非 Good 3,000、溢出 0、采集到 WS P95 上界 91 ms）、样本跨层和两组混合采集短时竞态；两组均恢复 500 个新值。"
+  },
+  "actions": {
+    "browserPassed": {
+      "chromium": 92,
+      "edge": 81
+    },
+    "jobs": [
+      {
+        "id": 152582160709,
+        "name": "Linux native smoke (amd64)",
+        "conclusion": "success",
+        "run_id": 49555876884
+      },
+      {
+        "id": 152582161461,
+        "name": "Linux native smoke (arm64)",
+        "conclusion": "success",
+        "run_id": 49555876884
+      },
+      {
+        "id": 152582129445,
+        "name": "go",
+        "conclusion": "success",
+        "run_id": 49555867286
+      },
+      {
+        "id": 152582129686,
+        "name": "browser-chromium",
+        "conclusion": "success",
+        "run_id": 49555867177
+      },
+      {
+        "id": 152582130510,
+        "name": "browser-edge",
+        "conclusion": "success",
+        "run_id": 49555867177
+      },
+      {
+        "id": 152582130540,
+        "name": "frontend",
+        "conclusion": "success",
+        "run_id": 49555867177
+      }
+    ],
+    "native": [
+      {
+        "arch": "arm64",
+        "artifactId": 16887845874,
+        "zipDigest": "sha256:3aeb9f20f8bb9832051c5014c668eb8b5648246081d61b79f00906a3cf09b43c",
+        "binarySha256": "05f798b531ef4b08e944d98f2a73cee8466691e67c6c2df2217c46c535aa4c67",
+        "internalChecksumVerified": true
+      },
+      {
+        "arch": "amd64",
+        "artifactId": 16887232050,
+        "zipDigest": "sha256:8fbcb5971444f3968025822a0d43bb163de246c35405a7bbcce2d75042d0b9c6",
+        "binarySha256": "e6aba34db6529d427855f55d38ae1401fe752cb84a4b7337436c4a99da1b549d",
+        "internalChecksumVerified": true
+      }
+    ]
+  },
+  "inventory": {
+    "go": 77,
+    "npm": 239,
+    "packages": 316,
+    "manualReview": 14,
+    "missingLicense": 9
+  },
+  "advisoryScreen": {
+    "source": "https://google.github.io/osv.dev/data/",
+    "comparison": "name plus explicit versions or SEMVER intervals, node-semver 7.8.6; withdrawn excluded; not reachability",
+    "Go": {
+      "lastModified": "2026-12-14T22:18:56Z",
+      "sha256": "95a35359f0fe0df8dbe2ef078d5e1870cac6af1c5462c4c8b48c13a6c435e63d",
+      "moduleVersionsFlagged": 10,
+      "toolchainAndStdlibExcludedFromCount": true
+    },
+    "npm": {
+      "lastModified": "2026-12-15T12:48:52Z",
+      "sha256": "35379f5f43922189eb65eafb87f854ce630aafdfc4dce99ced26cf57ebcfae2a",
+      "packageVersionsFlagged": 9,
+      "devOnly": 6
+    }
+  },
+  "releaseApproved": false,
+  "siteAccepted": false
+}
