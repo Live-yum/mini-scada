@@ -9,7 +9,6 @@ scope and must be covered by the delivery SBOM separately.
 """
 import json
 import os
-import re
 import subprocess
 import sys
 from collections import Counter
@@ -17,16 +16,11 @@ from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(REPO, "web")
-LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "COPYING", "NOTICE")
-LICENCE_PATTERNS = [
-    (re.compile(r"Eclipse Public License", re.I), "EPL-2.0"),
-    (re.compile(r"Apache License", re.I), "Apache-2.0"),
-    (re.compile(r"MIT License|Permission is hereby granted, free of charge", re.I), "MIT"),
-    (re.compile(r"BSD 3-Clause|Redistributions of source code must retain", re.I), "BSD-3-Clause"),
-    (re.compile(r"BSD 2-Clause", re.I), "BSD-2-Clause"),
-    (re.compile(r"Mozilla Public License", re.I), "MPL-2.0"),
-    (re.compile(r"ISC License|Permission to use, copy, modify, and/or distribute", re.I), "ISC"),
-]
+
+if __package__:
+    from .go_license_files import scan_go_licenses
+else:
+    from go_license_files import scan_go_licenses
 
 
 def git_commit():
@@ -44,9 +38,10 @@ def go_modules():
     modules = []
     for line in out.stdout.splitlines():
         parts = line.split("\t")
-        if len(parts) < 3 or not parts[2]:
+        if len(parts) < 2 or not parts[0]:
             continue
-        path, version, directory = parts[0], parts[1], parts[2]
+        path, version = parts[:2]
+        directory = parts[2] if len(parts) >= 3 else ""
         if path == "mini-scada":
             continue
         modules.append({"name": path, "version": version, "license": detect_go_license(directory)})
@@ -55,23 +50,10 @@ def go_modules():
 
 
 def detect_go_license(directory):
-    for name in os.listdir(directory) if os.path.isdir(directory) else []:
-        base = name.upper().split(".")[0]
-        if base.startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE")):
-            text = read_text(os.path.join(directory, name))
-            for pattern, label in LICENCE_PATTERNS:
-                if pattern.search(text):
-                    return label
-            return "见许可证文件（需人工确认）"
-    return "未找到许可证文件"
-
-
-def read_text(path):
-    try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
-            return handle.read(200000)
-    except OSError:
-        return ""
+    label, found = scan_go_licenses(directory)
+    if label:
+        return label
+    return "见许可证文件（需人工确认）" if found else "未找到许可证文件"
 
 
 def npm_packages():
@@ -147,7 +129,7 @@ def render(report):
         "## 边界",
         "",
         "- 许可证仅按许可证文件/包元数据识别，**不是法律意见**；交付前仍需按分发方式复核义务（NOTICE、源码提供、动态链接等）。",
-        "- Go 模块许可证来自本机模块缓存；缓存缺失或模块不在缓存中会显示未找到，需在可联网或完整缓存环境重跑。",
+        "- Go 模块来自完整模块图。缓存缺失仍保留模块并标为未找到；多个证据冲突时需人工确认。NOTICE 不用于推断许可类型，分发时仍须检查其义务。",
         "- 容器镜像（IoTDB、转换器）、系统包、字体与运行时不在此清单。",
     ]
     return "\n".join(lines) + "\n"

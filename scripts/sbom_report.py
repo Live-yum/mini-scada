@@ -8,7 +8,6 @@ are best-effort from licence files/package metadata, not legal advice.
 """
 import json
 import os
-import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -20,16 +19,11 @@ SPDX_LICENSES = {
     "MIT": "MIT", "Apache-2.0": "Apache-2.0", "BSD-3-Clause": "BSD-3-Clause", "BSD-2-Clause": "BSD-2-Clause",
     "ISC": "ISC", "MPL-2.0": "MPL-2.0", "EPL-2.0": "EPL-2.0", "0BSD": "0BSD",
 }
-LICENCE_FILES = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE)", re.I)
-PATTERNS = [
-    (re.compile(r"Eclipse Public License", re.I), "EPL-2.0"),
-    (re.compile(r"Apache License", re.I), "Apache-2.0"),
-    (re.compile(r"MIT License|Permission is hereby granted, free of charge", re.I), "MIT"),
-    (re.compile(r"BSD 3-Clause|Redistributions of source code must retain", re.I), "BSD-3-Clause"),
-    (re.compile(r"BSD 2-Clause", re.I), "BSD-2-Clause"),
-    (re.compile(r"Mozilla Public License", re.I), "MPL-2.0"),
-    (re.compile(r"ISC License|Permission to use, copy, modify, and/or distribute", re.I), "ISC"),
-]
+
+if __package__:
+    from .go_license_files import scan_go_licenses
+else:
+    from go_license_files import scan_go_licenses
 
 
 def spdx_id(index, prefix):
@@ -50,20 +44,8 @@ def normalize_license(raw):
 
 
 def detect_go_license(directory):
-    if not directory or not os.path.isdir(directory):
-        return "NOASSERTION"
-    for name in sorted(os.listdir(directory)):
-        if not LICENCE_FILES.match(name):
-            continue
-        try:
-            with open(os.path.join(directory, name), "r", encoding="utf-8", errors="replace") as handle:
-                content = handle.read(200000)
-        except OSError:
-            continue
-        for pattern, label in PATTERNS:
-            if pattern.search(content):
-                return label
-    return "NOASSERTION"
+    label, _ = scan_go_licenses(directory)
+    return label or "NOASSERTION"
 
 
 def go_packages():
