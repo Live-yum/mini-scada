@@ -99,6 +99,44 @@ func TestIoTDBUnknownResultRetryIsIdempotent(t *testing.T) {
 	}
 }
 
+func waitLoopbackIoTDBWritable(port string) error {
+	// After restart, Health can succeed before schema regions accept writes.
+	// Retry one independent point/time key, never the queued replay itself.
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	now := time.Now()
+	probe := Sample{PointID: fmt.Sprintf("%032x", now.UnixNano()), Type: "float64", TimeMS: now.UnixMilli(), ReceivedMS: now.UnixMilli(), Quality: "good", Value: float64(1)}
+	for {
+		d, e := NewIoTDB(Config{Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 1, TimeoutMS: 1000})
+		if e == nil {
+			if e = d.Health(ctx); e == nil {
+				e = d.Write(ctx, []Record{{Sample: probe}})
+			}
+			d.Close()
+		}
+		if e == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("IoTDB did not become writable after restart: %w", e)
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// The readiness write is independent from the replay assertions. A mere
+// TCP connection or successful health check need not mean writable regions.
+func TestIoTDBLoopbackReady(t *testing.T) {
+	port := os.Getenv("MINISCADA_TEST_IOTDB_PORT")
+	if port == "" {
+		t.Skip("MINISCADA_TEST_IOTDB_PORT not set")
+	}
+	if err := waitLoopbackIoTDBWritable(port); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestIoTDBContainerStopRestoreDuringWrites stops an isolated IoTDB container
 // while records are queued, proves the queue retains them on failure, restarts
 // the container, and proves the replay lands exactly once. It requires
@@ -119,31 +157,6 @@ func TestIoTDBContainerStopRestoreDuringWrites(t *testing.T) {
 			return fmt.Errorf("docker %s: %w: %s", strings.Join(args, " "), e, out.String())
 		}
 		return nil
-	}
-	waitWritable := func() error {
-		// After restart, Health can succeed before schema regions accept writes.
-		// Retry one independent point/time key, never the queued replay itself.
-		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer cancel()
-		now := time.Now()
-		probe := Sample{PointID: fmt.Sprintf("%032x", now.UnixNano()), Type: "float64", TimeMS: now.UnixMilli(), ReceivedMS: now.UnixMilli(), Quality: "good", Value: float64(1)}
-		for {
-			d, e := NewIoTDB(Config{Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 1, TimeoutMS: 1000})
-			if e == nil {
-				if e = d.Health(ctx); e == nil {
-					e = d.Write(ctx, []Record{{Sample: probe}})
-				}
-				d.Close()
-			}
-			if e == nil {
-				return nil
-			}
-			select {
-			case <-ctx.Done():
-				return fmt.Errorf("IoTDB did not become writable after restart: %w", e)
-			case <-time.After(2 * time.Second):
-			}
-		}
 	}
 	ctx := context.Background()
 	store, e := NewIoTDB(Config{Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 2, TimeoutMS: 3000})
@@ -185,7 +198,7 @@ func TestIoTDBContainerStopRestoreDuringWrites(t *testing.T) {
 		store.Close()
 		t.Fatal(e)
 	}
-	if e = waitWritable(); e != nil {
+	if e = waitLoopbackIoTDBWritable(port); e != nil {
 		store.Close()
 		t.Fatal(e)
 	}
