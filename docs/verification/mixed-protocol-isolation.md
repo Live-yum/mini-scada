@@ -28,3 +28,25 @@ MINISCADA_MIXED_SMOKE=full MINISCADA_MIXED_VARIANT=poll go test -count=3 -timeou
 ## 第一批证据
 
 基线 `a15aca3` 加本夹具，Linux amd64、Go 1.23.4。两种组合均在 5/500 各通过 3 轮短测及 1 轮竞态；10/500、5/1,000、20/5,000 均在两种组合分别通过一次短测。20/5,000 两组均在恢复后读到 5,000 个新值。5/500 非竞态短测中健康轮询首点 P95 比值为 0.968–1.068，最长全点空窗约 294 ms。共享主机、部分时段另有负载，只说明这几轮有进展。**故障连接本身并未达成公平性目标**：一次 4 秒间歇故障窗口内只有 86/100 个点出现 Good 观察。仍需单独验证共享网关、预算、公平性、RTU、凭据与网络异常，以及专用机容量和长稳。
+
+## 在同一组故障窗口加入虚拟串口
+
+Linux 变体 `subscribe-pty` 在两个 Modbus TCP 故障端、OPC UA 订阅、HTTP JSON 和 MQTT 之外加入一条健康 Modbus RTU 连接。第七条及以后仍为仿真连接。使用当前测试独占的伪终端对、正式 RTU 驱动和合成应答；不接受任何设备路径或外部地址。不支持 Linux PTY 或少于六条连接时显式报错，不把未执行记为成功。
+
+```sh
+MINISCADA_MIXED_SMOKE=short MINISCADA_MIXED_VARIANT=subscribe-pty \
+MINISCADA_MIXED_LINKS=6 MINISCADA_MIXED_POINTS=600 \
+go test -race -count=3 -timeout=3m -v ./internal/collector -run '^TestMixedProtocolIsolation$'
+```
+
+两条 TCP 连接分别持续丢响应、间歇丢响应。串口连接在对照、故障、恢复三段须全部点有新 Good，无 Bad，每点至少两次；测试初始与故障移除后还要检查 600 个点位的实际新值，而非只看连接状态。后端工作流额外检查三段的 RTU 覆盖日志，保留原来 5 × 100 两种组合。不修改生产调度、采集周期、RTU 参数默认值或其他平台的串口驱动。
+
+Linux amd64 本机，共享环境，Go 1.23.4、GOMAXPROCS=3，基于 `505fe35` 的采集代码与本次夹具，3 轮短时竞态均通过：
+
+| 轮次 | 故障窗 RTU Good / Bad | 首点 P95 间隔（ms） | 全部 RTU 点最长空窗（ms） | 关闭采集器（ms） |
+|---:|---:|---:|---:|---:|
+| 1 | 1,600 / 0 | 252.76 | 252.86 | 2.38 |
+| 2 | 1,555 / 0 | 251.80 | 276.04 | 3.08 |
+| 3 | 1,600 / 0 | 254.95 | 285.42 | 2.17 |
+
+短测只做阶段覆盖和回收检查。竞态检测、同机其他负载会影响数字，不把 4 秒观测当作 5 分钟完整窗口、同一串口中慢单元的公平性验证或真实 UART、RS-485、Windows COM 与现场设备验收。串口自身 CRC、异常及超时恢复另看 [PTY 矩阵](../../scripts/rtu_pty_matrix.py)。

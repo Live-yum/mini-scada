@@ -60,6 +60,21 @@ jobs:
             MINISCADA_MIXED_VARIANT="$variant" go test -race -count=1 -v -timeout=3m ./internal/collector -run '^TestMixedProtocolIsolation$' | tee "$RUNNER_TEMP/mixed-$variant.log"
             grep -q '^--- PASS: TestMixedProtocolIsolation ' "$RUNNER_TEMP/mixed-$variant.log"
           done
+      - name: Include a real RTU driver on a synthetic Linux PTY, with TCP and subscriptions
+        env:
+          MINISCADA_MIXED_SMOKE: short
+          MINISCADA_MIXED_VARIANT: subscribe-pty
+          MINISCADA_MIXED_LINKS: 6
+          MINISCADA_MIXED_POINTS: 600
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -count=1 -v -timeout=3m ./internal/collector -run '^TestMixedProtocolIsolation$' | tee "$RUNNER_TEMP/mixed-pty.log"
+          grep -q '^--- PASS: TestMixedProtocolIsolation ' "$RUNNER_TEMP/mixed-pty.log"
+          for phase in baseline fault recovery; do
+            grep -Eq "$phase mix05/modbus_rtu good=[1-9][0-9]* bad=0 coverage=100 " "$RUNNER_TEMP/mixed-pty.log"
+          done
+          grep -Fq 'fresh correct values 600/600' "$RUNNER_TEMP/mixed-pty.log"
       - name: Compile server
         run: go build -trimpath -o verification/mini-scada ./cmd/server
       - name: Verify offline backup and restore on synthetic data
