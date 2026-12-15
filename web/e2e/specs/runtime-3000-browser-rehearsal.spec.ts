@@ -28,6 +28,12 @@ interface Capture {
  good:number; bad:number; repeated:number; unexpected:number; invalidClock:number
  overwritten:number; pending:number; painted:number; pointsPainted:number; overflow:number; buckets:number[]
 }
+function probeCanvas(page:Page){
+ return page.locator('.viewer .canvas canvas').first().evaluate((el:HTMLCanvasElement,{x,y})=>({
+  raster:[el.width,el.height],dpr:window.devicePixelRatio,hidden:document.hidden,
+  marker:[...el.getContext('2d')!.getImageData(x,y,1,1).data],
+ }),slot(0))
+}
 async function tapCanvas(page:Page,slug:string,points:string[]){
  await page.addInitScript(({slug,points,colors,centers,w,h})=>{
   const Base=window.WebSocket
@@ -144,8 +150,12 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
      style:{fill:color(unknown)},bindings:[{property:'fill',op:'rangeColor',pointIds:[pointId],
       params:{ranges:bands,defaultColor:"#556677",unknownColor:color(unknown)},badPolicy:'placeholder'}],actions:[]}
    })
+   // The viewer frames visible content. Anchor the grid at (0,0) so slot()
+   // and the pixel probe share the same coordinates, including the margins.
+   const artboard={id:'artboard',type:'rect',layerId:'main',transform:[1,0,0,1,0,0],
+    geometry:{width,height},style:{fill:'#ffffff'}}
    const scene={schemaVersion:1,mode:'editable',canvas:{width,height,background:'#ffffff',fit:'none',align:'top-left',overflow:'auto'},
-    layers:[{id:'main'}],assets:[],objects}
+    layers:[{id:'main'}],assets:[],objects:[artboard,...objects]}
    await api(rt,`/screens/${screen.id}/draft`,'PUT',{expectedVersion:screen.version,scene})
    await api(rt,`/screens/${screen.id}/publish`,'POST',{expectedVersion:screen.version+1,confirmWarnings:true})
    const {token}=await api<{token:string}>(rt,`/screens/${screen.id}/tokens`,'POST',{expiresInHours:1})
@@ -156,10 +166,11 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
    await page.goto(rt.baseURL+'/view/'+slug+'#token='+token)
    await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live',{timeout:30_000})
    await expect(page.locator('.viewer .canvas canvas').first()).toBeVisible()
+   await expect.poll(()=>probeCanvas(page),{message:`client ${i}: check raster and first tile before sampling`})
+    .toMatchObject({raster:[width,height],dpr:1,marker:[...unknown,255]})
    tabs.push(page)
   }
-  const readMarker=(p:Page)=>p.locator('.viewer .canvas canvas').first().evaluate((el:HTMLCanvasElement)=>
-   [...el.getContext('2d')!.getImageData(10,10,1,1).data].slice(0,3))
+  const readMarker=async(p:Page)=>(await probeCanvas(p)).marker.slice(0,3)
   await Promise.all(tabs.map(p=>p.evaluate(()=>(window as any).__scadaSoak.begin())))
   await api(rt,conn+'/start','POST',{})
   const started=performance.now()
@@ -167,13 +178,12 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
   const result=await Promise.all(tabs.map(p=>p.evaluate(()=>(window as any).__scadaSoak.stop()) as Promise<Capture>))
   const measuredMs=Math.round(performance.now()-started)
   const coverage=await Promise.all(tabs.map(async(p,i)=>{
-   const observation=await p.locator('.viewer .canvas canvas').first().evaluate((el:HTMLCanvasElement)=>({
-    raster:[el.width,el.height],hidden:document.hidden,marker:[...el.getContext('2d')!.getImageData(10,10,1,1).data],
-   }))
+   const observation=await probeCanvas(p)
    const {buckets:_,...counts}=result[i]
    return {...observation,...counts}
   }))
-  expect(result.every(r=>r.pointsPainted===perClient&&r.unexpected===0&&r.invalidClock===0),
+  expect(coverage.every(r=>r.raster[0]===width&&r.raster[1]===height&&r.dpr===1&&
+   r.pointsPainted===perClient&&r.unexpected===0&&r.invalidClock===0&&r.overflow===0),
    'per-client coverage: '+JSON.stringify(coverage)).toBe(true)
   await api(rt,conn+'/stop','POST',{})
   const stoppedAt=performance.now()
@@ -213,7 +223,7 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
    invalidClock:sum('invalidClock'),superseded:sum('overwritten'),pendingAtEnd:sum('pending'),overflow:sum('overflow'),
    collectorToPixelP95UpperMs:p95(counts,sum('painted')),stopToPlaceholdersMs,restartToPixelsMs,
    browserOfflineToPlaceholdersMs,browserOnlineToPixelsMs,
-   perClientMetrics:result.map(({buckets,...r})=>({...r,p95UpperMs:p95(buckets,r.painted)}))}
+   perClientMetrics:result.map(({buckets,...r},i)=>({...r,raster:coverage[i].raster,dpr:coverage[i].dpr,p95UpperMs:p95(buckets,r.painted)}))}
   writeFileSync(evidence,JSON.stringify(summary,null,2)+'\n',{flag:'wx'})
   console.log('[ms015-browser-rehearsal]',JSON.stringify(summary))
  }finally{

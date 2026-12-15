@@ -120,20 +120,30 @@ func TestIoTDBContainerStopRestoreDuringWrites(t *testing.T) {
 		}
 		return nil
 	}
-	waitHealthy := func() error {
-		deadline := time.Now().Add(120 * time.Second)
-		for time.Now().Before(deadline) {
+	waitWritable := func() error {
+		// After restart, Health can succeed before schema regions accept writes.
+		// Retry one independent point/time key, never the queued replay itself.
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
+		now := time.Now()
+		probe := Sample{PointID: fmt.Sprintf("%032x", now.UnixNano()), Type: "float64", TimeMS: now.UnixMilli(), ReceivedMS: now.UnixMilli(), Quality: "good", Value: float64(1)}
+		for {
 			d, e := NewIoTDB(Config{Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 1, TimeoutMS: 1000})
 			if e == nil {
-				if e = d.Health(context.Background()); e == nil {
-					d.Close()
-					return nil
+				if e = d.Health(ctx); e == nil {
+					e = d.Write(ctx, []Record{{Sample: probe}})
 				}
 				d.Close()
 			}
-			time.Sleep(2 * time.Second)
+			if e == nil {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("IoTDB did not become writable after restart: %w", e)
+			case <-time.After(2 * time.Second):
+			}
 		}
-		return fmt.Errorf("IoTDB did not become healthy")
 	}
 	ctx := context.Background()
 	store, e := NewIoTDB(Config{Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 2, TimeoutMS: 3000})
@@ -175,7 +185,7 @@ func TestIoTDBContainerStopRestoreDuringWrites(t *testing.T) {
 		store.Close()
 		t.Fatal(e)
 	}
-	if e = waitHealthy(); e != nil {
+	if e = waitWritable(); e != nil {
 		store.Close()
 		t.Fatal(e)
 	}
@@ -196,7 +206,7 @@ func TestIoTDBContainerStopRestoreDuringWrites(t *testing.T) {
 		t.Fatalf("query after restore: len=%d truncated=%v err=%v", len(got), truncated, e)
 	}
 	for i, sample := range got {
-		if sample.Value != float64(100+i) {
+		if sample.TimeMS != stamp+int64(i) || sample.Quality != "good" || sample.Value != float64(100+i) {
 			t.Fatalf("sample %d: %#v", i, sample)
 		}
 	}

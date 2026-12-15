@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"mini-scada/migrations"
+
 	opcserver "github.com/gopcua/opcua/server"
 	"github.com/gopcua/opcua/ua"
 )
@@ -44,6 +46,11 @@ func TestOPCUAIoTDBPublishedHistory(t *testing.T) {
 	t.Cleanup(func() { _ = simulator.Close() })
 
 	h := newHeaderHarness(t)
+	// The header harness creates only the initial schema. Publishing a scene
+	// also records its version in the publication ledger.
+	if _, err := h.db.Exec(migrations.ScreenPublications); err != nil {
+		t.Fatal(err)
+	}
 	history, err := startHistory(context.Background(), h.s)
 	if err != nil {
 		t.Fatal(err)
