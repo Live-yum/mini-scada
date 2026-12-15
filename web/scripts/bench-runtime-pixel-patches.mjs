@@ -114,7 +114,7 @@ async function measure({strategy,changed,frames}){
 const browser=await chromium.launch({headless:true,args:['--enable-precise-memory-info'],executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined})
 try{
  const smoke=process.env.SCADA_PIXEL_CHECK==='1'
- const count=smoke?1:baseline?12:10
+ const count=smoke?1:baseline?40:10
  for(const dpr of smoke?[1,2]:[1]){
   for(let pair=1;pair<=count;pair++){
    for(const changed of [1,50,500]){

@@ -39,7 +39,7 @@ jobs:
           npm install --global npm@10.8.2
           (cd web && npm ci && npx playwright install --with-deps chromium)
           ln -s "$PWD/web/node_modules" prior/web/node_modules
-      - name: Verify every center at DPR 1 and 2, then alternate 12 pairs at DPR 1
+      - name: Verify every center at DPR 1 and 2, then alternate 40 pairs at DPR 1
         shell: bash
         run: |
           set -euo pipefail

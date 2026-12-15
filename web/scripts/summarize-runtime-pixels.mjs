@@ -10,7 +10,7 @@ const keys=['previous','runtime']
 const sizes=[1,50,500]
 const unique=values=>new Set(values).size
 assert.equal(smoke.length,12)
-assert.equal(long.length,72)
+assert.equal(long.length,240)
 assert.equal(unique(all.map(r=>r.lock)),1)
 assert.equal(unique(all.map(r=>r.browser)),1)
 assert.equal(unique(all.map(r=>r.bundle)),2)
@@ -18,7 +18,7 @@ for(const key of keys)assert.equal(unique(all.filter(r=>r.strategy===key).map(r=
 for(const [rows,isSmoke] of [[smoke,true],[long,false]]){
  let cursor=0
  for(const ratio of isSmoke?[1,2]:[1]){
-  for(let pair=1;pair<=(isSmoke?1:12);pair++){
+  for(let pair=1;pair<=(isSmoke?1:40);pair++){
    for(const changed of sizes){
     for(const strategy of pair%2?keys:keys.slice().reverse()){
      const r=rows[cursor++]
@@ -48,7 +48,7 @@ for(const strategy of keys){
   submitMs:stats(sessions.map(r=>r.coldSubmitMs)),verifiedMs:stats(sessions.map(r=>r.coldVerifiedMs))}))
  for(const changed of sizes){
   const group=sessions.filter(r=>r.changed===changed),values=group.flatMap(r=>r.rows)
-  assert.equal(values.length,240)
+  assert.equal(values.length,800)
   console.log('warm',JSON.stringify({strategy,changed,frames:values.length,
    perPairP95:group.map(r=>stats(r.rows.map(v=>v.submitMs))[1]),
    ...Object.fromEntries(['modelMs','applyMs','submitMs','verifiedMs','heap','reads'].map(k=>[k,stats(values.map(v=>v[k]))]))}))
