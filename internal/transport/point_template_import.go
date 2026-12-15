@@ -107,7 +107,6 @@ func (s *server) previewHTPointImport(c *gin.Context, kind tabular.Kind, rows []
 		}
 	}
 	report := pointImportReport{Rows: []importPoint{}, Issues: issues}
-	codes, sources := map[string]bool{}, map[string]bool{}
 	line := 2
 	for _, canonical := range merged {
 		if len(report.Rows) >= 10000 {
@@ -125,21 +124,6 @@ func (s *server) previewHTPointImport(c *gin.Context, kind tabular.Kind, rows []
 			line++
 			continue
 		}
-		key := strings.ToLower(p.Code)
-		src := p.ConnectionID + "\x00" + p.SourceKey
-		var exists int
-		if err = s.db.QueryRowContext(c.Request.Context(), "SELECT EXISTS(SELECT 1 FROM points WHERE code=? COLLATE NOCASE OR (connection_id=? AND source_key=? AND archived=0))", p.Code, p.ConnectionID, p.SourceKey).Scan(&exists); err != nil {
-			fail(c, 500, "INTERNAL_ERROR", "检查冲突失败")
-			return
-		}
-		if codes[key] || sources[src] || exists != 0 {
-			p.Status = "conflict"
-			p.Message = "代码或源地址冲突，默认跳过"
-			report.Conflicts++
-		} else {
-			codes[key] = true
-			sources[src] = true
-		}
 		report.Rows = append(report.Rows, p)
 		line++
 	}
@@ -154,6 +138,10 @@ func (s *server) previewHTPointImport(c *gin.Context, kind tabular.Kind, rows []
 	}
 	if len(report.Rows) == 0 {
 		fail(c, 400, "VALIDATION_ERROR", "模板没有可导入的数据行")
+		return
+	}
+	if err := markPointImportConflicts(c.Request.Context(), s.db, &report); err != nil {
+		fail(c, 500, "INTERNAL_ERROR", "检查冲突失败")
 		return
 	}
 	report.Ready = report.Errors == 0
