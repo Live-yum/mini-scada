@@ -46,6 +46,7 @@ jobs:
         run: |
           go test -race -count=1 -v ./internal/alarm -run '^Test(DispatcherStorm|DispatchTiming)'
           go test -run '^$' -bench '^BenchmarkRecordDispatchDuration$' -benchmem -benchtime=100000x ./internal/alarm
+          go test -race -count=3 -v ./internal/transport -run '^TestSampleContractAlarmBurstDuringHistoryBacklog$'
       - name: Check historian races
         run: |
           go test -race -count=1 ./internal/historian

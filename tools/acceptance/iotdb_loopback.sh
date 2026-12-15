@@ -51,6 +51,11 @@ check historian ./internal/historian \
   TestIoTDBIntegration TestIoTDBAllTypesAndBoundaries TestIoTDBTTLStatus
 check transport ./internal/transport \
   TestHistoryEndToEndIoTDB TestOPCUAIoTDBPublishedHistory TestSampleContractAcrossRuntimeAlarmsAndIoTDB
+# Independent marker, blocked local writer, then a real unknown-result retry.
+assert_owned
+SCADA_CONTRACT_PIXELS=1 SCADA_TEST_OWNED_BURST=1 check alarm-burst ./internal/transport TestSampleContractAlarmBurstWithIoTDB
+grep -Fq 'remote burst verified: keys=2048 attempted=2548 accepted=2048 csv=2048 aggregateGood=2048' "$out/alarm-burst.log"
+grep -Fq 'replay=2048 retry=500 alarmTransitions=32' "$out/alarm-burst.log"
 # A separate test process exits inside the writer after remote acceptance.
 # A fresh client must see the earlier value before replaying either row.
 SCADA_CONTRACT_PIXELS=1 check process-exit ./internal/transport TestSampleContractProcessExitWithIoTDB

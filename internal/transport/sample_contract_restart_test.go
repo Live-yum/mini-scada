@@ -98,7 +98,7 @@ func verifyReplayedHTTP(t *testing.T, h viewHarness, history *historyRuntime, st
 	history.mu.Unlock()
 	defer func() { history.mu.Lock(); history.store = previous; history.mu.Unlock() }()
 	iso := func(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.RFC3339Nano) }
-	body := map[string]any{"pointIds": []string{id}, "start": iso(start), "end": iso(end), "mode": "raw", "limit": 500}
+	body := map[string]any{"pointIds": []string{id}, "start": iso(start), "end": iso(end), "mode": "raw", "limit": max(500, len(expected))}
 	const path = "/api/v1/values/history"
 	type sample struct {
 		Time, SourceTime, ReceivedTime, Quality, RawQuality string
