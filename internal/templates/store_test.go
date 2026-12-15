@@ -38,6 +38,21 @@ func TestNormalizeKeepsOnlyBoundedNativeVectorDocument(t *testing.T) {
 	for i := range objects {
 		objects[i] = json.RawMessage(`{"type":"rect","transform":[1,0,0,1,0,0],"geometry":{"width":1,"height":1},"style":{}}`)
 	}
+	if MaxObjects != 50 {
+		t.Fatalf("V1 template capacity unexpectedly changed to %d", MaxObjects)
+	}
+	exact, err := json.Marshal(map[string]any{"schemaVersion": 1, "objects": objects[:50]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted, canonical, err := Normalize(exact)
+	if err != nil || len(accepted.Objects) != 50 {
+		t.Fatalf("exactly 50: %v", err)
+	}
+	again, _, err := Normalize(canonical)
+	if err != nil || len(again.Objects) != 50 {
+		t.Fatalf("round-trip 50: %v", err)
+	}
 	raw, _ := json.Marshal(map[string]any{"schemaVersion": 1, "objects": objects})
 	if _, _, err = Normalize(raw); !errors.Is(err, ErrInput) {
 		t.Fatalf("scene cap: %v", err)
