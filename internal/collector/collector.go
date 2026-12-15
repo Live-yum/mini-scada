@@ -829,6 +829,7 @@ func (m *Manager) run(ctx context.Context, c config, generation uint64) {
 			defer opcPoll.Close()
 		}
 	}
+	var fallback modbusFallbackBudget
 	next := make(map[string]time.Time, len(c.Points))
 	cfg := modbus.Config{Host: c.Options.Host, Port: c.Options.Port, Timeout: time.Duration(c.Options.TimeoutMS) * time.Millisecond}
 	if cfg.Timeout == 0 {
@@ -863,7 +864,7 @@ func (m *Manager) run(ctx context.Context, c config, generation uint64) {
 		}
 		if len(due) > 0 {
 			if c.Protocol == "modbus_tcp" || c.Protocol == "modbus_rtu" {
-				m.readModbusDue(ctx, c, cfg, generation, due)
+				m.readModbusDue(ctx, c, cfg, generation, due, &fallback)
 			} else if c.Protocol == "simulator" {
 				m.readSimulatorDue(ctx, c, generation, due)
 			} else if opcPoll != nil {
@@ -983,11 +984,20 @@ const (
 	maxBatchRegisters = 120
 )
 
+// modbusFallbackBudget is private to one worker generation. Only arm the
+// bounded path after a complete scan of this exact single-unit register plan
+// succeeds without retry or fallback. Two curtailed scans must be followed
+// by a full probe so a device that changes capabilities cannot be starved.
+type modbusFallbackBudget struct {
+	verified bool
+	limited  int
+}
+
 // readModbusDue batches due register points per unit/area into contiguous
 // block reads. Bit areas and type-mismatched points fall back to one read each,
 // and a failed block falls back to individual reads so one bad address cannot
 // mark its neighbours bad.
-func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config, generation uint64, due []point) {
+func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config, generation uint64, due []point, budget *modbusFallbackBudget) {
 	// Within one scan, any matching response proves the endpoint works,
 	// even if another unit times out or rejects one of its addresses.
 	evidence := modbus.TCPUnobserved
@@ -1025,21 +1035,45 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 		block modbusBlock
 	}
 	var deferred []pendingModbusBlock
+	complete := c.Protocol == "modbus_tcp" && len(due) == len(c.Points) && len(singles) == 0 && len(groups) == 1
+	firstPassClean, limited, probeSucceeded := true, false, false
+	multiTimeouts := 0
+	limitFallback := false
 	readBlock := func(key modbusRegisterGroup, block modbusBlock, firstPass bool) {
 		if ctx.Err() != nil {
 			return
 		}
 		regs, result, err := readModbusBlock(ctx, c, cfg, key.unit, key.area, block.start, block.count)
 		accumulate(result)
+		if firstPass && err != nil {
+			firstPassClean = false
+		}
 		if firstPass && c.Protocol == "modbus_tcp" &&
 			ctx.Err() == nil && modbus.IsTCPRequestTimeout(err) {
 			// Probe the rest of the due blocks before spending the retry
 			// and point-fallback time on this silent range.
+			if len(block.points) > 1 {
+				multiTimeouts++
+			}
 			deferred = append(deferred, pendingModbusBlock{key, block})
 			return
 		}
 		if err != nil {
 			if ctx.Err() != nil {
+				return
+			}
+			// A verified device just timed out twice on this range and at
+			// least two other merged ranges also timed out. We have already
+			// visited every block. Bound retries without leaving old Good
+			// values live; a protocol exception still gets normal fallback.
+			if !firstPass && limitFallback && !probeSucceeded && modbus.IsTCPRequestTimeout(err) {
+				limited = true
+				for _, p := range block.points {
+					if ctx.Err() != nil {
+						return
+					}
+					m.publishConverted(c, generation, p, modbus.Sample{}, err)
+				}
 				return
 			}
 			// Fall back so one rejected address does not mark its
@@ -1059,6 +1093,7 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 				ok, result := m.readModbusOne(ctx, c, cfg, generation, p)
 				accumulate(result)
 				if ok {
+					probeSucceeded = true
 					failures = 0
 				} else {
 					failures++
@@ -1093,8 +1128,10 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 			readBlock(key, block, true)
 		}
 	}
-	// Preserve one retry per timed-out block in original order. If a merged
-	// retry fails, readBlock performs the existing per-point fallback.
+	// Preserve one retry per timed-out block in original order. Never
+	// curtail the per-point probe of an unverified device, a partial due
+	// set, a shared gateway, or an isolated silent block.
+	limitFallback = complete && budget.verified && budget.limited < 2 && multiTimeouts >= 3 && !probeSucceeded
 	for _, pending := range deferred {
 		if ctx.Err() != nil {
 			return
@@ -1107,6 +1144,22 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 			continue
 		}
 		readBlock(pending.key, pending.block, false)
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	switch {
+	case probeSucceeded:
+		// Single reads are useful on this worker. Do not skip them again
+		// until the whole merged plan has proved itself anew.
+		*budget = modbusFallbackBudget{}
+	case complete && firstPassClean:
+		*budget = modbusFallbackBudget{verified: true}
+	case limited:
+		budget.limited++
+	case complete && multiTimeouts >= 3:
+		// A full probe has been allowed, including its single reads.
+		budget.limited = 0
 	}
 }
 
