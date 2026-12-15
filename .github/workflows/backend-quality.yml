@@ -38,6 +38,8 @@ jobs:
         run: |
           npm ci
           npm run build:prod
+      - name: Check source inventory behavior with an incomplete cache
+        run: python3 -m unittest discover -s scripts -p test_license_report.py
       - name: Test all Go packages
         run: go test -count=1 -p 3 ./...
       - name: Check historian races
