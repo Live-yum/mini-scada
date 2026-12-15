@@ -7,7 +7,19 @@ import { setConfiguredTimeZone } from '../../shared/time/timeZone'
 export const SETTINGS_SECTIONS = ['general', 'historian', 'limits', 'status', 'logs', 'backup', 'security'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
+export interface HistoryStage {
+  samples: number
+  window: number
+  p95Us: number
+  maxUs: number
+}
 export interface HistoryEventQueue {
+  timing?: {
+    sourceToReceive: HistoryStage
+    sourceSkipped: number
+    wait: HistoryStage
+    sampler: HistoryStage
+  }
   queued: number
   capacity: number
   sessionOverflow: number
@@ -27,6 +39,7 @@ export interface HistoryStatus {
   persistedReordered: number
   persistedWriteFailed: number
   eventQueue?: HistoryEventQueue
+  outboxTiming?: { sink: HistoryStage; ack: HistoryStage }
   lastWriteFailure?: HistoryWriteFailure
 }
 export interface DiskStatus { status: string; availableBytes?: number; totalBytes?: number; usedPercent?: number }

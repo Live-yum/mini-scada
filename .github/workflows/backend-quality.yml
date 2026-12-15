@@ -47,7 +47,9 @@ jobs:
           go test -race -count=1 -v ./internal/alarm -run '^Test(DispatcherStorm|DispatchTiming)'
           go test -run '^$' -bench '^BenchmarkRecordDispatchDuration$' -benchmem -benchtime=100000x ./internal/alarm
       - name: Check historian races
-        run: go test -race -count=1 ./internal/historian
+        run: |
+          go test -race -count=1 ./internal/historian
+          go test -run '^$' -bench '^BenchmarkHistoryStageTiming$' -benchmem -benchtime=10000x ./internal/historian
       - name: Mixed protocol isolation (loopback, 500 points)
         env:
           MINISCADA_MIXED_SMOKE: short

@@ -209,6 +209,10 @@ paths:
       summary: 系统状态与设置（密码类字段不回显）
       description: >
         history 为队列/事件计数与最近写入失败类别；disk 为数据目录容量；
+        history.eventQueue.timing 可选，含 sourceToReceive、wait（逐事件）、sampler（逐批）及
+        sourceSkipped（进程内未计入来源时差的事件累计数）；history.outboxTiming 可选，含
+        sink 和 ack（逐批尝试，含失败）。各耗时段独立返回 samples、window、p95Us、maxUs，
+        最多保留最近 256 条，微秒向上取整；样本为 0 表示无数据。源时间受设备时钟偏差影响。
         ttl 为 IoTDB 保留期只读诊断（未配置历史库时为 null；status 为
         matching/custom/unconfigured/unavailable，expectedTTLms 取自 system.settings；只报告不修改）；
         mqtt 为 MQTT 速率丢弃与超限点数计数；system 为已持久化设置与版本。

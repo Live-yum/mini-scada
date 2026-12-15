@@ -26,8 +26,9 @@ type eventConnection struct {
 }
 type eventSnapshot struct{ connections map[string]eventConnection }
 type eventItem struct {
-	event   Event
-	barrier chan struct{}
+	enqueued time.Duration
+	event    Event
+	barrier  chan struct{}
 }
 type eventSequence struct{ generation, sequence uint64 }
 
@@ -35,6 +36,7 @@ type eventSequence struct{ generation, sequence uint64 }
 // waits for storage. A successful Publish acknowledges memory only, not durable
 // storage. Overflow and crashes can lose events; callers must monitor counters.
 type EventHub struct {
+	timing             eventTiming
 	acceptor           EventAcceptor
 	db                 *sql.DB
 	queue              chan eventItem
@@ -111,7 +113,7 @@ func (h *EventHub) Publish(e Event) bool {
 		return false
 	}
 	select {
-	case h.queue <- eventItem{event: e}:
+	case h.queue <- eventItem{event: e, enqueued: time.Since(eventEpoch)}:
 		return true
 	default:
 		h.overflow.Add(1)
@@ -140,6 +142,7 @@ func (h *EventHub) Barrier(ctx context.Context) error {
 	}
 }
 func (h *EventHub) processBatch(ctx context.Context, items []eventItem, seqs map[string]eventSequence) {
+	dequeued := time.Since(eventEpoch)
 	select {
 	case <-h.gate:
 	case <-ctx.Done():
@@ -172,6 +175,7 @@ func (h *EventHub) processBatch(ctx context.Context, items []eventItem, seqs map
 	}
 	var firstErr error
 	var failed uint64
+	started := time.Now()
 	if batch, ok := h.acceptor.(batchEventAcceptor); ok && len(requests) > 0 {
 		results, err := batch.AcceptBatch(ctx, requests)
 		if err != nil {
@@ -200,7 +204,9 @@ func (h *EventHub) processBatch(ctx context.Context, items []eventItem, seqs map
 			}
 		}
 	}
+	elapsed := time.Since(started)
 	h.gate <- struct{}{}
+	h.timing.record(items, dequeued, len(requests) > 0, elapsed)
 	if failed > 0 {
 		h.writeFailed.Add(failed)
 		h.pendingWriteFailed.Add(failed)
