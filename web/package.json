@@ -11,7 +11,11 @@
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit",
     "test:watch": "vitest",
-    "e2e": "playwright test -c e2e/playwright.config.ts"
+    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "prebuild": "node scripts/check-leafer.mjs",
+    "prebuild:prod": "node scripts/check-leafer.mjs",
+    "check:leafer": "node scripts/check-leafer.mjs --latest",
+    "build:latest": "node scripts/check-leafer.mjs --refresh && npm run boundaries && npm test && npm run build:prod"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
@@ -25,7 +29,7 @@
     "acorn": "8.19.2",
     "echarts": "^5.6.0",
     "element-plus": "2.9.3",
-    "leafer-ui": "2.3.4",
+    "leafer-ui": "2.3.5",
     "pinia": "2.3.0",
     "vue": "3.5.13",
     "vue-router": "4.5.0"

@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies
         working-directory: web
         run: npm ci
+      - name: Check pinned Leafer family and report the current npm release
+        working-directory: web
+        run: npm run check:leafer
       - name: Unit and component tests
         working-directory: web
         run: npm test
@@ -94,6 +97,7 @@ jobs:
           npm run e2e -- --project=${{ matrix.project }}
           e2e/specs/alarm-admin.spec.ts
           e2e/specs/appearance.spec.ts
+          e2e/specs/leafer-engine-contract.spec.ts
           e2e/specs/candidate-mapping.spec.ts
           e2e/specs/alarm-active-overview.spec.ts
           e2e/specs/alarm-lifecycle.spec.ts
