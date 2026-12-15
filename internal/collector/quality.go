@@ -126,12 +126,9 @@ func (m *Manager) staleSampleLocked(id string, v Sample, now time.Time) (Sample,
 // expireLatestLocked applies the stale verdict to one cached sample, updates the
 // cache and records the quality change under the point's history policy. The
 // background loop and Latest both use it so every read path agrees. Caller holds
-// m.mu.
-func (m *Manager) expireLatestLocked(id string, now time.Time) (Sample, bool) {
-	v, ok := m.latest[id]
-	if !ok {
-		return Sample{}, false
-	}
+// m.mu and passes the current entry read under that same lock. The returned
+// sample includes any revision change, so the reader need not look it up again.
+func (m *Manager) expireLatestLocked(id string, v Sample, now time.Time) (Sample, bool) {
 	stale, changed := m.staleSampleLocked(id, v, now)
 	if !changed {
 		return v, false

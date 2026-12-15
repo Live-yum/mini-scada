@@ -1,0 +1,767 @@
+{
+  "base": "5160c5850c72923d0bc0e4b8ded17221e43b01a0",
+  "mergeBase": "d805ffb792fca758bae5f6a7b8d629ca55d65ec9",
+  "collectorTree": "c850d2f02d76033591f64434ce0a2b46f15244fa",
+  "legend": {
+    "versions": {
+      "preflight": "unmodified",
+      "identity-ref": "baseline plus benchmark tests",
+      "fast-work": "identity conversion only",
+      "fast-identity": "identity conversion only",
+      "read-work": "identity conversion and cache reuse",
+      "batch-work": "identity conversion, cache reuse and simulator batches of up to eight"
+    },
+    "benchTuple": "[median ns/op, five ns/op observations, [bytes/op,allocs/op]]",
+    "short": "100 links x 500 points, poll, warm/baseline/fault/recover 1/4/4/3 s; 98 healthy links; report all completed and failed runs",
+    "ticks": "user+system ticks at fault minus at baseline",
+    "healthyOver": "healthy links where first point p95 fault/baseline >1.20",
+    "peakRatio": "maximum first-point p95 ratio",
+    "p95OfHealthyP95ms": "nearest rank p95 across 98 healthy first-point p95s during fault",
+    "rssMax": "largest reported process RSS, KiB",
+    "heaps": "Go heap MiB at baseline and fault checkpoints",
+    "goodAtCut": "Good count on constantly silent link within fault window",
+    "nonGood": "non-Good count on same link during fault",
+    "transitions": "reconnecting transitions of that link",
+    "recovered": "fresh correct point count, null if the test stopped before recovery"
+  },
+  "identity": {
+    "identity-ref": {
+      "BenchmarkIdentityConversion/scale_1-3": [
+        1489,
+        [
+          1489,
+          1624,
+          1469,
+          1408,
+          1558
+        ],
+        [
+          616,
+          25
+        ]
+      ]
+    },
+    "read-work": {
+      "BenchmarkIdentityConversion/scale_1-3": [
+        31.6,
+        [
+          31.6,
+          35.06,
+          30.72,
+          32.13,
+          31.29
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "cache": {
+    "fast-work": {
+      "BenchmarkLatest1000-3": [
+        245526,
+        [
+          235974,
+          236882,
+          245526,
+          247236,
+          259533
+        ],
+        [
+          155648,
+          1
+        ]
+      ],
+      "BenchmarkLatest5000-3": [
+        1304706,
+        [
+          1235032,
+          1665021,
+          1549250,
+          1304706,
+          1268877
+        ],
+        [
+          761856,
+          1
+        ]
+      ],
+      "BenchmarkLatestIntoSteady/1000-3": [
+        254775,
+        [
+          258033,
+          247891,
+          265245,
+          254775,
+          254744
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "BenchmarkLatestIntoSteady/5000-3": [
+        1595120,
+        [
+          1762983,
+          1401110,
+          1458596,
+          1678655,
+          1595120
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    "read-work": {
+      "BenchmarkLatest1000-3": [
+        213294,
+        [
+          286377,
+          204206,
+          212913,
+          213294,
+          213464
+        ],
+        [
+          155648,
+          1
+        ]
+      ],
+      "BenchmarkLatest5000-3": [
+        1153622,
+        [
+          1153622,
+          1260430,
+          1013991,
+          1094462,
+          1187601
+        ],
+        [
+          761857,
+          1
+        ]
+      ],
+      "BenchmarkLatestIntoSteady/1000-3": [
+        225583,
+        [
+          226448,
+          224378,
+          240929,
+          220538,
+          225583
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "BenchmarkLatestIntoSteady/5000-3": [
+        1286617,
+        [
+          1286617,
+          1382842,
+          1280211,
+          1223693,
+          1388966
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    "fast-identity": {
+      "BenchmarkIdentityConversion/scale_1.0-3": [
+        1599,
+        [
+          1777,
+          1570,
+          1599,
+          1702,
+          1588
+        ],
+        [
+          664,
+          26
+        ]
+      ],
+      "BenchmarkIdentityConversion/scale_1-3": [
+        31.42,
+        [
+          31.33,
+          34.41,
+          30.8,
+          32.12,
+          31.42
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "preflight": [
+    {
+      "recovered": null,
+      "version": "preflight",
+      "name": "50000-1.log",
+      "ticks": 736,
+      "completed": false,
+      "transitions": 0,
+      "goodAtCut": 104,
+      "nonGood": 739,
+      "healthyOver": 0,
+      "peakRatio": 1.08239,
+      "maxHealthyGapMs": 370.68,
+      "p95OfHealthyP95ms": 271.23,
+      "healthyGood": 784388,
+      "rssMax": 338384,
+      "heaps": [
+        238.3,
+        236.2
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "preflight",
+      "name": "50000-2.log",
+      "ticks": 678,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 632,
+      "healthyOver": 0,
+      "peakRatio": 1.14891,
+      "maxHealthyGapMs": 354.26,
+      "p95OfHealthyP95ms": 268.76,
+      "healthyGood": 777276,
+      "rssMax": 337432,
+      "heaps": [
+        190.8,
+        149.8
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": null,
+      "version": "preflight",
+      "name": "50000-3.log",
+      "ticks": 752,
+      "completed": false,
+      "transitions": 0,
+      "goodAtCut": 67,
+      "nonGood": 621,
+      "healthyOver": 3,
+      "peakRatio": 1.30931,
+      "maxHealthyGapMs": 444.16,
+      "p95OfHealthyP95ms": 312.43,
+      "healthyGood": 762481,
+      "rssMax": 363412,
+      "heaps": [
+        195.3,
+        140.9
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "preflight",
+      "name": "50000-4.log",
+      "ticks": 682,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 633,
+      "healthyOver": 0,
+      "peakRatio": 1.09468,
+      "maxHealthyGapMs": 366.85,
+      "p95OfHealthyP95ms": 271.45,
+      "healthyGood": 773621,
+      "rssMax": 356724,
+      "heaps": [
+        178.5,
+        210.6
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    }
+  ],
+  "firstPairs": [
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "pair-1.log",
+      "ticks": 739,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 621,
+      "healthyOver": 1,
+      "peakRatio": 1.42746,
+      "maxHealthyGapMs": 477.15,
+      "p95OfHealthyP95ms": 321.4,
+      "healthyGood": 775045,
+      "rssMax": 344808,
+      "heaps": [
+        173.9,
+        150.3
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "pair-2.log",
+      "ticks": 709,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 620,
+      "healthyOver": 2,
+      "peakRatio": 1.35278,
+      "maxHealthyGapMs": 389.8,
+      "p95OfHealthyP95ms": 302.26,
+      "healthyGood": 771178,
+      "rssMax": 358336,
+      "heaps": [
+        153.8,
+        166.3
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "pair-3.log",
+      "ticks": 675,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 793,
+      "healthyOver": 0,
+      "peakRatio": 1.0896,
+      "maxHealthyGapMs": 360.16,
+      "p95OfHealthyP95ms": 270.95,
+      "healthyGood": 783526,
+      "rssMax": 355192,
+      "heaps": [
+        212.7,
+        145
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "pair-4.log",
+      "ticks": 717,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 633,
+      "healthyOver": 0,
+      "peakRatio": 1.19557,
+      "maxHealthyGapMs": 405.06,
+      "p95OfHealthyP95ms": 280.92,
+      "healthyGood": 770953,
+      "rssMax": 340732,
+      "heaps": [
+        196,
+        211.3
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "pair-5.log",
+      "ticks": 696,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 674,
+      "healthyOver": 6,
+      "peakRatio": 1.46655,
+      "maxHealthyGapMs": 405.49,
+      "p95OfHealthyP95ms": 315.26,
+      "healthyGood": 773930,
+      "rssMax": 352104,
+      "heaps": [
+        247.6,
+        218.1
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "read-work",
+      "name": "pair-1.log",
+      "ticks": 536,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 741,
+      "healthyOver": 23,
+      "peakRatio": 1.66864,
+      "maxHealthyGapMs": 529.71,
+      "p95OfHealthyP95ms": 409.44,
+      "healthyGood": 763066,
+      "rssMax": 339184,
+      "heaps": [
+        157.8,
+        236.1
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "read-work",
+      "name": "pair-2.log",
+      "ticks": 509,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 739,
+      "healthyOver": 28,
+      "peakRatio": 1.45713,
+      "maxHealthyGapMs": 437.41,
+      "p95OfHealthyP95ms": 356.34,
+      "healthyGood": 762109,
+      "rssMax": 329816,
+      "heaps": [
+        216.4,
+        135.3
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "read-work",
+      "name": "pair-3.log",
+      "ticks": 462,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 747,
+      "healthyOver": 0,
+      "peakRatio": 1.09014,
+      "maxHealthyGapMs": 307.45,
+      "p95OfHealthyP95ms": 277.74,
+      "healthyGood": 775273,
+      "rssMax": 335388,
+      "heaps": [
+        136.7,
+        197.4
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "read-work",
+      "name": "pair-4.log",
+      "ticks": 538,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 741,
+      "healthyOver": 0,
+      "peakRatio": 1.09224,
+      "maxHealthyGapMs": 311.73,
+      "p95OfHealthyP95ms": 267.1,
+      "healthyGood": 775180,
+      "rssMax": 346916,
+      "heaps": [
+        182.6,
+        146.1
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "read-work",
+      "name": "pair-5.log",
+      "ticks": 560,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 750,
+      "healthyOver": 88,
+      "peakRatio": 1.75542,
+      "maxHealthyGapMs": 497.48,
+      "p95OfHealthyP95ms": 410.36,
+      "healthyGood": 752212,
+      "rssMax": 335580,
+      "heaps": [
+        170.1,
+        120.8
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    }
+  ],
+  "finalPairs": [
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "final-1.log",
+      "ticks": 683,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 630,
+      "healthyOver": 0,
+      "peakRatio": 1.08943,
+      "maxHealthyGapMs": 352.86,
+      "p95OfHealthyP95ms": 273.02,
+      "healthyGood": 775632,
+      "rssMax": 337480,
+      "heaps": [
+        145.2,
+        176.7
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "final-2.log",
+      "ticks": 710,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 620,
+      "healthyOver": 2,
+      "peakRatio": 1.40885,
+      "maxHealthyGapMs": 430.27,
+      "p95OfHealthyP95ms": 312.39,
+      "healthyGood": 771213,
+      "rssMax": 362184,
+      "heaps": [
+        218.7,
+        176
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "final-3.log",
+      "ticks": 720,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 639,
+      "healthyOver": 0,
+      "peakRatio": 1.12969,
+      "maxHealthyGapMs": 341.27,
+      "p95OfHealthyP95ms": 270.2,
+      "healthyGood": 778068,
+      "rssMax": 342864,
+      "heaps": [
+        128.3,
+        183.8
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "final-4.log",
+      "ticks": 698,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 741,
+      "healthyOver": 13,
+      "peakRatio": 1.88015,
+      "maxHealthyGapMs": 601.15,
+      "p95OfHealthyP95ms": 384.56,
+      "healthyGood": 771375,
+      "rssMax": 343820,
+      "heaps": [
+        142.4,
+        191.8
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "identity-ref",
+      "name": "final-5.log",
+      "ticks": 748,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 530,
+      "healthyOver": 2,
+      "peakRatio": 1.28023,
+      "maxHealthyGapMs": 466.31,
+      "p95OfHealthyP95ms": 283.25,
+      "healthyGood": 744409,
+      "rssMax": 363724,
+      "heaps": [
+        130.1,
+        142.2
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "batch-work",
+      "name": "final-1.log",
+      "ticks": 471,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 741,
+      "healthyOver": 0,
+      "peakRatio": 1.05423,
+      "maxHealthyGapMs": 333.75,
+      "p95OfHealthyP95ms": 269.61,
+      "healthyGood": 782427,
+      "rssMax": 331316,
+      "heaps": [
+        199.5,
+        156.6
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "batch-work",
+      "name": "final-2.log",
+      "ticks": 534,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 639,
+      "healthyOver": 0,
+      "peakRatio": 1.12966,
+      "maxHealthyGapMs": 376.85,
+      "p95OfHealthyP95ms": 278.46,
+      "healthyGood": 782391,
+      "rssMax": 351340,
+      "heaps": [
+        213.6,
+        179.7
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "batch-work",
+      "name": "final-3.log",
+      "ticks": 547,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 633,
+      "healthyOver": 0,
+      "peakRatio": 1.07459,
+      "maxHealthyGapMs": 306.46,
+      "p95OfHealthyP95ms": 271.65,
+      "healthyGood": 773411,
+      "rssMax": 339880,
+      "heaps": [
+        160.6,
+        155.6
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "batch-work",
+      "name": "final-4.log",
+      "ticks": 484,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 741,
+      "healthyOver": 0,
+      "peakRatio": 1.0821,
+      "maxHealthyGapMs": 316.43,
+      "p95OfHealthyP95ms": 271.76,
+      "healthyGood": 778781,
+      "rssMax": 334620,
+      "heaps": [
+        132.8,
+        190.7
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "batch-work",
+      "name": "final-5.log",
+      "ticks": 527,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 621,
+      "healthyOver": 0,
+      "peakRatio": 1.09258,
+      "maxHealthyGapMs": 375.56,
+      "p95OfHealthyP95ms": 277.42,
+      "healthyGood": 769542,
+      "rssMax": 353420,
+      "heaps": [
+        202.3,
+        207.8
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    }
+  ]
+}
