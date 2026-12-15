@@ -76,6 +76,13 @@ jobs:
       - name: Install browser
         working-directory: web
         run: npx playwright install --with-deps ${{ matrix.channel }}
+      - name: Require the device pagination case in this browser
+        working-directory: web
+        env:
+          PLAYWRIGHT_INCLUDE_EDGE: '1'
+        run: >-
+          npm run e2e -- --project=${{ matrix.project }}
+          --list --grep '251 个标签' e2e/specs/workbench-points-workspace.spec.ts
       - name: Run editor and published canvas acceptance checks
         working-directory: web
         env:
@@ -111,6 +118,7 @@ jobs:
           e2e/specs/workbench-alignment.spec.ts
           e2e/specs/workbench-workflow-followup.spec.ts
           e2e/specs/workbench-channel-context.spec.ts
+          e2e/specs/workbench-points-workspace.spec.ts
           e2e/specs/screen-manager-server-pages.spec.ts
           e2e/specs/screen-version-compare.spec.ts
           e2e/specs/editor-preview-canvas-background.spec.ts
