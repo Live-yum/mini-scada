@@ -2,7 +2,9 @@ package alarm
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -90,9 +92,27 @@ func (s Store) observeMatching(ctx context.Context, sample Sample, limit int, qu
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	// Both point and link eligibility reads already joined non-archived
+	// points. No writes intervene in this transaction. For one match, avoid
+	// a second join and the setup of an IN query. Direct observations and
+	// acknowledgements do not have this precondition: keep their join.
+	var one [1]storedState
+	var states []storedState
+	if len(ids) == 1 {
+		var raw storedStateRow
+		dest := raw.columns(nil)
+		row := tx.QueryRowContext(ctx, `SELECT `+storedStateColumns+` FROM alarm_rules r WHERE r.id=?`, ids[0])
+		one[0], err = raw.decode(row.Scan(dest[:len(dest)-1]...))
+		states = one[:]
+	} else {
+		states, err = readMatchedStates(ctx, tx, ids)
+	}
+	if err != nil {
+		return nil, err
+	}
 	var events []Event
-	for _, id := range ids {
-		event, changed, err := observeTx(ctx, tx, id, sample)
+	for i, id := range ids {
+		event, changed, err := applyObservation(ctx, tx, id, states[i], sample)
 		if err != nil {
 			return nil, err
 		}
@@ -104,4 +124,46 @@ func (s Store) observeMatching(ctx context.Context, sample Sample, limit int, qu
 		return nil, err
 	}
 	return events, nil
+}
+
+// ids is the sorted, bounded (64 point or 128 link) result of the preceding
+// eligibility query. Both reads use the same SQLite transaction. Never reuse
+// a snapshot after an acknowledgement, a new sample or a failed commit.
+func readMatchedStates(ctx context.Context, tx *sql.Tx, ids []string) ([]storedState, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	marks := strings.Repeat("?,", len(ids)-1) + "?"
+	rows, err := tx.QueryContext(ctx, `SELECT `+storedStateColumns+`,r.id FROM alarm_rules r WHERE r.id IN (`+marks+`) ORDER BY r.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	states := make([]storedState, len(ids))
+	i := 0
+	for rows.Next() {
+		var id string
+		var raw storedStateRow
+		dest := raw.columns(&id)
+		state, err := raw.decode(rows.Scan(dest[:]...))
+		if err != nil {
+			return nil, err
+		}
+		if i >= len(ids) || id != ids[i] {
+			return nil, ErrAlarmConflict
+		}
+		states[i] = state
+		i++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if i != len(ids) {
+		return nil, ErrAlarmConflict
+	}
+	return states, nil
 }

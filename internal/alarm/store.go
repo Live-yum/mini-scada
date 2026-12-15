@@ -111,27 +111,45 @@ type storedState struct {
 	revision      int64
 }
 
-func readStoredState(ctx context.Context, tx *sql.Tx, id string, allowArchived bool) (storedState, error) {
-	var out storedState
-	var config Config
-	var since, last, active sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT CASE WHEN r.endpoint_link<>'' THEN r.endpoint_link || '_link' WHEN r.signal='' THEN r.comparator ELSE r.signal END,r.threshold,r.deadband,r.target,r.duration_ns,r.max_gap_ns,r.phase,r.phase_since_ns,
-		r.last_observed_ns,r.active_sequence,r.event_sequence,r.state_revision,r.enabled,r.effective_from_ns FROM alarm_rules r JOIN points p ON p.id=r.point_id WHERE r.id=? AND (? OR p.archived=0)`, id, allowArchived).Scan(
-		&config.Comparator, &config.Threshold, &config.Deadband, &config.Target, &config.Duration, &config.MaxGap,
-		&out.state.Phase, &since, &last, &active, &out.eventSeq, &out.revision, &out.enabled, &out.effectiveFrom)
-	if err != nil {
-		return storedState{}, err
-	}
-	out.rule, err = NewRule(config)
-	if err != nil {
-		return storedState{}, err
-	}
-	out.state.Since = storedTime(since)
-	out.state.LastObserved = storedTime(last)
-	out.active = active.Int64
-	return out, nil
+// Keep direct observations and ordered point/link fan-out on one projection.
+// Decoding a row requires no new statement while a SQLite cursor is open.
+const storedStateColumns = `CASE WHEN r.endpoint_link<>'' THEN r.endpoint_link || '_link' WHEN r.signal='' THEN r.comparator ELSE r.signal END,r.threshold,r.deadband,r.target,r.duration_ns,r.max_gap_ns,r.phase,r.phase_since_ns,
+		r.last_observed_ns,r.active_sequence,r.event_sequence,r.state_revision,r.enabled,r.effective_from_ns`
+
+// Decoding uses concrete sql.Row/sql.Rows at the call site so a single
+// watched rule does not need an interface call or an extra variadic allocation.
+type storedStateRow struct {
+	out                 storedState
+	config              Config
+	since, last, active sql.NullInt64
 }
 
+// The ordered multi-row query additionally selects the ID as its last column.
+func (r *storedStateRow) columns(id *string) [15]any {
+	return [15]any{&r.config.Comparator, &r.config.Threshold, &r.config.Deadband, &r.config.Target, &r.config.Duration, &r.config.MaxGap,
+		&r.out.state.Phase, &r.since, &r.last, &r.active, &r.out.eventSeq, &r.out.revision, &r.out.enabled, &r.out.effectiveFrom, id}
+}
+
+func readStoredState(ctx context.Context, tx *sql.Tx, id string, allowArchived bool) (storedState, error) {
+	row := tx.QueryRowContext(ctx, `SELECT `+storedStateColumns+` FROM alarm_rules r JOIN points p ON p.id=r.point_id WHERE r.id=? AND (? OR p.archived=0)`, id, allowArchived)
+	var raw storedStateRow
+	dest := raw.columns(nil)
+	return raw.decode(row.Scan(dest[:len(dest)-1]...))
+}
+
+func (r *storedStateRow) decode(err error) (storedState, error) {
+	if err != nil {
+		return storedState{}, err
+	}
+	r.out.rule, err = NewRule(r.config)
+	if err != nil {
+		return storedState{}, err
+	}
+	r.out.state.Since = storedTime(r.since)
+	r.out.state.LastObserved = storedTime(r.last)
+	r.out.active = r.active.Int64
+	return r.out, nil
+}
 func storedTime(ns sql.NullInt64) time.Time {
 	if !ns.Valid {
 		return time.Time{}
@@ -211,6 +229,11 @@ func observeTx(ctx context.Context, tx *sql.Tx, ruleID string, sample Sample) (E
 	if err != nil {
 		return Event{}, false, err
 	}
+	return applyObservation(ctx, tx, ruleID, old, sample)
+}
+
+func applyObservation(ctx context.Context, tx *sql.Tx, ruleID string, old storedState, sample Sample) (Event, bool, error) {
+	var err error
 	if !old.enabled || sample.At.UnixNano() < old.effectiveFrom {
 		return Event{}, false, nil
 	}

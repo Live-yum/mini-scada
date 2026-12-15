@@ -14,7 +14,7 @@ import (
 const ruleID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 const pointID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-func alarmStore(t *testing.T) (Store, string) {
+func alarmStore(t testing.TB) (Store, string) {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := storage.Open(dir)
