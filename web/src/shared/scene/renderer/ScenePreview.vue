@@ -15,4 +15,4 @@ const model=computed(()=>buildSceneModel(props.scene,{},false))
   <p v-if="!compact" class="scene-note">仅静态预览；不执行脚本、动作或实时绑定。复杂路径及文字排版可能缺失。</p>
  </div>
 </template>
-<style scoped>.scene-empty,.scene-warning,.scene-note{padding:10px;color:var(--c-muted);font-size:12px}.scene-warning{color:#8a6410}</style>
+<style scoped>.scene-empty,.scene-warning,.scene-note{padding:10px;color:var(--c-muted);font-size:12px}.scene-warning{color:var(--c-warn)}</style>

@@ -111,7 +111,7 @@ const choose = (screen: Screen) => emit('choose', screen)
 .drawing-card .tag{flex-shrink:0}
 .drawing-preview{position:relative;display:grid;place-items:center;aspect-ratio:16/9;background:var(--c-panel-2);color:var(--c-muted)}
 .drawing-preview img{position:absolute;width:100%;height:100%;object-fit:contain}
-.drawing-preview small{position:absolute;bottom:6px;left:6px;background:#16283dcc;color:white;padding:2px 7px;border-radius:4px}
+.drawing-preview small{position:absolute;bottom:6px;left:6px;background:var(--ui-backdrop);color:var(--ui-chrome);padding:2px 7px;border-radius:4px}
 .drawing-actions{justify-content:space-evenly;gap:0;padding:7px 0}
 .drawing-actions :is(a,button){display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--c-text);font-size:13px;text-decoration:none;padding:7px;cursor:pointer}
 .drawing-actions :is(a,button):hover{color:var(--c-primary);background:var(--c-primary-soft)}

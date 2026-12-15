@@ -43,6 +43,6 @@ onBeforeUnmount(() => view?.destroy())
 .scene-source{min-height:0;flex:1;border:1px solid var(--c-line);border-radius:5px;overflow:hidden}
 .scene-source :deep(.cm-editor){height:100%;font-size:13px}
 .scene-source :deep(.cm-scroller){font-family:Consolas,monospace;line-height:20px}
-.scene-source :deep(.cm-gutters){background:#f5f7fa;color:var(--c-muted);border-color:var(--c-line)}
+.scene-source :deep(.cm-gutters){background:var(--c-panel-2);color:var(--c-muted);border-color:var(--c-line)}
 .scene-source:focus-within{border-color:var(--c-primary)}
 </style>

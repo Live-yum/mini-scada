@@ -54,7 +54,7 @@ const show = (section: SettingsSection) => props.section === 'all' || props.sect
 .system-settings :deep(.form-grid label){gap:6px;font-size:13px;min-width:0}
 .system-settings :deep(.form-grid input){width:100%;min-width:0}
 .system-settings :deep(.status-grid){gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr))}
-.system-settings :deep(.status-card){border:none;background:#f5f7fa;gap:6px;padding:14px 16px;border-radius:4px}
+.system-settings :deep(.status-card){border:none;background:var(--c-panel-2);gap:6px;padding:14px 16px;border-radius:4px}
 .system-settings :deep(.status-card span){font-size:13px;color:var(--c-text-2)}
 .system-settings :deep(.status-card strong){font-size:17px;line-height:24px;font-variant-numeric:tabular-nums}
 .system-settings :deep(.table-wrap){max-width:100%;overflow:auto}

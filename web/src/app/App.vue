@@ -6,7 +6,8 @@ import { confirmDiscardScene } from '../features/screens/draftGuard'
 import { request, setCsrf } from '../shared/api/client'
 import { loadConfiguredTimeZone } from '../shared/time/timeZone'
 import { NAV_SECTIONS, resolveNav } from './navigation'
-import loginArtwork from '../assets/monitoring.svg'
+import AppearancePicker from '../components/AppearancePicker.vue'
+import LoginArtwork from '../components/LoginArtwork.vue'
 
 const route = useRoute()
 const initialized = ref(true), authenticated = ref(false), user = ref(''), loading = ref(true), busy = ref(false), error = ref('')
@@ -83,9 +84,10 @@ onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewpo
 <template>
   <div v-if="loading" class="boot-screen" role="status">正在连接服务…</div>
   <div v-else-if="!authenticated" class="auth-shell">
+    <AppearancePicker position="login" />
     <div class="auth-art">
       <h1>Mini SCADA</h1>
-      <div class="auth-art-image"><img :src="loginArtwork" alt=""></div>
+      <div class="auth-art-image"><LoginArtwork /></div>
     </div>
     <div class="auth-side">
       <div class="auth-card">
@@ -116,6 +118,7 @@ onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewpo
         <router-link to="/overview" :class="{ active: current.section.key !== 'system' }"><Monitor aria-hidden="true" />工作台</router-link>
       </nav>
       <div class="app-top-right">
+        <AppearancePicker position="top" />
         <span class="env-chip" title="只读监控，不支持现场控制">只读监控</span>
         <router-link to="/realtime" class="top-action" title="数据监测" aria-label="数据监测"><Monitor aria-hidden="true" /></router-link>
         <router-link to="/settings/general" class="top-action" title="基础设置" aria-label="基础设置"><Setting aria-hidden="true" /></router-link>

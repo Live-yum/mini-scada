@@ -67,7 +67,7 @@ onBeforeUnmount(()=>gate.cancel())
 ul{padding-inline-start:1.25em}
 time{display:block;font-variant-numeric:tabular-nums}
 .severity-tag{font-size:11px;border:1px solid var(--c-line-strong);border-radius:3px;padding:1px 4px}
-.severity-tag[data-severity="warning"]{color:var(--status-warning-ink,#724b10);background:var(--status-warning-surface,#fff4df)}
-.severity-tag[data-severity="critical"]{color:var(--status-invalid-ink,#992529);background:var(--status-invalid-surface,#fff0f0)}
+.severity-tag[data-severity="warning"]{color:var(--status-warning-ink,var(--c-warn));background:var(--status-warning-surface,var(--c-warn-soft))}
+.severity-tag[data-severity="critical"]{color:var(--status-invalid-ink,var(--c-bad));background:var(--status-invalid-surface,var(--c-bad-soft))}
 small{color:var(--c-text-2);font-variant-numeric:tabular-nums}
 </style>

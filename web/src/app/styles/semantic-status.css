@@ -7,12 +7,7 @@
   --status-invalid-ink: #992529; --status-invalid-surface: #fff0f0; --status-invalid-border: #edb6b8;
   --status-unavailable-ink: #3e5360; --status-unavailable-surface: #edf2f5; --status-unavailable-border: #b9c8d1;
 }
-.runtime {
-  --status-info-surface: #f1f6fb;
-  --status-warning-surface: #fff5db;
-  --status-invalid-surface: #fff2f2;
-  --status-unavailable-surface: #eef2f5;
-}
+/* Use the same semantic contrast pairs in the public runtime. */
 :where(.quality-badge,.runtime-notice,.workbench-status) {
   --status-ink: var(--status-unavailable-ink);
   --status-surface: var(--status-unavailable-surface);

@@ -44,12 +44,12 @@ onMounted(() => {
   box-sizing: border-box;
   min-width: 0;
   padding: 2px 4px;
-  border: 1px solid var(--c-primary, #1890ff);
-  outline: 1px solid var(--c-primary, #1890ff);
+  border: 1px solid var(--c-primary, var(--c-primary));
+  outline: 1px solid var(--c-primary, var(--c-primary));
   appearance: none;
   resize: none;
-  color: var(--c-text, #172b3a);
-  background: var(--c-panel, #fff);
+  color: var(--c-text, var(--c-text));
+  background: var(--c-panel, var(--c-panel));
   line-height: 1.15;
 }
 </style>

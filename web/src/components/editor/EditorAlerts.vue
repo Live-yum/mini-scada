@@ -10,5 +10,5 @@ defineProps<{ usable: boolean; placeholderCount: number }>()
 </template>
 
 <style scoped>
-.editor-alerts{flex:none;padding:4px 10px;color:#854500;background:var(--c-warn-soft);border-bottom:1px solid var(--c-line);font-size:12px}
+.editor-alerts{flex:none;padding:4px 10px;color:var(--c-warn);background:var(--c-warn-soft);border-bottom:1px solid var(--c-line);font-size:12px}
 </style>

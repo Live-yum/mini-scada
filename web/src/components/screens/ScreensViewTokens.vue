@@ -110,11 +110,11 @@ h2{font-size:16px}
 label{font-size:13px;gap:4px}
 label input[type=number]{width:94px}
 label input[type=checkbox]{width:15px;height:15px;accent-color:var(--c-primary)}
-.local{font-size:12px;color:#986013}
+.local{font-size:12px;color:var(--c-warn)}
 .result{padding:12px;background:var(--c-primary-soft);border-radius:6px;font-size:13px}
 .result div{margin-top:8px}
 .result input{flex:1;min-width:100px}
 .share-panel .table-wrap{overflow:auto;max-height:220px}
 .share-panel :is(td,th){padding:8px 10px;font-size:12px;white-space:nowrap}
-.valid{color:#108359}
+.valid{color:var(--c-ok)}
 </style>

@@ -75,15 +75,15 @@ const result=computed(()=>{
 .color-preview output{display:flex;gap:6px;align-items:center;margin-top:6px}
 .color-preview output span{width:13px;height:13px;border:1px solid var(--c-line);border-radius:2px}
 .color-error,.color-preview p{margin:0;font-size:11px}
-.color-error{color:var(--c-danger,#b42318)}
+.color-error{color:var(--c-danger,var(--c-bad))}
 .binding-color-form{padding:12px;gap:10px;background:var(--c-panel-2);border-radius:7px;border-color:var(--c-line)}
 .binding-color-form legend{font-size:12px;font-weight:600;color:var(--c-text);padding:0 5px}
 .binding-color-form .range-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 42px auto;gap:6px}
 .binding-color-form label{font-size:12px;color:var(--c-text-2)}
-.binding-color-form input[type=color]{display:block;border:1px solid var(--c-line-strong);background:white;height:30px;min-height:30px;border-radius:5px;cursor:pointer;padding:4px}
+.binding-color-form input[type=color]{display:block;border:1px solid var(--c-line-strong);background:var(--c-panel);height:30px;min-height:30px;border-radius:5px;cursor:pointer;padding:4px}
 .binding-color-form input[type=color]::-webkit-color-swatch-wrapper{padding:0}
 .binding-color-form input[type=color]::-webkit-color-swatch{border:none;border-radius:3px}
 .binding-color-form .range-fields button{padding:0;width:24px;height:30px}
-.binding-color-form .color-add{width:100%;background:white;color:var(--c-primary);height:29px;border:1px dashed var(--c-line-strong);border-radius:5px}
+.binding-color-form .color-add{width:100%;background:var(--c-panel);color:var(--c-primary);height:29px;border:1px dashed var(--c-line-strong);border-radius:5px}
 .color-fallback{border-top:1px solid var(--c-line);padding-top:10px}
 </style>

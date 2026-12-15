@@ -21,6 +21,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@element-plus/icons-vue": "2.3.2",
+    "@lezer/highlight": "1.2.5",
     "acorn": "8.19.2",
     "echarts": "^5.6.0",
     "element-plus": "2.9.3",

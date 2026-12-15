@@ -42,4 +42,4 @@ onMounted(()=>void load());onBeforeUnmount(()=>{disposed=true;gate.cancel()})
   <div v-else class="table-wrap"><table><thead><tr><th>时间</th><th>值</th><th>质量</th></tr></thead><tbody><tr v-for="row in rows" :key="row.timeMs"><td>{{date(row.timeMs)}}</td><td>{{(row.quality==='good'||row.quality==='uncertain') && row.value!==null ? row.value : '—'}}</td><td>{{quality[row.quality]||'未知'}}</td></tr></tbody></table></div>
  </section>
 </template>
-<style scoped>.history{border-top:1px solid var(--c-line);margin-top:16px;padding-top:12px}.head{display:flex;justify-content:space-between;gap:8px}.head h3{margin:0}.note{font-size:12px;color:var(--c-text-2)}.warning{color:#8a6410}.error{color:#a52f2f}table{width:100%;font-size:12px;text-align:left}td,th{padding:4px;overflow-wrap:anywhere}</style>
+<style scoped>.history{border-top:1px solid var(--c-line);margin-top:16px;padding-top:12px}.head{display:flex;justify-content:space-between;gap:8px}.head h3{margin:0}.note{font-size:12px;color:var(--c-text-2)}.warning{color:var(--c-warn)}.error{color:var(--c-bad)}table{width:100%;font-size:12px;text-align:left}td,th{padding:4px;overflow-wrap:anywhere}</style>

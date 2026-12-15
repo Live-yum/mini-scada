@@ -123,7 +123,7 @@ const onVersionBusy = (value: boolean) => emit('busy-change', value)
 .editor-panel{position:relative}
 h3{margin:24px 0 12px;font-size:14px}
 .advanced-json{display:flex;flex-direction:column;gap:8px;height:min(420px,45vh);min-height:0;padding:10px 14px;background:var(--c-panel)}
-.advanced-json.source-overlay{position:absolute;inset:auto 0 0;z-index:12;box-shadow:0 -4px 16px #1b355216;border-top:1px solid var(--c-line)}
+.advanced-json.source-overlay{position:absolute;inset:auto 0 0;z-index:12;box-shadow:0 -4px 16px var(--ui-ring);border-top:1px solid var(--c-line)}
 .advanced-json:not(.source-overlay){flex:1 1 360px}
 .advanced-json header{display:flex;align-items:center;justify-content:space-between}
 .advanced-json h3{margin:0}

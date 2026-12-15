@@ -309,7 +309,7 @@ async function importFlatSVG(event:Event){
       </div>
       <template v-if="libraryOpen">
        <button v-for="group in libraryFolders" :key="group.name" type="button" :aria-pressed="libraryFilter[activeTab]===group.name" @click="chooseLibrary(group.name)">
-        <svg width="16" height="14" viewBox="0 0 20 16"><path d="M1 2h7l2 2h9v11H1z" fill="#ffe3c7" stroke="#ffcc99" stroke-width="1.2" stroke-linejoin="round"/><path d="M1 6h18" stroke="#ffcc99" stroke-width="1.2"/></svg>{{group.name}}
+        <svg width="16" height="14" viewBox="0 0 20 16"><path d="M1 2h7l2 2h9v11H1z" fill="var(--c-primary-soft)" stroke="var(--c-primary)" stroke-width="1.2" stroke-linejoin="round"/><path d="M1 6h18" stroke="var(--c-primary)" stroke-width="1.2"/></svg>{{group.name}}
        </button>
       </template>
     </nav>
@@ -324,14 +324,14 @@ async function importFlatSVG(event:Event){
             <button v-if="row.hasChildren" type="button" class="folder-toggle" :aria-label="(row.expanded?'收起':'展开')+row.name" :aria-expanded="row.expanded" @click="toggleFolder(row.id)">{{row.expanded?'▾':'▸'}}</button>
             <span v-else class="folder-spacer" aria-hidden="true"></span>
             <button type="button" class="folder-select" :aria-pressed="folder===row.id" @click="selectFolder(row.id)">
-              <svg viewBox="0 0 20 16" width="15" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="#ffe3c7" stroke="#ffcc99" stroke-width="1.2" stroke-linejoin="round"/></svg>
+              <svg viewBox="0 0 20 16" width="15" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="var(--c-primary-soft)" stroke="var(--c-primary)" stroke-width="1.2" stroke-linejoin="round"/></svg>
               <span>{{row.name}}</span>
             </button>
           </div>
         </div>
         <div ref="thumbnails" class="blueprint-thumbnails" role="group" aria-label="画面缩略图">
           <button v-for="item in visibleFolders" :key="String(item.id)" type="button" class="blueprint-thumbnail folder-thumbnail" :aria-label="'进入目录：'+String(item.name)" @dblclick="selectFolder(String(item.id))" @keydown.enter.prevent="selectFolder(String(item.id))" @keydown.space.prevent="selectFolder(String(item.id))">
-            <svg viewBox="0 0 64 48" width="58" height="44" aria-hidden="true"><path d="M4 8h20l5 6h30v29H4z" fill="#ffcc99"/><path d="M8 18h47v21H8z" fill="#ffffe0" stroke="#f8c694"/></svg>
+            <svg viewBox="0 0 64 48" width="58" height="44" aria-hidden="true"><path d="M4 8h20l5 6h30v29H4z" fill="var(--c-primary)"/><path d="M8 18h47v21H8z" fill="var(--c-panel)" stroke="var(--c-line-strong)"/></svg>
             <span>{{item.name}}</span>
           </button>
           <button v-for="item in filteredScreens.slice(0,screenLimit)" :key="item.id" type="button" class="blueprint-thumbnail tree-row-button" :class="{active:item.id===screenId}" :aria-label="'打开画面：'+item.name" :title="item.name" @click="openScreen(item.id)">
@@ -381,7 +381,7 @@ async function importFlatSVG(event:Event){
         </button>
         <button v-for="category in catalogIndex" :key="category.id" type="button"
           :aria-pressed="!catalogFilter&&catalogCategory===category.id" @click="showCategory(category.id)">
-          <svg viewBox="0 0 20 16" width="16" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="#ffe3c7" stroke="#ffcc99" stroke-width="1.2" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 20 16" width="16" height="14" aria-hidden="true"><path d="M1.5 3h6l2 2h9v9.5h-17z" fill="var(--c-primary-soft)" stroke="var(--c-primary)" stroke-width="1.2" stroke-linejoin="round"/></svg>
           <span>{{category.label}}</span><span class="catalog-count" aria-hidden="true">{{category.entries.length}}</span>
         </button>
         </template>
@@ -398,10 +398,10 @@ async function importFlatSVG(event:Event){
           <button v-for="category in catalogCategories" :key="category.id" type="button" class="catalog-tile catalog-directory"
             :aria-label="'进入分类 '+category.label" @click="showCategory(category.id)">
             <svg viewBox="0 0 60 52" aria-hidden="true">
-              <path fill="#ffcc99" d="M2 1h21l6 6h29v44H2z"/>
-              <path fill="#ffffe0" stroke="#f8c694" d="M7 14h46v32H7z"/>
-              <path fill="#fff" d="M8 15h44v12H8z"/>
-              <path stroke="#e4e7ed" stroke-width="3" d="M11 20h38"/>
+              <path fill="var(--c-primary)" d="M2 1h21l6 6h29v44H2z"/>
+              <path fill="var(--c-panel)" stroke="var(--c-line-strong)" d="M7 14h46v32H7z"/>
+              <path fill="var(--c-panel-2)" d="M8 15h44v12H8z"/>
+              <path stroke="var(--c-line)" stroke-width="3" d="M11 20h38"/>
             </svg>
             <span>{{category.label}}</span>
           </button>
@@ -414,7 +414,7 @@ async function importFlatSVG(event:Event){
             <button type="button" class="catalog-tile" :disabled="!canEdit||pending"
               :title="item.meta" :data-catalog-key="item.key" :draggable="canEdit&&!pending" @dragstart="beginDrag($event,item)" @dragend="emit('cancel-placement')" :aria-pressed="placing===item.key||(!('objects' in item)&&placing===item.kind)" @click="insertCatalogItem(item)">
               <CatalogSymbolPreview v-if="'objects' in item" :objects="item.objects" />
-              <svg v-else-if="commandIcons[item.key]" class="catalog-drawing" viewBox="0 0 24 24" aria-hidden="true"><path :d="commandIcons[item.key]" fill="none" stroke="#2c2c2c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg v-else-if="commandIcons[item.key]" class="catalog-drawing" viewBox="0 0 24 24" aria-hidden="true"><path :d="commandIcons[item.key]" fill="none" stroke="var(--c-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span v-else class="catalog-glyph" aria-hidden="true">{{item.glyph}}</span>
               <span>{{item.label}}</span>
             </button>
@@ -485,11 +485,11 @@ async function importFlatSVG(event:Event){
 .blueprint-browser{display:flex;flex:1;min-height:0;flex-direction:column}
 .blueprint-folders{flex:0 1 42%;min-height:70px;overflow:auto;border-bottom:1px solid var(--c-line)}
 .folder-line{display:flex;align-items:center;min-height:27px;min-width:0}
-.folder-line.active{background:var(--c-primary);color:#fff}
+.folder-line.active{background:var(--c-primary);color:var(--ui-on-accent)}
 .folder-line button{display:flex;align-items:center;border:0;background:transparent;color:inherit;font-size:12px}
 .folder-toggle,.folder-spacer{width:18px;flex:none;justify-content:center;padding:3px 0}
 .folder-select{gap:6px;flex:1;min-width:0;padding:4px 2px;text-align:left}
-.folder-select svg{flex:none;color:#c78d4d}.folder-select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder-select svg{flex:none;color:var(--c-warn)}.folder-select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blueprint-thumbnails{display:grid;align-content:start;grid-template-columns:repeat(auto-fill,var(--tile-size));gap:5px;flex:1 1 50%;min-height:80px;overflow:auto;padding-top:8px}
 .blueprint-thumbnail,.blueprint-thumbnail.tree-row-button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;height:77px;border:1px solid transparent;border-radius:0;background:transparent;padding:3px;color:var(--c-text-2);font-size:10.5px;text-align:center}
 .blueprint-thumbnail:hover,.blueprint-thumbnail.tree-row-button:hover,.blueprint-thumbnail.tree-row-button.active{border-color:var(--c-primary-active);background:var(--c-primary-soft);color:var(--c-primary-active)}
@@ -504,7 +504,7 @@ async function importFlatSVG(event:Event){
 .catalog-search-results{margin:0 2px 2px}
 .catalog-folders button:focus-visible,.catalog-tile:focus-visible,.asset-insert:focus-visible{outline:2px solid var(--c-primary);outline-offset:-2px}
 .catalog-folders button:hover,.catalog-folders button[aria-pressed=true]{background:var(--c-primary-soft);color:var(--c-primary-active)}
-.catalog-folders svg{color:#936a33;flex:none}
+.catalog-folders svg{color:var(--c-warn);flex:none}
 .catalog-group{display:grid;gap:5px}
 .catalog-group h3{margin:4px 0 0;color:var(--c-text-2);font-size:11.5px}
 .catalog-grid{display:grid;grid-template-columns:repeat(auto-fill,var(--tile-size));gap:5px}
@@ -517,7 +517,7 @@ async function importFlatSVG(event:Event){
 .catalog-tile:hover:not(:disabled){border-color:var(--c-primary-active);background:var(--c-primary-soft)}
 .catalog-tile > span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catalog-drawing,.catalog-glyph{width:100%;height:38px}
-.catalog-glyph{display:grid;place-items:center;color:#2c2c2c;font-size:23px}
+.catalog-glyph{display:grid;place-items:center;color:var(--c-text);font-size:23px}
 .component-text{display:flex;flex-direction:column;min-width:0}
 .component-text strong{font-size:12.5px;color:var(--c-text)}
 .component-text small{font-size:11px;color:var(--c-muted);line-height:1.4}
@@ -549,10 +549,10 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .left-search input[type=range]{width:52px;min-width:52px;padding:0;accent-color:var(--c-primary)}
 .left-body.browser{padding:0;gap:0;overflow:hidden}
 .folder-line,.catalog-folders button{min-height:30px;border-radius:0}
-.folder-select svg,.catalog-folders svg{fill:#ffe2bd;color:#92775b}
+.folder-select svg,.catalog-folders svg{fill:var(--c-primary-soft);color:var(--c-line-strong)}
 .catalog-folders{flex:0 1 42%;min-height:70px;overflow:auto;gap:0;border:0;border-bottom:1px solid var(--c-line);padding:0}
 .catalog-folders button+button{padding-left:40px}
-.catalog-folders button[aria-pressed=true]{background:var(--c-primary);color:#fff}
+.catalog-folders button[aria-pressed=true]{background:var(--c-primary);color:var(--ui-on-accent)}
 .catalog-trail{display:flex;align-items:center;gap:5px;padding:2px 5px;flex:none;border-bottom:1px solid var(--c-line);font-size:11px}
 .catalog-trail .text-button{padding:0;min-height:24px;font-size:inherit}
 .catalog-items{flex:1;min-height:0;overflow:auto;padding:8px 4px}
@@ -563,8 +563,8 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .catalog-tile span:last-child{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 
-.catalog-group h3{padding:4px 6px;background:#f7f7f7}.catalog-parameters{margin:3px 6px}.catalog-folders{flex-basis:42%}
-.catalog-folders button svg path,.folder-select svg path{fill:#ffe5ca}
+.catalog-group h3{padding:4px 6px;background:var(--c-panel-2)}.catalog-parameters{margin:3px 6px}.catalog-folders{flex-basis:42%}
+.catalog-folders button svg path,.folder-select svg path{fill:var(--c-primary-soft)}
 .catalog-folders button[aria-pressed=true] .catalog-count{color:inherit}
 .catalog-directory svg{width:90%;height:calc(var(--tile-size) * .73)}
 .catalog-parameters{font-size:12px;padding:3px 6px}
@@ -596,7 +596,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .tiles .preset-icon{border:0;background:none;font-size:26px;width:36px;height:36px}
 .tiles .component-text strong{font-size:12px;font-weight:400}
 /* 参考站条目风格：hover 显示深灰「+」徽标，选中为蓝框+蓝字（与 hover 底色区分） */
-.tiles .preset-card:hover:enabled::after{content:'+';position:absolute;top:3px;right:3px;width:15px;height:15px;border-radius:50%;background:#565656;color:#fff;font-size:11px;font-weight:600;line-height:15px;text-align:center;pointer-events:none}
+.tiles .preset-card:hover:enabled::after{content:'+';position:absolute;top:3px;right:3px;width:15px;height:15px;border-radius:50%;background:var(--c-text-2);color:var(--ui-on-accent);font-size:11px;font-weight:600;line-height:15px;text-align:center;pointer-events:none}
 .tiles .preset-card[aria-pressed=true]{background:transparent;border:1px solid var(--c-primary);color:var(--c-primary)}
 .tiles .preset-card[aria-pressed=true] .component-text strong{color:var(--c-primary)}
 .left-body:has(.library-directories) .kv{margin:6px}
