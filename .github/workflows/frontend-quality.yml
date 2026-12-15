@@ -129,6 +129,7 @@ jobs:
           e2e/specs/screen-version-compare.spec.ts
           e2e/specs/editor-preview-canvas-background.spec.ts
           e2e/specs/editor-compact-publish-review.spec.ts
+          e2e/specs/editor-command-transaction-budget.spec.ts
           e2e/specs/editor-draft-publish-check.spec.ts
           e2e/specs/editor-draft-recovery.spec.ts
           e2e/specs/editor-deep-link-deferred-catalog.spec.ts
