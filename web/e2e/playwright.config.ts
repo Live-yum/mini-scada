@@ -35,6 +35,7 @@ const projects = [
       '**/editor-compact-publish-review.spec.ts',
       '**/editor-deep-link-deferred-catalog.spec.ts',
       '**/editor-draft-publish-check.spec.ts',
+      '**/editor-draft-recovery.spec.ts',
       '**/editor-geometry-delta.spec.ts',
       '**/editor-grid-snap.spec.ts',
       '**/editor-group-transactions.spec.ts',
