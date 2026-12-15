@@ -47,7 +47,7 @@ test('两份管理会话确认同一次激活，刷新后按服务端时间查�
  }
  const code='alarm-pair-'+Date.now().toString(36)
  const c=await api('/connections','POST',{name:code,protocol:'simulator'})
- const p=await api('/points','POST',{connectionId:c.id,code,name:'并发确认仿真',type:'float64',scanMs:100,historyMode:'off',source:{kind:'constant',value:14}})
+ const p=await api('/points','POST',{connectionId:c.id,code,name:'并发确认仿真',type:'float64',scanMs:100,historyMode:'interval',historyMs:10000,source:{kind:'constant',value:14}})
  const rule=await api('/alarms/rules','POST',{pointId:p.id,comparator:'high',threshold:10})
  const events=()=>api('/alarms/rules/'+rule.id+'/events').then(r=>r.items)
  const other=await browser.newContext()
@@ -110,7 +110,14 @@ test('两份管理会话确认同一次激活，刷新后按服务端时间查�
   await expect(second.getByText('未能定位报警测点，请手动选择。')).toBeVisible()
   await expect(second.getByText('已选测点：未选择（最多 20 个）',{exact:true})).toBeVisible()
   expect(await events()).toEqual(ledger)
-  const alarmStats=(await api('/settings')).alarms
+  const diagnostics=await api('/settings')
+  const historyStages=diagnostics.history.eventQueue.timing
+  expect(historyStages.wait.window).toBe(256)
+  expect(historyStages.wait.samples).toBeGreaterThan(0)
+  expect(historyStages.sampler.samples).toBeGreaterThan(0)
+  expect(historyStages.sampler.maxUs).toBeGreaterThanOrEqual(historyStages.sampler.p95Us)
+  expect(diagnostics.history.outboxTiming.ack.window).toBe(256)
+  const alarmStats=diagnostics.alarms
   expect(alarmStats.capacity).toBe(1024)
   expect(alarmStats.timing.window).toBe(256)
   expect(alarmStats.timing.samples).toBeGreaterThan(0)
@@ -122,6 +129,11 @@ test('两份管理会话确认同一次激活，刷新后按服务端时间查�
   await expect(panel).toContainText('入队至完成 P95')
   await expect(panel.getByText(/^\d+\.\d{3} ms$/)).toHaveCount(4)
   await expect(panel).not.toContainText('暂无已完成')
+  const historyPanel=page.getByRole('region',{name:'历史处理耗时'})
+  await expect(historyPanel).toContainText('采样处理')
+  await expect(historyPanel).toContainText('本地确认')
+  await expect(historyPanel.locator('dd').nth(1)).toContainText(/P95 \d+\.\d{3} ms/)
+  await expect(historyPanel.locator('dd').nth(2)).toContainText(/P95 \d+\.\d{3} ms/)
  }finally{
   await other.close()
   await api('/connections/'+c.id+'/stop','POST')

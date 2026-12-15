@@ -394,7 +394,7 @@ type historyPoint struct {
 // startHistory starts independent bounded sampling and outbox workers. An
 // unconfigured IoTDB is treated as offline; samples still enter the queue.
 func startHistory(parent context.Context, s *server) (*historyRuntime, error) {
-	q := historian.Queue{DB: s.db, MaxRows: 2000000, MaxBytes: 1073741824}
+	q := historian.Queue{DB: s.db, Timing: &historian.FlushTiming{}, MaxRows: 2000000, MaxBytes: 1073741824}
 	if err := q.Reconcile(parent); err != nil {
 		return nil, fmt.Errorf("history queue reconciliation: %w", err)
 	}

@@ -51,6 +51,7 @@ type BatchSink interface {
 	BeginBatch(ctx context.Context) (Sink, func(), error)
 }
 type Queue struct {
+	Timing            *FlushTiming
 	DB                *sql.DB
 	MaxRows, MaxBytes int64
 }
@@ -268,6 +269,13 @@ func (q Queue) Flush(ctx context.Context, sink Sink, limit int) (int, error) {
 	// therefore defined for the entire time the acknowledgement is possible: no
 	// generation change can happen under an open window, so the delete below can
 	// never be attributed to an ambiguous store.
+	var sinkStart, ackStart time.Time
+	if q.Timing != nil {
+		if len(batch) > 0 {
+			sinkStart = time.Now()
+		}
+		defer func() { q.Timing.record(sinkStart, ackStart, time.Now()) }()
+	}
 	var writeSink Sink = sink
 	if len(batch) > 0 {
 		if batchSink, ok := sink.(BatchSink); ok {
@@ -311,6 +319,9 @@ func (q Queue) Flush(ctx context.Context, sink Sink, limit int) (int, error) {
 				}
 			}
 		}
+	}
+	if q.Timing != nil {
+		ackStart = time.Now()
 	}
 	tx, e := q.DB.BeginTx(ctx, nil)
 	if e != nil {

@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"database/sql"
+	"mini-scada/internal/historian"
 	mgpstatus "mini-scada/internal/mgp/status"
 	"os"
 	"time"
@@ -17,17 +18,18 @@ type healthChecker interface{ Health(context.Context) error }
 var healthProbeSlot = make(chan struct{}, 1)
 
 type systemHistory struct {
-	Status               string               `json:"status"`
-	QueueRows            int64                `json:"queueRows"`
-	QueueBytes           int64                `json:"queueBytes"`
-	OldestQueuedAt       *time.Time           `json:"oldestQueuedAt"`
-	DroppedFull          int64                `json:"droppedFull"`
-	PersistedOverflow    int64                `json:"persistedOverflow"`
-	PersistedStale       int64                `json:"persistedStale"`
-	PersistedReordered   int64                `json:"persistedReordered"`
-	PersistedWriteFailed int64                `json:"persistedWriteFailed"`
-	EventQueue           any                  `json:"eventQueue,omitempty"`
-	LastWriteFailure     *historyWriteFailure `json:"lastWriteFailure,omitempty"`
+	OutboxTiming         *historian.FlushTimingSnapshot `json:"outboxTiming,omitempty"`
+	Status               string                         `json:"status"`
+	QueueRows            int64                          `json:"queueRows"`
+	QueueBytes           int64                          `json:"queueBytes"`
+	OldestQueuedAt       *time.Time                     `json:"oldestQueuedAt"`
+	DroppedFull          int64                          `json:"droppedFull"`
+	PersistedOverflow    int64                          `json:"persistedOverflow"`
+	PersistedStale       int64                          `json:"persistedStale"`
+	PersistedReordered   int64                          `json:"persistedReordered"`
+	PersistedWriteFailed int64                          `json:"persistedWriteFailed"`
+	EventQueue           any                            `json:"eventQueue,omitempty"`
+	LastWriteFailure     *historyWriteFailure           `json:"lastWriteFailure,omitempty"`
 }
 type systemDisk struct {
 	Status         string  `json:"status"`
@@ -94,10 +96,14 @@ func (s *server) systemSettings(c *gin.Context) {
 	}
 	if s.history != nil && s.history.hub != nil {
 		v := s.history.hub.Stats()
-		history.EventQueue = gin.H{"queued": v.Queued, "capacity": v.Capacity, "sessionOverflow": v.Overflow, "sessionStale": v.Stale, "sessionReordered": v.Reordered, "sessionWriteFailed": v.WriteFailed}
+		history.EventQueue = gin.H{"queued": v.Queued, "capacity": v.Capacity, "sessionOverflow": v.Overflow, "sessionStale": v.Stale, "sessionReordered": v.Reordered, "sessionWriteFailed": v.WriteFailed, "timing": s.history.hub.Timing()}
 	}
 	if s.history != nil {
 		history.LastWriteFailure = s.history.lastFailure()
+		if timing := s.history.queue.Timing; timing != nil {
+			snapshot := timing.Snapshot()
+			history.OutboxTiming = &snapshot
+		}
 	}
 	systemDoc, systemVersion, systemErr := loadSystemSettings(c.Request.Context(), s.db)
 	if systemErr != nil {

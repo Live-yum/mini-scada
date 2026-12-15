@@ -47,7 +47,39 @@ jobs:
           go test -race -count=1 -v ./internal/alarm -run '^Test(DispatcherStorm|DispatchTiming)'
           go test -run '^$' -bench '^BenchmarkRecordDispatchDuration$' -benchmem -benchtime=100000x ./internal/alarm
       - name: Check historian races
-        run: go test -race -count=1 ./internal/historian
+        run: |
+          go test -race -count=1 ./internal/historian
+          go test -run '^
+      - name: Mixed protocol isolation (loopback, 500 points)
+        env:
+          MINISCADA_MIXED_SMOKE: short
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in poll subscribe; do
+            MINISCADA_MIXED_VARIANT="$variant" go test -race -count=1 -v -timeout=3m ./internal/collector -run '^TestMixedProtocolIsolation$' | tee "$RUNNER_TEMP/mixed-$variant.log"
+            grep -q '^--- PASS: TestMixedProtocolIsolation ' "$RUNNER_TEMP/mixed-$variant.log"
+          done
+      - name: Compile server
+        run: go build -trimpath -o verification/mini-scada ./cmd/server
+      - name: Verify offline backup and restore on synthetic data
+        run: python3 scripts/backup_restore_drill.py
+ -bench '^BenchmarkHistoryStageTiming
+      - name: Mixed protocol isolation (loopback, 500 points)
+        env:
+          MINISCADA_MIXED_SMOKE: short
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in poll subscribe; do
+            MINISCADA_MIXED_VARIANT="$variant" go test -race -count=1 -v -timeout=3m ./internal/collector -run '^TestMixedProtocolIsolation$' | tee "$RUNNER_TEMP/mixed-$variant.log"
+            grep -q '^--- PASS: TestMixedProtocolIsolation ' "$RUNNER_TEMP/mixed-$variant.log"
+          done
+      - name: Compile server
+        run: go build -trimpath -o verification/mini-scada ./cmd/server
+      - name: Verify offline backup and restore on synthetic data
+        run: python3 scripts/backup_restore_drill.py
+ -benchmem -benchtime=10000x ./internal/historian
       - name: Mixed protocol isolation (loopback, 500 points)
         env:
           MINISCADA_MIXED_SMOKE: short

@@ -39,3 +39,23 @@ go test -run '^$' -bench '^BenchmarkRecordDispatchDuration$' -benchmem ./interna
 ```
 
 微基准仅覆盖固定窗口写入，不包括入队、取时、SQLite 或页面请求；不能用它代替端到端压测。
+
+## 历史链路分段观测（M5-04）
+
+复用管理会话的 `GET /api/v1/settings` 与状态面板，不增加轮询、请求、持久化字段或单点标签。关闭的模块允许缺省；旧响应不生成虚假的零值。新响应的各段独立保留最近 256 项，按最近秩取 P95，向上取整到微秒。只在读诊断时复制窗口并在锁外排序。每个窗口返回 `samples/window/p95Us/maxUs`；样本数为 0 时忽略耗时。重启清空。
+
+|历史状态字段|统计单位及边界|
+|---|---|
+|`eventQueue.timing.sourceToReceive`|每条出队事件：接收毫秒减来源毫秒，限已标记来源、正的来源时间、非负且可表示的差值。时钟不同步也会造成差值，不代表纯网络延迟。其余仅累计 `sourceSkipped`，不将缺失视为零|
+|`eventQueue.timing.wait`|每条出队事件：发布尝试前的单调时钟至收集批次完毕，含组批；不含其后等待代次屏障的时间。按进入消费的事件计，随后判为旧代次或乱序的仍计，队满拒绝不计|
+|`eventQueue.timing.sampler`|每次含有效请求的消费批次：调用采样器至处理返回值结束，包含采样策略与可能的本地事务；不含上述排队时间|
+|`outboxTiming.sink`|每次有正常行的刷新尝试，包含获取写入端及可能的剔除坏行后重试；远端失败仍计一次，未到达确认阶段不计确认|
+|`outboxTiming.ack`|每次开始本地确认事务至返回，包括回滚、批次窗口释放及纯死信确认；空队列轮询两段都不计|
+
+绝不相加分段 P95。失败尝试也入窗，尚未完成的操作不入窗；同时检查队列深度、最老时间、丢弃、最近失败和死信。源时差与采集至像素的浏览器测量不是同一组样本，不能由此推断端到端延迟。报警处理见上节。在事件生产路径只增加一个单调时钟偏移（每个队列槽 8 字节，65,536 槽额外约 512 KiB）；消费批次统一更新窗口，不为每个测点分配统计对象。微基准包含取时与事件窗口记录，不含 SQLite、写入端或网络。
+
+```sh
+go test -race -count=1 ./internal/historian -run 'Timing'
+go test -count=1 ./internal/transport -run '^TestHistoryStageTimingIsAdminOnlyAndBounded$'
+go test -run '^$' -bench '^BenchmarkHistoryStageTiming$' -benchmem -benchtime=10000x ./internal/historian
+```

@@ -24,6 +24,18 @@ const alarms = computed(() => status.value?.alarms ?? null)
 const timing = computed(() => alarms.value?.timing)
 const latency = (us:number) => Number.isSafeInteger(us) && us >= 0 ? (us / 1000).toFixed(3) + ' ms' : '—'
 const eventQueue = computed(() => status.value?.history.eventQueue ?? null)
+const historyStages = computed(() => {
+  const data = eventQueue.value?.timing
+  const outbox = status.value?.history.outboxTiming
+  if (!data && !outbox) return []
+  return [
+    { label: '源时间至接收', value: data?.sourceToReceive },
+    { label: '事件排队', value: data?.wait },
+    { label: '采样处理', value: data?.sampler },
+    { label: '历史库写入', value: outbox?.sink },
+    { label: '本地确认', value: outbox?.ack },
+  ]
+})
 </script>
 
 <template>
@@ -63,6 +75,18 @@ const eventQueue = computed(() => status.value?.history.eventQueue ?? null)
           <div class="status-card"><span>写入失败</span><strong>{{ formatCount(eventQueue.sessionWriteFailed) }}</strong></div>
         </div>
         <p v-else class="sub">当前没有事件队列状态（未启用历史事件队列或读取失败）。</p>
+      </section>
+      <section v-if="historyStages.length" class="panel" aria-label="历史处理耗时">
+        <div class="panel-head"><div><h2>历史处理耗时</h2></div></div>
+        <p class="sub">按事件或批次分别统计，包含失败尝试。每段最近最多 256 条，P95 不可相加。</p>
+        <dl class="kv settings-kv">
+          <template v-for="stage in historyStages" :key="stage.label">
+            <dt>{{ stage.label }}</dt>
+            <dd v-if="stage.value && stage.value.samples > 0">P95 {{ latency(stage.value.p95Us) }}，最大 {{ latency(stage.value.maxUs) }}（{{ formatCount(stage.value.samples) }} 条）</dd>
+            <dd v-else>暂无样本</dd>
+          </template>
+        </dl>
+        <p v-if="eventQueue?.timing" class="sub">本次启动后，{{ formatCount(eventQueue.timing.sourceSkipped) }} 条事件因无有效源时间或时钟偏差未计入首段。</p>
       </section>
       <section class="panel">
         <div class="panel-head"><div><h2>IoTDB 保留期与 MQTT 诊断</h2></div></div>
