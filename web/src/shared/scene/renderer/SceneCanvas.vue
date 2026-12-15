@@ -234,7 +234,22 @@ function render(){
  }
 }
 function schedule(){if(disposed||raf)return;raf=requestAnimationFrame(()=>{raf=0;render()})}
-watch(()=>props.model,model=>{patchQueue.offer(model);void nextTick(schedule)},{flush:'sync'})
+// Published samples have already been batched by runtimeSampleFrames. Append
+// every model to the patch queue synchronously, then submit once after Vue
+// finishes the batch. Leafer schedules its own render; another wrapper rAF
+// would delay both normal pixels and loss-of-quality placeholders by a frame.
+// Initial mount, image/viewport work and non-runtime previews keep their rAF.
+let modelQueued=false
+function submitModel(){
+ modelQueued=false
+ if(disposed||raf)return
+ if(props.assetScope?.kind!=='runtime'||!lastModel||!leafer){schedule();return}
+ if(props.model!==lastModel)render()
+}
+watch(()=>props.model,model=>{
+ patchQueue.offer(model)
+ if(!modelQueued){modelQueued=true;void nextTick(submitModel)}
+},{flush:'sync'})
 // Runtime wheel interpolation already runs once per animation frame.
 // Commit the new matrix before the browser paints or the next input samples it.
 watch(()=>props.zoom,()=>{

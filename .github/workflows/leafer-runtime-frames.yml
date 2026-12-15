@@ -1,0 +1,61 @@
+name: Isolated Vue and Leafer runtime frames
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/leafer-runtime-frames.yml'
+      - 'web/scripts/bench-leafer-runtime-frames.mjs'
+      - 'web/scripts/summarize-leafer-runtime-frames.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frame-probe:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read pinned pre-optimization source
+        uses: actions/checkout@v4
+        with:
+          ref: ace2e4b5f78858a7a475525135e358f10f6be31f
+          path: prior
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.5
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Require identical dependencies and install one browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp web/package-lock.json prior/web/package-lock.json
+          npm install --global npm@10.8.2
+          (cd web && npm ci && npx playwright install --with-deps chromium)
+          ln -s "$PWD/web/node_modules" prior/web/node_modules
+      - name: Verify DPR 1 and 2 and replay 8 alternating pairs at the same 100 ms input interval
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SCADA_LEAFER_10HZ=1
+          export SCADA_LEAFER_BASELINE_WEB="$PWD/prior/web"
+          node --version
+          lscpu | grep -E 'Model name:|^CPU\(s\):'
+          SCADA_PIXEL_CHECK=1 node web/scripts/bench-leafer-runtime-frames.mjs > "$RUNNER_TEMP/check.jsonl"
+          node web/scripts/bench-leafer-runtime-frames.mjs > "$RUNNER_TEMP/pairs.jsonl"
+          node web/scripts/summarize-leafer-runtime-frames.mjs "$RUNNER_TEMP/check.jsonl" "$RUNNER_TEMP/pairs.jsonl"
+      - name: Preserve synthetic timings only
+        uses: actions/upload-artifact@v4
+        with:
+          name: leafer-runtime-frames
+          path: |
+            ${{ runner.temp }}/check.jsonl
+            ${{ runner.temp }}/pairs.jsonl
+          if-no-files-found: error
+          retention-days: 7
