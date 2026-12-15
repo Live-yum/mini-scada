@@ -134,9 +134,18 @@ test('鹰眼使用组合世界矩阵、忽略隐藏图元，拖动只更新视�
   await page.getByRole('combobox', { name: '画布缩放比例' }).selectOption('200')
   await page.getByRole('tab', { name: '鹰眼', exact: true }).click()
   const mini = page.getByRole('img', { name: '画面鹰眼预览' })
-  const shape = mini.locator('.mini-shape')
+  const shape = mini.locator('canvas')
   await expect(shape).toHaveCount(1)
-  await expect(shape.locator('..')).toHaveAttribute('transform', 'matrix(0 2 -2 0 220 130)')
+  // World transform [0,2,-2,0,220,130] paints x=200..220 / y=130..170.
+  // Verify the actual output rather than the old SVG's transform string.
+  const colors = () => shape.evaluate((el: HTMLCanvasElement) => {
+    const ctx = el.getContext('2d')!
+    const sample = (x: number, y: number) => Array.from(ctx.getImageData(
+      Math.floor(x * el.width / 800), Math.floor(y * el.height / 600), 1, 1).data)
+    return [sample(210, 150), sample(20, 25), sample(190, 150), sample(230, 150)]
+  })
+  const expected = [[0, 119, 187, 255], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+  await expect.poll(colors).toEqual(expected)
   const shapeNode = await shape.elementHandle()
   const view = mini.locator('.mini-view')
   const r = (await view.boundingBox())!
@@ -149,4 +158,5 @@ test('鹰眼使用组合世界矩阵、忽略隐藏图元，拖动只更新视�
   await page.mouse.up()
   await expect.poll(scroll).toBeGreaterThan(before)
   expect(await shape.evaluate((el, initial) => el === initial, shapeNode)).toBe(true)
+  expect(await colors()).toEqual(expected)
 })

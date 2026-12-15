@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {composeWorldMatrix} from '../../shared/scene/model/sceneMatrix'
+import {SCENE_OBJECT_LIMIT} from '../../shared/scene/model/sceneLimits'
+import {watchSceneFonts} from '../../shared/scene/model/sceneFont'
+import {preference,displayMode} from '../../shared/presentation/appearance'
+import {paintMinimap,type MiniShape} from './paintMinimap'
+import type {Canvas} from 'leafer-ui'
 type Obj=Record<string,any>
 type Rect={x:number;y:number;width:number;height:number}
 const props=withDefaults(defineProps<{scene:unknown;workspaceSize?:{width:number;height:number;x?:number;y?:number};maxWidth?:number;maxHeight?:number;view?:Rect|null;interactive?:boolean;thumbnail?:boolean;label?:string}>(),{maxWidth:280,maxHeight:150,view:null,interactive:false,label:'画面缩略预览'})
@@ -19,9 +24,8 @@ const height=computed(()=>Math.max(1,props.workspaceSize?.height??num(canvas.val
 const size=computed(()=>{const scale=Math.min(props.maxWidth/width.value,props.maxHeight/height.value,1);return {width:Math.max(1,Math.round(width.value*scale)),height:Math.max(1,Math.round(height.value*scale))}})
 const layerIndex=computed(()=>{const map=new Map<string,number>();const layers=Array.isArray(scene.value.layers)?scene.value.layers:[];layers.forEach((raw:unknown,index:number)=>{const layer=record(raw);if(typeof layer.id==='string')map.set(layer.id,index)});return map})
 const layerVisible=computed(()=>{const map=new Map<string,boolean>();const layers=Array.isArray(scene.value.layers)?scene.value.layers:[];for(const raw of layers){const layer=record(raw);if(typeof layer.id==='string')map.set(layer.id,layer.visible!==false)}return map})
-type MiniShape={key:number;kind:'rect'|'ellipse'|'text'|'polyline'|'polygon'|'image';x:number;y:number;width:number;height:number;matrix:string;fill?:string;stroke?:string;strokeWidth:number;text?:string;fontSize?:number;points?:string}
 const shapes=computed(()=>{
- const objects=Array.isArray(scene.value.objects)?scene.value.objects.map(record):[]
+ const objects=Array.isArray(scene.value.objects)?scene.value.objects.slice(0,SCENE_OBJECT_LIMIT).map(record):[]
  const byID=new Map<string,Obj>()
  for(const object of objects){if(typeof object.id==='string')byID.set(object.id,object)}
  const hidden=(object:Obj)=>object.visible===false||layerVisible.value.get(String(object.layerId))===false
@@ -35,7 +39,7 @@ const shapes=computed(()=>{
    seen.add(id);ancestors.push(parent.transform);cursor=parent
   }
   const matrix=composeWorldMatrix(object.transform,ancestors)
-  return matrix?'matrix('+matrix.join(' ')+')':null
+  return matrix
  }
  const sorted=[...objects].sort((a,b)=>num(layerIndex.value.get(String(a.layerId))??0)-num(layerIndex.value.get(String(b.layerId))??0)||num(a.z)-num(b.z))
  const list:MiniShape[]=[]
@@ -46,23 +50,23 @@ const shapes=computed(()=>{
   if(!matrix)continue
   const geometry=record(object.geometry),style=record(object.style)
   const shapeWidth=Math.max(0,num(geometry.width,0)),shapeHeight=Math.max(0,num(geometry.height,0))
-  if(shapeWidth<=0&&shapeHeight<=0)continue
+  if(type!=='polyline'&&shapeWidth<=0&&shapeHeight<=0)continue
   const strokeWidth=Math.max(0.5,num(style.strokeWidth,1))
-  const common={x:0,y:0,width:shapeWidth,height:shapeHeight,matrix,fill:safeColor(style.fill),stroke:safeColor(style.stroke),strokeWidth}
-  if(type==='image'){list.push({key:list.length,kind:'image',x:0,y:0,width:shapeWidth,height:shapeHeight,matrix,fill:undefined,stroke:undefined,strokeWidth:0});continue}
-  if(type==='text'){list.push({key:list.length,kind:'text',x:0,y:0,width:shapeWidth,height:shapeHeight,matrix,fill:safeColor(style.fill)||'#2b3646',stroke:undefined,strokeWidth:0,text:(typeof geometry.text==='string'?geometry.text:'').slice(0,40),fontSize:Math.max(1,Math.min(512,num(style.fontSize,20)))}) ;continue}
+  const common={width:shapeWidth,height:shapeHeight,matrix,fill:safeColor(style.fill),stroke:safeColor(style.stroke),strokeWidth}
+  if(type==='image'){list.push({kind:'image',width:shapeWidth,height:shapeHeight,matrix,fill:undefined,stroke:undefined,strokeWidth:0});continue}
+  if(type==='text'){list.push({kind:'text',width:shapeWidth,height:shapeHeight,matrix,fill:safeColor(style.fill)||'#2b3646',stroke:undefined,strokeWidth:0,text:(typeof geometry.text==='string'?geometry.text:'').slice(0,40),fontSize:Math.max(1,Math.min(512,num(style.fontSize,20)))}) ;continue}
   if(type==='polyline'){
    const raw=Array.isArray(geometry.points)?geometry.points:[]
-   const points:string[]=[]
-   for(const point of raw.slice(0,1000)){const px=num(record(point).x),py=num(record(point).y);points.push(px+','+py)}
-   if(points.length<2)continue
+   const points:number[]=[]
+   for(const point of raw.slice(0,1000)){const px=num(record(point).x),py=num(record(point).y);points.push(px,py)}
+   if(points.length<4)continue
    const closed=geometry.closed===true
-   list.push({key:list.length,kind:closed?'polygon':'polyline',x:0,y:0,width:shapeWidth,height:shapeHeight,matrix,fill:closed?safeColor(style.fill):undefined,stroke:safeColor(style.stroke)||'#476b86',strokeWidth,points:points.join(' ')})
+   list.push({kind:closed?'polygon':'polyline',width:shapeWidth,height:shapeHeight,matrix,fill:closed?safeColor(style.fill):undefined,stroke:safeColor(style.stroke)||'#476b86',strokeWidth,points})
    continue
   }
-  list.push({key:list.length,kind:type==='ellipse'?'ellipse':'rect',...common})
+  list.push({kind:type==='ellipse'?'ellipse':'rect',...common})
  }
- return props.interactive ? list : list.slice(0,400)
+ return list
 })
 const ox=computed(()=>props.workspaceSize?.x??0)
 const oy=computed(()=>props.workspaceSize?.y??0)
@@ -113,24 +117,76 @@ function end(event:PointerEvent){
   flush()
   cancel()
 }
-onBeforeUnmount(cancel)
+
+// Keep the native pointer/viewport overlay separate. A pan changes only its
+// rectangle, never the miniature bitmap or the scene projection.
+const surfaceHost=ref<HTMLElement|null>(null)
+const failed=ref(false)
+let engine:typeof import('leafer-ui')|undefined
+let surface:Canvas|undefined
+let disposed=false,paintFrame=0
+let stopFonts:(()=>void)|undefined
+function release(){
+ surface?.destroy()
+ surface=undefined
+}
+function draw(){
+ paintFrame=0
+ const host=surfaceHost.value
+ if(disposed||!host||!engine)return
+ try{
+  const {width:w,height:h}=size.value
+  const dpr=Math.min(2,Math.max(1,window.devicePixelRatio||1))
+  if(!surface||surface.width!==w||surface.height!==h||surface.pixelRatio!==dpr){
+   release()
+   surface=new engine.Canvas({width:w,height:h,pixelRatio:dpr,hittable:false,contextSettings:{alpha:true}})
+   const node=surface.canvas?.view
+   if(!(node instanceof HTMLCanvasElement))throw Error('Missing Leafer surface')
+   Object.assign(node.style,{display:'block',width:'100%',height:'100%'})
+   host.replaceChildren(node)
+  }
+  const css=getComputedStyle(host)
+  paintMinimap(surface,surface.canvas?.view as HTMLCanvasElement,shapes.value,
+   {x:ox.value,y:oy.value,width:width.value,height:height.value},
+   {line:css.getPropertyValue('--c-line').trim()||'#bcc6d0',
+    strong:css.getPropertyValue('--c-line-strong').trim()||'#76879b',font:css.fontFamily||'sans-serif'})
+  failed.value=false
+ }catch{release();failed.value=true}
+}
+function schedulePaint(){
+ if(!disposed&&engine&&!paintFrame)paintFrame=requestAnimationFrame(draw)
+}
+watch([shapes,size,ox,oy,preference,displayMode],schedulePaint,{flush:'post'})
+onMounted(async()=>{
+ if(typeof HTMLCanvasElement==='undefined'||!surfaceHost.value?.replaceChildren)return
+ try{
+  const loaded=await import('leafer-ui')
+  if(disposed)return
+  engine=loaded
+  stopFonts=watchSceneFonts(schedulePaint)
+  window.addEventListener('resize',schedulePaint)
+  draw()
+ }catch{if(!disposed){release();failed.value=true}}
+})
+onBeforeUnmount(()=>{
+ disposed=true
+ cancel()
+ stopFonts?.()
+ if(paintFrame)cancelAnimationFrame(paintFrame)
+ if(engine)window.removeEventListener('resize',schedulePaint)
+ release()
+})
 </script>
 <template>
  <div class="minimap" :class="{interactive,dragging,thumbnail}" :style="thumbnail?undefined:{width:size.width+'px',height:size.height+'px'}" :title="label">
   <svg :viewBox="'0 0 '+width+' '+height" :preserveAspectRatio="thumbnail?'xMidYMid meet':'none'" role="img" :aria-label="label" @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="cancel" @lostpointercapture="cancel">
    <rect class="mini-bg" x="0" y="0" :width="width" :height="height" :fill="background"/>
-   <g v-memo="[shapes,ox,oy]" :transform="'translate('+(-ox)+' '+(-oy)+')'" pointer-events="none">
-   <g v-for="shape in shapes" :key="shape.key" :transform="shape.matrix">
-    <rect v-if="shape.kind==='rect'" class="mini-shape" :x="shape.x" :y="shape.y" :width="shape.width" :height="shape.height" :fill="shape.fill" :stroke="shape.stroke" :stroke-width="shape.strokeWidth"/>
-    <ellipse v-else-if="shape.kind==='ellipse'" class="mini-shape" :cx="shape.x+shape.width/2" :cy="shape.y+shape.height/2" :rx="shape.width/2" :ry="shape.height/2" :fill="shape.fill" :stroke="shape.stroke" :stroke-width="shape.strokeWidth"/>
-    <text v-else-if="shape.kind==='text'" class="mini-text" :x="shape.x" :y="shape.y+Number(shape.fontSize||12)" :font-size="shape.fontSize" :fill="shape.fill">{{shape.text}}</text>
-    <polygon v-else-if="shape.kind==='polygon'" class="mini-shape" :points="shape.points" :fill="shape.fill" :stroke="shape.stroke" :stroke-width="shape.strokeWidth"/>
-    <polyline v-else-if="shape.kind==='polyline'" class="mini-shape" :points="shape.points" fill="none" :stroke="shape.stroke" :stroke-width="shape.strokeWidth"/>
-    <rect v-else class="mini-image" :x="shape.x" :y="shape.y" :width="shape.width" :height="shape.height"/>
-   </g>
-   </g>
+   <foreignObject x="0" y="0" :width="size.width" :height="size.height" :transform="'scale('+width/size.width+' '+height/size.height+')'" pointer-events="none" aria-hidden="true">
+    <div ref="surfaceHost" xmlns="http://www.w3.org/1999/xhtml" class="mini-surface"></div>
+   </foreignObject>
    <rect v-if="viewRect" class="mini-view" :x="viewRect.x" :y="viewRect.y" :width="viewRect.width" :height="viewRect.height"/>
   </svg>
+  <span v-if="failed" class="mini-failed" role="status">预览不可用</span>
  </div>
 </template>
 <style scoped>
@@ -138,9 +194,8 @@ onBeforeUnmount(cancel)
 .minimap.thumbnail{width:100%;height:100%;border:0;border-radius:0;background:transparent}
 .minimap.interactive{cursor:crosshair}
 .minimap svg{display:block;width:100%;height:100%}
-.mini-shape{vector-effect:non-scaling-stroke}
-.mini-image{fill:var(--c-line);stroke:var(--c-line-strong);vector-effect:non-scaling-stroke}
-.mini-text{font-family:var(--font)}
+.mini-surface{width:100%;height:100%;overflow:hidden;pointer-events:none}
+.mini-failed{position:absolute;inset:0;display:grid;place-items:center;color:var(--c-warn);background:var(--c-panel);pointer-events:none}
 .mini-view{fill:var(--ui-ring);stroke:var(--c-primary);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .interactive svg{touch-action:none;user-select:none}
 .interactive .mini-view{cursor:grab}
