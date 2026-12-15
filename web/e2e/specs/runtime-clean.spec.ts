@@ -424,3 +424,98 @@ test('模拟数值经草稿绑定和发布驱动管道正反方向，断开后�
  await expect(page.getByRole('img',{name:'组态画面'}).locator('canvas').first()).toBeVisible()
  expect(new URL(page.url()).pathname).toBe(new URL(rt.baseURL+'/view/'+reverse.slug).pathname)
 })
+
+if(process.env.MINISCADA_RUNTIME_SWITCH_SMOKE==='1')test('50 published scene switches close each stream on a real offline event',async({page,context})=>{
+ test.setTimeout(180_000)
+ const rt=loadRuntime()
+ await context.addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
+ const screens=await Promise.all(['a','b'].map((key,i)=>publish('switch-'+key,{width:1900,height:1200,fit:'none',align:'top-left',overflow:'auto'},[
+  shape('back','rect',0,0,1900,1200,{style:{fill:'#ffffff'}}),
+  shape('marker','rect',10,10,100,100,{style:{fill:i?'#ff0000':'#0000ff'}}),
+  shape('live','text',120,50,100,50,{geometry:{width:100,height:50,text:'PV'},style:{fill:'#123456',fontSize:24},bindings:[{property:'text',op:'identity',pointIds:[pointId]}]}),
+ ])))
+ const errors:string[]=[]
+ const sockets=new Set<object>()
+ let opened=0,closed=0
+ page.on('pageerror',err=>errors.push(err.message))
+ page.on('websocket',ws=>{
+  if(!new URL(ws.url()).pathname.endsWith('/stream'))return
+  opened++
+  sockets.add(ws)
+  ws.on('close',()=>{closed++;sockets.delete(ws)})
+ })
+ const cdp=await context.newCDPSession(page)
+ await cdp.send('Performance.enable')
+ const observations:unknown[]=[]
+ for(let round=1;round<=50;round++){
+  const screen=screens[(round-1)%2]
+  const before=opened
+  await page.goto(rt.baseURL+'/view/'+screen.slug,{waitUntil:'domcontentloaded'})
+  const view=page.locator('.runtime-scene')
+  const raster=page.locator('.viewer .canvas canvas').first()
+  const viewport=page.locator('.scene-viewport')
+  await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live')
+  await expect(raster).toBeVisible()
+  await expect.poll(()=>sockets.size).toBe(1)
+  expect(opened).toBe(before+1)
+  await expect.poll(()=>raster.evaluate((node:HTMLCanvasElement)=>{
+   const rect=node.getBoundingClientRect()
+   const bytes=node.getContext('2d')!.getImageData(40*node.width/rect.width,40*node.height/rect.height,1,1).data
+   return [...bytes]
+  })).toEqual(round%2?[0,0,255,255]:[255,0,0,255])
+  await page.mouse.move(440,310)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0,-100)
+  await page.keyboard.up('Control')
+  await expect.poll(async()=>Number(await view.getAttribute('data-zoom'))).toBeGreaterThan(1)
+  await viewport.evaluate(el=>{el.scrollLeft=160;el.scrollTop=120})
+  await expect.poll(()=>viewport.evaluate(el=>el.scrollTop)).toBeGreaterThan(0)
+  // The two synthetic visibility events exercise the application's listeners,
+  // not browser/OS scheduling or power throttling of real background tabs.
+  await page.evaluate(async()=>{
+   const fire=(hidden:boolean)=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:hidden})
+    Object.defineProperty(document,'visibilityState',{configurable:true,value:hidden?'hidden':'visible'})
+    document.dispatchEvent(new Event('visibilitychange'))
+   }
+   try{
+    fire(true)
+    await new Promise<void>(done=>requestAnimationFrame(()=>done()))
+    fire(false)
+    await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))
+   }finally{
+    Reflect.deleteProperty(document,'hidden')
+    Reflect.deleteProperty(document,'visibilityState')
+   }
+  })
+  await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live')
+  await expect(page.locator('.viewer .canvas canvas')).toHaveCount(1)
+  expect(sockets.size).toBe(1)
+  expect(opened).toBe(before+1)
+  if(round%5===0){
+   const sample=async()=>{
+    const {metrics}=await cdp.send('Performance.getMetrics')
+    return Object.fromEntries(metrics.filter(m=>['JSHeapUsedSize','JSHeapTotalSize','Documents','Nodes','JSEventListeners','Frames'].includes(m.name)).map(m=>[m.name,m.value]))
+   }
+   const beforeGC=await sample()
+   await cdp.send('HeapProfiler.collectGarbage')
+   observations.push({round,opened,closed,live:sockets.size,beforeGC,afterGC:await sample()})
+  }
+  // CDP does not consistently emit the previous document's WebSocket close
+  // on navigation. Require the actual offline handler to close it first,
+  // while this document and its connection diagnostics are still observable.
+  await context.setOffline(true)
+  try{
+   await expect(page.locator('.runtime')).toHaveAttribute('data-connection','retrying')
+   await expect.poll(()=>sockets.size).toBe(0)
+   await page.goto('about:blank')
+  }finally{
+   await context.setOffline(false)
+  }
+ }
+ await expect.poll(()=>sockets.size).toBe(0)
+ expect([opened,closed]).toEqual([50,50])
+ expect(errors).toEqual([])
+ console.log('runtime-switch '+JSON.stringify({opened,closed,observations}))
+ await cdp.detach()
+})
