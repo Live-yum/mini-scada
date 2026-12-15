@@ -59,3 +59,50 @@ export function planReusableTemplateInsert(scene:unknown,doc:unknown,allocate:(n
   const clipboard=JSON.stringify({format:EDITOR_CLIPBOARD_FORMAT,screenId:'',objects})
   return planEditorClipboardPaste(scene,clipboard,allocate,'',40)
 }
+
+// Instance overrides only exist while inserting. They are not template fields,
+// object paths, expressions, bindings or permissions. Copy before writing.
+export type StaticOverrides={opacity?:number;fill?:string;text?:string;bold?:boolean}
+const parameterNames=new Set(['opacity','fill','text','bold'])
+const parameterColour=/^(?:#(?:[\da-fA-F]{3,4}|[\da-fA-F]{6}|[\da-fA-F]{8})|transparent|none|black|white)$/
+
+export function configureStaticInstance(doc:ComponentTemplateDocument,index:number,patch:StaticOverrides):
+ {ok:true;document:ComponentTemplateDocument}|Failure{
+  if(!isRecord(doc)||doc.schemaVersion!==1||!Array.isArray(doc.objects)||doc.objects.length>50||
+     !Number.isInteger(index)||index<0||index>=doc.objects.length||
+     !isRecord(patch)||!validKeys(patch,parameterNames)){
+    return {ok:false,error:'模板图元或参数无效'}
+  }
+  const objects:SceneRecord[]=[]
+  for(const row of doc.objects){
+    const copy=isRecord(row)&&!row.pipeTopology?detachObject(row):null
+    if(!copy)return {ok:false,error:'仅支持独立的静态图元'}
+    objects.push(copy)
+  }
+  const target=objects[index]
+  const style=target.style as SceneRecord,geometry=target.geometry as SceneRecord
+  if(Object.hasOwn(patch,'opacity')){
+    if(typeof patch.opacity!=='number'||!Number.isFinite(patch.opacity)||patch.opacity<0||patch.opacity>1){
+      return {ok:false,error:'不透明度应为 0 到 1 的数字'}
+    }
+    style.opacity=patch.opacity
+  }
+  if(Object.hasOwn(patch,'fill')){
+    if(typeof patch.fill!=='string'||!parameterColour.test(patch.fill))return {ok:false,error:'请使用十六进制颜色、transparent、none、black 或 white'}
+    style.fill=patch.fill
+  }
+  if((Object.hasOwn(patch,'text')||Object.hasOwn(patch,'bold'))&&target.type!=='text'){
+    return {ok:false,error:'只有文字图元可以设置文字或粗体'}
+  }
+  if(Object.hasOwn(patch,'text')){
+    if(typeof patch.text!=='string'||[...patch.text].length>2048||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(patch.text.replace(/[\t\n]/g,''))){
+      return {ok:false,error:'文字最多 2048 个字符，不能含隐藏控制字符'}
+    }
+    geometry.text=patch.text
+  }
+  if(Object.hasOwn(patch,'bold')){
+    if(typeof patch.bold!=='boolean')return {ok:false,error:'粗体参数必须是布尔值'}
+    style.fontWeight=patch.bold?'bold':'normal'
+  }
+  return {ok:true,document:{schemaVersion:1,objects}}
+}
