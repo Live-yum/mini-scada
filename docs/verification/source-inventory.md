@@ -49,3 +49,15 @@ python3 scripts/verify_source_inventory.py
 ## Leafer 2.3.5 锁文件复核
 
 2026-12-15 UTC，使用 `06884a3` 的依赖输入，Linux amd64、Go 1.23.4。前端锁文件 SHA-256 为 `19c6f6a103f484832f29e8baa6d1214ea30777f98f7a408876538d28baf21011`。上述 7 项测试通过，离线校验原始 Go 模块图、临时校验和、包版本多重集合及输入文件均通过。Go 77 项、npm 239 项，SPDX 2.3 合计 316 项；与旧许可表相比，只更新生成时间和 49 个 Leafer 家族模块的版本。此前三项需人工判定的问题仍存在。本次核对不包含可选 Turso 原生实验模块、容器镜像和操作系统，也不是依赖安全审计结论。
+
+## 三份待归类文本的上游核对
+
+以 `2c06676` 的 Go 模块图、Go 1.23.4 和相同前端锁为准；只核对源文件事实。各文件的完整 SHA-256 如下。
+
+|依赖（固定版本）|核对到的文本与范围|原文件摘要|
+|---|---|---|
+|[go-difflib 1.0.0](https://github.com/pmezard/go-difflib/blob/v1.0.0/LICENSE)|核对了权利人、源码与二进制各一条再分发条件、第三条禁止背书及免责；措辞与 [SPDX BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html) 有格式及权利人写法差异。仅此完整文件摘要加入识别线索。| `2eb550be6801c1ea434feba53bf6d12e7c71c90253e0a9de4a4f46cf88b56477` |
+|[Apache Thrift 0.15.0](https://github.com/apache/thrift/blob/v0.15.0/LICENSE)|顶层文件前半为 Apache-2.0，另列其他目录的组件文本，例如构建宏、Node.js JSON 解析、Windows C++ 和 Python 兼容头。顶层另有 NOTICE。源码全量再分发和 Go 构建产物所含文件不是同一范围，保留待判定。| `d315e6cdedc07c478de6992027bfb66f220886c6216fd7e9885ced30c3703646`；NOTICE `c2534e065069887565f871f0648b013a7e5f4a422809faf4ae3c590b7c0bf561` |
+|[yaml.v3 3.0.1](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE)|上游明确将部分 libyaml 移植文件置于 MIT 下，称其余项目文件为 Apache-2.0；另有 NOTICE。保留权利人和原文，不把分文件范围误写成可任选一种，也不把语言或平台名称当作范围证据。| `d18f6323b71b0b768bb5e9616e36da390fbd39369a81807cca352de4e4eaa0b`；NOTICE `f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00` |
+
+以上只给源清单线索，未批准分发。发布前需按最终交付物核对实际包含的源码、二进制依赖、资源、生成器、OCI 镜像和 NOTICE，由交付负责人审阅。不同版本的 LICENSE 或 NOTICE 摘要不得复用。
