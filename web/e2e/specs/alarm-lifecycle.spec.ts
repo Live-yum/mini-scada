@@ -110,6 +110,18 @@ test('两份管理会话确认同一次激活，刷新后按服务端时间查�
   await expect(second.getByText('未能定位报警测点，请手动选择。')).toBeVisible()
   await expect(second.getByText('已选测点：未选择（最多 20 个）',{exact:true})).toBeVisible()
   expect(await events()).toEqual(ledger)
+  const alarmStats=(await api('/settings')).alarms
+  expect(alarmStats.capacity).toBe(1024)
+  expect(alarmStats.timing.window).toBe(256)
+  expect(alarmStats.timing.samples).toBeGreaterThan(0)
+  expect(alarmStats.timing.totalP95Us).toBeGreaterThanOrEqual(alarmStats.timing.queueP95Us)
+  expect(alarmStats.timing.totalP95Us).toBeGreaterThanOrEqual(alarmStats.timing.serviceP95Us)
+  expect(alarmStats.timing.totalMaxUs).toBeGreaterThanOrEqual(alarmStats.timing.totalP95Us)
+  await page.goto(rt.baseURL+'/#/settings/status')
+  const panel=page.getByRole('region',{name:'报警处理耗时'})
+  await expect(panel).toContainText('入队至完成 P95')
+  await expect(panel.getByText(/^\d+\.\d{3} ms$/)).toHaveCount(4)
+  await expect(panel).not.toContainText('暂无已完成')
  }finally{
   await other.close()
   await api('/connections/'+c.id+'/stop','POST')
