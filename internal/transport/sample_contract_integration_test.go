@@ -242,6 +242,10 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 		t.Fatalf("stop or double confirmation changed the ledger: %+v", events)
 	}
 
+	var collisionStamp int64
+	if interruption != nil {
+		collisionStamp = queueContractCollision(t, drain, history.queue, point, len(attempted))
+	}
 	exec(`UPDATE points SET source_json='{"kind":"constant","value":2}' WHERE id=?`, point)
 	post("/api/v1/connections/c/start", nil)
 	check("good", float64(2))
@@ -267,6 +271,10 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	if err := history.queue.DB.QueryRowContext(drain, "SELECT COALESCE(max(id),0) FROM history_outbox WHERE point_id=?", point).Scan(&waterline); err != nil || waterline == 0 {
 		t.Fatalf("missing replay watermark: %d %v", waterline, err)
 	}
+	if interruption != nil {
+		rejectContractAck(t, drain, history.queue, recoveredStore, point, collisionStamp, waterline, attempted)
+	}
+	var collisions int
 	var healthy, disconnected, recovered bool
 	expected := make(map[int64]historian.Sample)
 	n, err := history.queue.Flush(drain, contractHistorySink(func(ctx context.Context, batch []historian.Record) error {
@@ -275,6 +283,12 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 				t.Fatalf("replay changed FIFO: %d != %d", record.ID, attempted[i])
 			}
 			s := record.Sample
+			if interruption != nil && s.TimeMS == collisionStamp {
+				if collisions >= 2 || s.Value != float64(13+collisions) {
+					t.Fatalf("same-millisecond order at %d", collisions)
+				}
+				collisions++
+			}
 			expected[s.TimeMS] = s
 			if s.PointID != point || s.ReceivedMS <= 0 {
 				t.Fatalf("unexpected history sample: %+v", s)
@@ -290,6 +304,15 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	}), 500)
 	if err != nil || n < len(attempted)+1 || !healthy || !disconnected || !recovered {
 		t.Fatalf("replay n=%d good=%v bad=%v recovered=%v err=%v", n, healthy, disconnected, recovered, err)
+	}
+	if interruption != nil {
+		if collisions != 2 || expected[collisionStamp].Value != float64(14) {
+			t.Fatalf("lost same-ms rows: %d", collisions)
+		}
+		if rows, size := contractAccounting(t, drain, history.queue, waterline); rows != 0 || size != 0 {
+			t.Fatalf("confirmed prefix still present: %d/%d", rows, size)
+		}
+		t.Logf("retry: two same-ms rows, final value 14, rows and bytes reconciled")
 	}
 	var left int
 	if err := history.queue.DB.QueryRowContext(drain, "SELECT count(*) FROM history_outbox WHERE point_id=? AND id<=?", point, waterline).Scan(&left); err != nil || left != 0 {
