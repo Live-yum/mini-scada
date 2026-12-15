@@ -1,3 +1,4 @@
+import { toolChanges } from '../helpers/editorToolPixels'
 import { expect, test } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 import { loadRuntime } from '../helpers/runtime'
@@ -47,11 +48,16 @@ test('反向拖绘在松手前显示填色；自由管线退点和撤销不污�
   await button('矩形').click()
   const preview = page.locator('.placement-overlay')
   const b = (await preview.boundingBox())!
+  const [w,h] = await preview.evaluate(el => [(el as HTMLElement).offsetWidth,(el as HTMLElement).offsetHeight])
+  expect(w * .2).toBeGreaterThanOrEqual(150)
+  expect(w * .2).toBeLessThan(180)
+  const ink = await toolChanges(preview, [
+    [w*.16-5,h*.26,1],[w*.16+5,h*.26,1],[w*.26,h*.26,1],[w*.36-5,h*.26,1],[w*.36+5,h*.26,1],
+  ])
   await page.mouse.move(b.x + b.width * .36, b.y + b.height * .36)
   await page.mouse.down()
   await page.mouse.move(b.x + b.width * .16, b.y + b.height * .16, { steps: 4 })
-  await expect(preview.locator('g > rect')).toHaveAttribute('width', /^(1[5-7][0-9])$/)
-  await expect(preview.locator('g > rect')).not.toHaveAttribute('fill', 'none')
+  await ink([false,true,true,true,false])
   await expect(button('撤销')).toBeDisabled()
   await page.mouse.up()
   await expect(button('撤销')).toBeEnabled()
@@ -63,9 +69,9 @@ test('反向拖绘在松手前显示填色；自由管线退点和撤销不污�
   const overlay = page.locator('.pipe-tool-overlay')
   await overlay.click({ position: { x: 95, y: 100 } })
   await overlay.click({ position: { x: 145, y: 138 } })
-  await expect(overlay.locator('.pipe-waypoint')).toHaveCount(1)
+  await expect(overlay).toHaveAttribute('data-waypoints','2')
   await page.keyboard.press('Backspace')
-  await expect(overlay.locator('.pipe-waypoint')).toHaveCount(0)
+  await expect(overlay).toHaveAttribute('data-waypoints','1')
   await overlay.click({ position: { x: 165, y: 126 } })
   await page.keyboard.press('Enter')
   await expect(overlay).toHaveCount(0)

@@ -20,6 +20,7 @@ import {createPanelResizeInteraction} from '../editorPanelResizeInteraction'
 import {syncNodeOrder} from '../../../../shared/scene/renderer/nodeOrder'
 import {editorAffineLeafFrame,editorNodeSpec,type EditorNodeSpec} from '../editorNode'
 import {watchSceneFonts} from '../../../../shared/scene/model/sceneFont'
+import {createEditorToolLayer,toolPalette} from '../editorToolLayer'
 import PlacementOverlay from './PlacementOverlay.vue'
 import {contentBounds} from '../../../../shared/scene/model/contentBounds'
 import {compileScene} from '../../../../shared/scene/model/compileScene'
@@ -65,6 +66,7 @@ const host=ref<HTMLElement|null>(null), scene=ref<Obj|null>(null), error=ref('')
 const undoStack=ref<SceneHistoryCommand[]>([]),redoStack=ref<SceneHistoryCommand[]>([]),historyNotice=ref(''),clipboard=ref('')
 const inlineText=shallowRef<{id:string;document:Obj;initial:string;placement:CSSProperties}|null>(null)
 let checkpoint:string|undefined='',lastEmitted:object|undefined
+const toolLayer=createEditorToolLayer()
 let leafer:Leafer|undefined, selectionOverlayShapes:any[]=[]
 type DrawnPosition={shape:any;x:number;y:number;object:Obj;kind:EditorNodeSpec['kind'];faint:boolean}
 function updateGraphic(shape:any,spec:EditorNodeSpec,created=false){
@@ -1015,6 +1017,7 @@ function bindNode(id:string,position:DrawnPosition){
    })
 }
 function disposeCanvas(){
+ toolLayer.attach(undefined)
  clearSelectionOverlays()
  leafer?.destroy()
  leafer=undefined
@@ -1086,6 +1089,7 @@ function draw(dirtyIDs?:string[]){
   reorder:(retained,next)=>syncNodeOrder<Rect|Text|LeaferLine|Ellipse|LeaferImage>(target,retained,next,id=>[drawnPositions.get(id)!.shape]),
  },dirtyIDs))
  renderSelectionOverlays()
+ toolLayer.attach(target)
 }
 let overlayPointerActive=false
 function addOverlay(shape:any,interactive=false){
@@ -1516,14 +1520,24 @@ function scenePointFromClient(clientX:number,clientY:number):{x:number;y:number}
 function objectsInMarquee(box:{x:number;y:number;width:number;height:number}):string[]{return scene.value?collectObjectsInMarquee(scene.value,box):[]}
 function objectsInLasso(poly:Array<{x:number;y:number}>):string[]{return scene.value?collectObjectsInLasso(scene.value,poly):[]}
 function pointHitsSceneObject(x:number,y:number):boolean{return scene.value?pointHitsObjectInScene(scene.value,x,y):false}
-function cancelMarquee(){marqueeState=null;marquee.value=null}
+const marqueeOwner=Symbol('marquee'),lassoOwner=Symbol('lasso')
+function cancelMarquee(){marqueeState=null;marquee.value=null;toolLayer.clear(marqueeOwner)}
 // ---------- 套索（选择工具下多边形框选；Shift 追加；Esc 取消） ----------
 const selectionMode=ref<'rect'|'lasso'>('rect')
-const lasso=ref<Array<{x:number;y:number}>|null>(null)
-let lassoState:{additive:boolean}|null=null
+let lassoState:{additive:boolean;points:Array<{x:number;y:number}>;coords:number[]}|null=null
 function setSelectionMode(mode:'rect'|'lasso'){cancelPlacement();pipeArmed.value=false;toolMode.value='select';selectionMode.value=mode}
-function lassoSVGPoints():string{return (lasso.value||[]).map(point=>point.x+','+point.y).join(' ')}
-function cancelLasso(){lassoState=null;lasso.value=null}
+function cancelLasso(){lassoState=null;toolLayer.clear(lassoOwner)}
+function paintSelectionTool(){
+ const z=zoom.value,{primary,tint}=toolPalette.value
+ if(lassoState&&lassoState.points.length>1){
+  toolLayer.show(lassoOwner,[{kind:'line',props:{points:lassoState.coords,fill:tint,
+    stroke:primary,strokeWidth:1.5/z,dashPattern:[6/z,4/z]}}])
+ }else if(marquee.value){
+  toolLayer.show(marqueeOwner,[{kind:'rect',props:{...marquee.value,stroke:primary,fill:tint,
+    strokeWidth:1/z,dashPattern:[3/z,3/z]}}])
+ }else toolLayer.clear(marqueeOwner)
+}
+watch([zoom,toolPalette],()=>{if(marqueeState||lassoState)paintSelectionTool()})
 function onTemporaryPanDown(event:PointerEvent){
  selectionPress=event.button===0&&usable.value&&!spacePan.value&&toolMode.value==='select'&&selectedIds.value.length>1
   &&!event.shiftKey&&!event.ctrlKey&&!event.metaKey
@@ -1543,8 +1557,7 @@ function onCanvasPointerDown(event:PointerEvent){
  if(!point||pointHitsSceneObject(point.x,point.y))return
  const additive=!!(event.shiftKey||event.ctrlKey||event.metaKey)
  if(selectionMode.value==='lasso'){
-  lassoState={additive}
-  lasso.value=[point]
+  lassoState={additive,points:[point],coords:[point.x,point.y]}
   const target=event.currentTarget as HTMLElement|null
   if(target&&typeof target.setPointerCapture==='function'){try{target.setPointerCapture(event.pointerId)}catch{/* 指针捕获不可用 */}}
   event.preventDefault()
@@ -1568,10 +1581,11 @@ function onCanvasPointerMove(event:PointerEvent){
  if(lassoState){
   const point=scenePointFromClient(event.clientX,event.clientY)
   if(!point)return
-  const path=lasso.value?[...lasso.value]:[]
-  const last=path[path.length-1]
-  if(!last||Math.abs(point.x-last.x)+Math.abs(point.y-last.y)>=1)path.push(point)
-  lasso.value=path
+  const {points,coords}=lassoState,last=points[points.length-1]
+  if(Math.abs(point.x-last.x)+Math.abs(point.y-last.y)>=1){
+   points.push(point);coords.push(point.x,point.y)
+   paintSelectionTool()
+  }
   return
  }
  const state=marqueeState
@@ -1581,6 +1595,7 @@ function onCanvasPointerMove(event:PointerEvent){
  const x=Math.min(state.startX,point.x),y=Math.min(state.startY,point.y)
  const width=Math.abs(point.x-state.startX),height=Math.abs(point.y-state.startY)
  marquee.value=width>=MARQUEE_THRESHOLD||height>=MARQUEE_THRESHOLD?{x,y,width,height}:null
+ paintSelectionTool()
 }
 function onCanvasPointerCancel(){
  selectionPress=null
@@ -1604,7 +1619,7 @@ function onCanvasPointerUp(event:PointerEvent){
  overlayPointerActive=false
  if(panState.value){panUp();return}
  if(lassoState){
-  const state=lassoState,path=lasso.value?[...lasso.value]:[]
+  const state=lassoState,path=state.points
   cancelLasso()
   if(path.length<3)return
   const additive=state.additive||!!(event&&event.shiftKey)
@@ -1875,7 +1890,7 @@ function onKeydown(event:KeyboardEvent){
    ||event.isComposing||event.keyCode===229
    ||(event.target as HTMLElement|null)?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=dialog]'))return
  if(!usable.value||!scene.value)return
- if(event.key==='Escape'&&(marqueeState||marquee.value||lassoState||lasso.value)){event.preventDefault();cancelMarquee();cancelLasso();return}
+ if(event.key==='Escape'&&(marqueeState||marquee.value||lassoState)){event.preventDefault();cancelMarquee();cancelLasso();return}
  if(props.pendingKeys.length)return
  if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.isComposing){
   const key=event.key.toLowerCase()
@@ -1951,12 +1966,10 @@ onBeforeUnmount(()=>{
         <div class="canvas-scaler" :style="{width:canvasWidth+'px',height:canvasHeight+'px',transform:'scale('+zoom+')'}">
          <div v-if="usable&&placeholderRows.length" class="canvas-placeholders"><span v-for="row in placeholderRows" :key="row.id" class="canvas-placeholder" :data-placeholder-id="row.id" :style="{left:row.x-startX+'px',top:row.y-startY+'px'}" :title="'无法绘制：'+row.reason" @pointerdown.stop.prevent="selectObject(row.id)">!</span></div>
          <div v-if="gridOn&&usable" class="canvas-grid-layer" :style="{width:canvasWidth+'px',height:canvasHeight+'px',backgroundPosition:(-startX)+'px '+(-startY)+'px',backgroundSize:gridSnapOn?'20px 20px':'40px 40px'}" aria-hidden="true"></div>
-         <PlacementOverlay v-if="placement" :key="placement.key" :plan="placement" :zoom="zoom" :margin-x="(marginX+Math.abs(paddingX-marginX))/zoom" :margin-y="(marginY+Math.abs(paddingY-marginY))/zoom" :start-x="startX" :start-y="startY" :width="canvasWidth" :height="canvasHeight"
+         <PlacementOverlay :layer="toolLayer" v-if="placement" :key="placement.key" :plan="placement" :zoom="zoom" :margin-x="(marginX+Math.abs(paddingX-marginX))/zoom" :margin-y="(marginY+Math.abs(paddingY-marginY))/zoom" :start-x="startX" :start-y="startY" :width="canvasWidth" :height="canvasHeight"
           :snap="gridSnapOn" :grid="gridSize" @place="finishPlacement" @cancel="cancelPlacement"/>
-         <OrthogonalPipeTool :start-x="startX" :start-y="startY" v-if="pipeArmed" :key="pipeMode" :mode="pipeMode" :width="canvasWidth" :height="canvasHeight" :ports="activePipePorts" @finish="finishPipe" @cancel="pipeArmed=false"/>
+         <OrthogonalPipeTool :layer="toolLayer" :zoom="zoom" :start-x="startX" :start-y="startY" v-if="pipeArmed" :key="pipeMode" :mode="pipeMode" :width="canvasWidth" :height="canvasHeight" :ports="activePipePorts" @finish="finishPipe" @cancel="pipeArmed=false"/>
          <InlineCanvasText v-if="inlineText" :key="inlineText.id" :initial="inlineText.initial" :placement="inlineText.placement" @finish="finishInlineText" @cancel="inlineText=null" />
-         <div v-if="marquee" class="canvas-marquee" :style="{left:marquee.x-startX+'px',top:marquee.y-startY+'px',width:marquee.width+'px',height:marquee.height+'px'}" aria-hidden="true"></div>
- <svg v-if="lasso&&lasso.length>1" class="canvas-lasso" :viewBox="[startX,startY,canvasWidth,canvasHeight].join(' ')" :width="canvasWidth" :height="canvasHeight" aria-hidden="true"><polyline :points="lassoSVGPoints()"/></svg>
         </div>
        </div>
       </div>
@@ -2054,9 +2067,6 @@ onBeforeUnmount(()=>{
 .panel-rail{width:100%;flex:1;display:grid;place-items:center;border:0;background:transparent;color:var(--c-text-2);font-size:15px;cursor:pointer}
 .panel-rail:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .editor-left.collapsed,.editor-right.collapsed{overflow:hidden;min-width:0}
-.canvas-marquee{position:absolute;z-index:5;border:1px dashed var(--c-primary);background:var(--ui-ring);pointer-events:none}
-.canvas-lasso{position:absolute;left:0;top:0;z-index:5;pointer-events:none;overflow:visible}
-.canvas-lasso polyline{fill:var(--ui-ring);stroke:var(--c-primary);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
 /* 无法绘制占位 */
 .canvas-placeholders{position:absolute;inset:0;pointer-events:none;z-index:4}
 .canvas-placeholder{position:absolute;width:18px;height:18px;display:grid;place-items:center;border:1px dashed var(--c-warn);border-radius:3px;background:var(--c-warn-soft);color:var(--c-warn);font-size:11px;font-weight:700;pointer-events:auto;cursor:pointer}
