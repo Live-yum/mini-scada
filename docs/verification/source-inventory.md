@@ -65,3 +65,17 @@ python3 scripts/verify_source_inventory.py
 ## Thrift 0.25.0 仍保留人工审核
 
 [该版 LICENSE](https://github.com/apache/thrift/blob/v0.25.0/LICENSE)完整 SHA-256 `c866aafb79e8d5885eabb9d44a0105c8fcca35d26c5088025b131a908458a8af`，NOTICE 仍是 `c2534e065069887565f871f0648b013a7e5f4a422809faf4ae3c590b7c0bf561`。顶层文本继续分别列出构建宏、Node.js、Windows C++、Python 兼容头及生成器文件等资料。此前这份新文本在简化识别器中只命中一种许可标记，会误归为整个源码统一获准。加入已知混合文件摘要的保守拒绝，并验证它优先于单个关键词。最终根源码锁仍有 Thrift 与 yaml.v3 两项待交付方判断。
+
+### 三个架构实际选择的 Go 源文件（不替代法律判断）
+
+使用同一 Go 1.27.5 和候选锁，对正式离线包的两个入口 `./cmd/server` / `./cmd/scadactl` 各目标执行 `CGO_ENABLED=0 GOOS=… GOARCH=… go list -deps -buildvcs=false -mod=readonly -json ./cmd/server ./cmd/scadactl`，按包的 `Module.Path`、`GoFiles` 与 `CgoFiles` 核对编译输入，非基于模块名猜测。
+
+|目标|包（含标准库）|外部版本化模块|Thrift Go 文件|yaml.v3 Go 文件|
+|---|---:|---:|---:|---:|
+|Linux amd64|418|38|56|13|
+|Linux arm64|417|38|56|13|
+|Windows amd64|430|38|55|13|
+
+- 三架构只选入 Thrift 模块的 `lib/go/thrift` 包，不选中顶层文件列出的 Node.js、Python 或 C++ 组件路径。Linux amd64 的 56 份 Go 源文件中 55 份有可识别的 Apache 标头，`client.go` 不靠标头自动归类。不能由此省略上游 NOTICE 或批准分发完整源码。
+- 三架构的 13 份 yaml.v3 文件都含上游明确列出的 8 个 MIT 移植文件，其余 5 个有 Apache 标头。不要把实际包含的两组文件误写成任选其一。
+- 用 `go version -m` 校对独立 Linux amd64 服务产物：确有 38 个依赖条目并含这两个精确版本。编译输入不表示每条函数都留在链接产物里，也不覆盖字体、前端资产、可选 Turso、构建工具、转换器、容器或系统材料。完整包仍要由交付方复核。

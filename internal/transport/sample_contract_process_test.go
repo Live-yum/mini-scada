@@ -58,7 +58,7 @@ func (state contractCheckpoint) exitBeforeAcknowledgement(t *testing.T, ctx cont
 }
 
 func TestSampleContractProcessExit(t *testing.T) {
-	runProcessBoundary(t, "")
+	runProcessBoundary(t, "", "")
 }
 
 func TestSampleContractProcessExitWithIoTDB(t *testing.T) {
@@ -66,10 +66,21 @@ func TestSampleContractProcessExitWithIoTDB(t *testing.T) {
 	if port == "" {
 		t.Skip("isolated loopback IoTDB not configured")
 	}
-	runProcessBoundary(t, port)
+	runProcessBoundary(t, port, "")
 }
 
-func runProcessBoundary(t *testing.T, port string) {
+// Use one point, one real temporary database and one durable outbox prefix
+// across both a confirmed remote outage and a separate process exit.
+func TestSampleContractProcessExitAfterIoTDBOutage(t *testing.T) {
+	port, controller := os.Getenv("MINISCADA_TEST_IOTDB_PORT"), os.Getenv("MINISCADA_TEST_IOTDB_CONTROL")
+	if port == "" || controller == "" {
+		t.Skip("isolated database process-recovery controller not configured")
+	}
+	_ = ownedContractInterruption(t, controller, "control-process")
+	runProcessBoundary(t, port, controller)
+}
+
+func runProcessBoundary(t *testing.T, port, controller string) {
 	t.Helper()
 	for _, key := range []string{"MINISCADA_IOTDB_HOST", "MINISCADA_IOTDB_USER", "MINISCADA_IOTDB_PASSWORD"} {
 		t.Setenv(key, "")
@@ -87,17 +98,28 @@ func runProcessBoundary(t *testing.T, port string) {
 	}
 	const mode = "contract-test-abrupt-exit"
 	if args := flag.Args(); len(args) == 1 && args[0] == mode {
-		// The failed sink is local. Only the first successful attempt and replay
-		// use an optional loopback database; no stop/start of a service here.
-		runSampleContract(t, fmt.Sprintf("%032x", time.Now().UnixNano()), nil, open(), &contractInterruption{
-			pause: func() {}, resume: func() {}, exitBeforeAck: true,
-		})
+		interruption := &contractInterruption{pause: func() {}, resume: func() {}}
+		var failed *historian.IoTDB
+		if controller != "" {
+			// Only the ephemeral owner of the fixture responds to these
+			// markers. Nothing in this process can stop a database.
+			interruption = ownedContractInterruption(t, controller, "control-process")
+			failed = open()
+		}
+		interruption.exitBeforeAck = true
+		runSampleContract(t, fmt.Sprintf("%032x", time.Now().UnixNano()), failed, open(), interruption)
 		t.Fatal("child returned normally")
 	}
 	parent := t.TempDir()
-	limit, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	limitTime, childTime := 90*time.Second, "80s"
+	if controller != "" {
+		// Include Docker readiness and the two finite file handshakes in
+		// the child allowance, but remain within the outer CI test budget.
+		limitTime, childTime = 270*time.Second, "250s"
+	}
+	limit, cancel := context.WithTimeout(context.Background(), limitTime)
 	defer cancel()
-	cmd := exec.CommandContext(limit, os.Args[0], "-test.run=^"+t.Name()+"$", "-test.timeout=80s", "-test.v", "--", mode)
+	cmd := exec.CommandContext(limit, os.Args[0], "-test.run=^"+t.Name()+"$", "-test.timeout="+childTime, "-test.v", "--", mode)
 	for _, key := range []string{"PATH", "HOME", "USER", "LANG", "SYSTEMROOT", "USERPROFILE", "XDG_RUNTIME_DIR", "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "PLAYWRIGHT_BROWSERS_PATH", "SCADA_CONTRACT_PIXELS", "CI"} {
 		if value, ok := os.LookupEnv(key); ok {
 			cmd.Env = append(cmd.Env, key+"="+value)
@@ -106,6 +128,10 @@ func runProcessBoundary(t *testing.T, port string) {
 	cmd.Env = append(cmd.Env, "TMPDIR="+parent, "TMP="+parent, "TEMP="+parent)
 	if port != "" {
 		cmd.Env = append(cmd.Env, "MINISCADA_TEST_IOTDB_PORT="+port)
+	}
+	if controller != "" {
+		cmd.Env = append(cmd.Env, "MINISCADA_TEST_IOTDB_CONTROL="+controller,
+			"GITHUB_ACTIONS=true", "RUNNER_ENVIRONMENT=github-hosted", "RUNNER_TEMP="+os.Getenv("RUNNER_TEMP"))
 	}
 	output, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
@@ -118,6 +144,12 @@ func runProcessBoundary(t *testing.T, port string) {
 			t.Fatal("child did not confirm first pixel")
 		}
 		t.Log("browser pixel for Good/12 verified in child")
+	}
+	if controller != "" {
+		if !bytes.Contains(output, []byte("fresh live observation while database unavailable")) {
+			t.Fatal("child did not verify live progress during the remote outage")
+		}
+		t.Log("child verified live sensor and alarm progress during the real outage")
 	}
 	var path string
 	err = filepath.WalkDir(parent, func(p string, d fs.DirEntry, err error) error {

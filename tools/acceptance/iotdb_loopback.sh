@@ -70,13 +70,8 @@ for marker in 'browser pixel for Good/12 verified in child' \
 done
 # Do not interrupt an external server or an unknown running service. The Go
 # fixture requests two state changes using fixed markers in this fresh job.
-control="$out/control"
-mkdir -m 700 "$control"
-assert_owned
-SCADA_CONTRACT_PIXELS=1 MINISCADA_TEST_IOTDB_CONTROL="$control" check live-restart ./internal/transport TestSampleContractDuringIoTDBRestart &
-fixture=$!
 await_marker() {
-  local marker="$1"
+  local control="$1" fixture="$2" marker="$3"
   for ((attempt=0;attempt<900;attempt++)); do
     if [ -f "$control/$marker" ]; then return 0; fi
     if ! kill -0 "$fixture" 2>/dev/null; then
@@ -94,18 +89,29 @@ assert_stopped() {
   [ "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$container")" = "$project" ]
   [ "$(docker inspect --format '{{.State.Status}}' "$container")" = exited ]
 }
-await_marker pause
-assert_owned
-docker stop --time 45 "$container" >/dev/null
-assert_stopped
-touch "$control/offline"
-await_marker resume
-assert_stopped
-docker start "$container" >/dev/null
-assert_owned
-check restart-writable ./internal/historian TestIoTDBLoopbackReady
-touch "$control/writable"
-wait "$fixture"
+controlled_recovery() {
+  local variant="$1" test_name="$2" marker_dir="$3"
+  local control="$out/$marker_dir" fixture
+  mkdir -m 700 "$control"
+  assert_owned
+  SCADA_CONTRACT_PIXELS=1 MINISCADA_TEST_IOTDB_CONTROL="$control" check "$variant" ./internal/transport "$test_name" &
+  fixture=$!
+  await_marker "$control" "$fixture" pause
+  assert_owned
+  docker stop --time 45 "$container" >/dev/null
+  assert_stopped
+  touch "$control/offline"
+  await_marker "$control" "$fixture" resume
+  assert_stopped
+  docker start "$container" >/dev/null
+  assert_owned
+  check "$variant-writable" ./internal/historian TestIoTDBLoopbackReady
+  touch "$control/writable"
+  wait "$fixture"
+  assert_owned
+}
+
+controlled_recovery live-restart TestSampleContractDuringIoTDBRestart control
 for marker in 'two HTTP sessions acknowledged the live activation' \
               'browser pixel for Good/12 verified' \
               'fresh collector, alarm dispatcher, historian and SQLite handle recovered' \
@@ -114,10 +120,22 @@ for marker in 'two HTTP sessions acknowledged the live activation' \
               'browser pixel for Good/2 verified'; do
   grep -Fq -- "$marker" "$out/live-restart.log"
 done
+
+controlled_recovery live-process TestSampleContractProcessExitAfterIoTDBOutage control-process
+for marker in 'browser pixel for Good/12 verified in child' \
+              'child verified live sensor and alarm progress during the real outage' \
+              'fresh IoTDB session read 13 after process exit, before retry' \
+              'retry: two same-ms rows, final value 14, rows and bytes reconciled' \
+              'backlog through watermark=0' \
+              'browser pixel for Good/2 verified' \
+              'abrupt process exit before SQLite acknowledgement'; do
+  grep -Fq -- "$marker" "$out/live-process.log"
+done
+
 assert_owned
 for round in 1 2 3; do
   assert_owned
   MINISCADA_TEST_IOTDB_CONTAINER="$container" check "restore-$round" ./internal/historian TestIoTDBContainerStopRestoreDuringWrites
   assert_owned
 done
-printf 'Readiness, 7 historian, 3 transport, 1 process exit, 1 live restart and 3 stop/restore passes verified.\n' | tee "$out/result.txt"
+printf 'Readiness, 7 historian, 3 transport, 1 process exit, 1 live restart, 1 unified outage/process exit and 3 stop/restore passes verified.\n' | tee "$out/result.txt"

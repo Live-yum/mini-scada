@@ -41,14 +41,34 @@ func TestSampleContractDuringIoTDBRestart(t *testing.T) {
 	if dir == "" || port == "" {
 		t.Skip("isolated database restart controller not configured")
 	}
+	interruption := ownedContractInterruption(t, dir, "control")
+	open := func() *historian.IoTDB {
+		t.Helper()
+		store, err := historian.NewIoTDB(historian.Config{Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 1, TimeoutMS: 1500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(store.Close)
+		return store
+	}
+	runSampleContract(t, fmt.Sprintf("%032x", time.Now().UnixNano()), open(), open(), interruption)
+}
+
+func ownedContractInterruption(t *testing.T, dir, controller string) *contractInterruption {
+	t.Helper()
 	temp := os.Getenv("RUNNER_TEMP")
-	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" || !filepath.IsAbs(temp) || dir != filepath.Join(temp, "iotdb-loopback", "control") {
+	if (controller != "control" && controller != "control-process") || os.Getenv("GITHUB_ACTIONS") != "true" ||
+		os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" || !filepath.IsAbs(temp) || dir != filepath.Join(temp, "iotdb-loopback", controller) {
 		t.Fatal("requires this run's isolated controller")
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+		t.Fatal("controller must be a private real directory")
 	}
 	handshake := func(request, ack string) {
 		t.Helper()
 		marker := filepath.Join(dir, ack)
-		if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		if _, err := os.Lstat(marker); !os.IsNotExist(err) {
 			t.Fatal("stale controller acknowledgement")
 		}
 		file, err := os.OpenFile(filepath.Join(dir, request), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -63,7 +83,7 @@ func TestSampleContractDuringIoTDBRestart(t *testing.T) {
 		poll := time.NewTicker(100 * time.Millisecond)
 		defer poll.Stop()
 		for {
-			if info, err := os.Stat(marker); err == nil && info.Mode().IsRegular() {
+			if info, err := os.Lstat(marker); err == nil && info.Mode().IsRegular() {
 				return
 			} else if !os.IsNotExist(err) {
 				t.Fatal("invalid controller response")
@@ -75,19 +95,10 @@ func TestSampleContractDuringIoTDBRestart(t *testing.T) {
 			}
 		}
 	}
-	open := func() *historian.IoTDB {
-		t.Helper()
-		store, err := historian.NewIoTDB(historian.Config{Host: "127.0.0.1", Port: port, Username: "root", Password: "root", PoolSize: 1, TimeoutMS: 1500})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(store.Close)
-		return store
-	}
-	runSampleContract(t, fmt.Sprintf("%032x", time.Now().UnixNano()), open(), open(), &contractInterruption{
+	return &contractInterruption{
 		pause:  func() { handshake("pause", "offline") },
 		resume: func() { handshake("resume", "writable") },
-	})
+	}
 }
 
 func verifyReplayedHTTP(t *testing.T, h viewHarness, history *historyRuntime, store *historian.IoTDB, id string, start, end int64, expected []historian.Sample) {
