@@ -1,0 +1,267 @@
+{
+  "date": "2026-12-15",
+  "baseRevision": "718c29fa87cafd6dbeabfca29326bfc6f0b71f9b",
+  "localChanges": true,
+  "environment": "Windows amd64, Go 1.23.4, Node 20.19.5, Playwright 1.66.0",
+  "sha256Windows": {
+    "web/e2e/specs/runtime-3000-browser-rehearsal.spec.ts": "c789ba04c8ba5347b364f0a12deb0a8cc5f22708d5cb6ca88daf2d9957ed094b",
+    "internal/transport/opcua_iotdb_published_integration_test.go": "eb8d39b7767dce6a6f466fb860ea2d3d6ffc2ad279986f036347ef8eba8221cf",
+    "internal/historian/iotdb_fault_test.go": "87cdd0cad5733e0f7df488b7b17977e3002ed5a3db21fb36cc51af57468d6a95",
+    "mini-scada.exe": "7d52c88aa6806c7460e0f79ad43c370cff586db91f502147b78f522cc753173e"
+  },
+  "go": {
+    "topLevelPassed": 1072,
+    "topLevelSkipped": 32,
+    "topLevelFailed": 0,
+    "checks": [
+      "go vet ./...",
+      "go test -count=1 -p 3 -json ./...",
+      "gofmt -l (602 LF-normalized files)",
+      "python scripts/check_source_tree.py"
+    ]
+  },
+  "iotdb": {
+    "version": "2.0.11",
+    "image": "sha256:483b07bf270383bdd9bca864b402e65d842e20cf18892caca106adc3e31b6a42",
+    "scope": "Isolated loopback container with disposable volumes, synthetic points and an OPC UA simulator.",
+    "freshVolumePasses": [
+      {
+        "name": "TestIoTDBUnknownResultRetryIsIdempotent",
+        "seconds": 1.59
+      },
+      {
+        "name": "TestOutboxReplaysAfterIoTDBRecovery",
+        "seconds": 0.62
+      },
+      {
+        "name": "TestIoTDBSchemaConfirmationsAreReusedOnRealLoopback",
+        "seconds": 0.89
+      },
+      {
+        "name": "TestIoTDBAlignedBatchCandidateAndProperRetryOnLoopback",
+        "seconds": 1.11
+      },
+      {
+        "name": "TestIoTDBIntegration",
+        "seconds": 0.99
+      },
+      {
+        "name": "TestIoTDBAllTypesAndBoundaries",
+        "seconds": 2.51
+      },
+      {
+        "name": "TestIoTDBTTLStatus",
+        "seconds": 0.82
+      },
+      {
+        "name": "TestHistoryEndToEndIoTDB",
+        "seconds": 2.51
+      },
+      {
+        "name": "TestOPCUAIoTDBPublishedHistory",
+        "seconds": 2.69
+      },
+      {
+        "name": "TestIoTDBContainerStopRestoreDuringWrites",
+        "seconds": 15.91
+      }
+    ],
+    "additionalPasses": [
+      {
+        "name": "TestIoTDBContainerStopRestoreDuringWrites",
+        "seconds": 18.6
+      },
+      {
+        "name": "TestIoTDBContainerStopRestoreDuringWrites",
+        "seconds": 15.98
+      },
+      {
+        "name": "TestIoTDBContainerStopRestoreDuringWrites",
+        "seconds": 24.85
+      },
+      {
+        "name": "TestOPCUAIoTDBPublishedHistory",
+        "seconds": 2.92
+      },
+      {
+        "name": "TestOPCUAIoTDBPublishedHistory",
+        "seconds": 2.71
+      },
+      {
+        "name": "TestOPCUAIoTDBPublishedHistory",
+        "seconds": 3.02
+      }
+    ]
+  },
+  "browser": {
+    "negativeControl": {
+      "temporaryChange": "Omit the artboard.",
+      "expectedRejectionBeforeSampling": true,
+      "client": 0,
+      "observedRaster": [
+        392,
+        292
+      ],
+      "resultGenerated": false
+    },
+    "otherSpecs": [
+      "runtime-clean",
+      "catalog-fan-rotor",
+      "catalog-fan-spin"
+    ],
+    "otherPasses": {
+      "chromium": 14,
+      "edge": 14
+    },
+    "ms015": [
+      {
+        "scope": "isolated-short-rehearsal-not-formal-perf",
+        "configuredSeconds": 30,
+        "measuredMs": 30186,
+        "clients": 10,
+        "perClient": 300,
+        "totalPoints": 3000,
+        "cadenceMs": 1000,
+        "browser": "160.0.8195.19",
+        "painted": 90000,
+        "pointCoverage": 3000,
+        "good": 93011,
+        "bad": 0,
+        "repeated": 2976,
+        "unexpected": 0,
+        "invalidClock": 0,
+        "superseded": 0,
+        "pendingAtEnd": 35,
+        "overflow": 0,
+        "collectorToPixelP95UpperMs": 156,
+        "stopToPlaceholdersMs": 177,
+        "restartToPixelsMs": 205,
+        "browserOfflineToPlaceholdersMs": 85,
+        "browserOnlineToPixelsMs": 130,
+        "perClientMetrics": [
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":162},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":146},
+          {"good":9335,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":35,"raster":[420,330],"dpr":1,"p95UpperMs":157},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":148},
+          {"good":9276,"bad":0,"repeated":276,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":159},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":158},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":154},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":158},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":145},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":152}
+        ]
+      },
+      {
+        "scope": "isolated-short-rehearsal-not-formal-perf",
+        "configuredSeconds": 30,
+        "measuredMs": 30225,
+        "clients": 10,
+        "perClient": 300,
+        "totalPoints": 3000,
+        "cadenceMs": 1000,
+        "browser": "160.0.8195.19",
+        "painted": 90000,
+        "pointCoverage": 3000,
+        "good": 93023,
+        "bad": 0,
+        "repeated": 2996,
+        "unexpected": 0,
+        "invalidClock": 0,
+        "superseded": 0,
+        "pendingAtEnd": 27,
+        "overflow": 0,
+        "collectorToPixelP95UpperMs": 154,
+        "stopToPlaceholdersMs": 209,
+        "restartToPixelsMs": 182,
+        "browserOfflineToPlaceholdersMs": 97,
+        "browserOnlineToPixelsMs": 122,
+        "perClientMetrics": [
+          {"good":9323,"bad":0,"repeated":296,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":27,"raster":[420,330],"dpr":1,"p95UpperMs":160},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":153},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":159},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":146},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":141},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":153},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":153},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":146},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":153},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":158}
+        ]
+      },
+      {
+        "scope": "isolated-short-rehearsal-not-formal-perf",
+        "configuredSeconds": 30,
+        "measuredMs": 30225,
+        "clients": 10,
+        "perClient": 300,
+        "totalPoints": 3000,
+        "cadenceMs": 1000,
+        "browser": "160.0.8195.19",
+        "painted": 90000,
+        "pointCoverage": 3000,
+        "good": 92994,
+        "bad": 0,
+        "repeated": 2994,
+        "unexpected": 0,
+        "invalidClock": 0,
+        "superseded": 0,
+        "pendingAtEnd": 0,
+        "overflow": 0,
+        "collectorToPixelP95UpperMs": 157,
+        "stopToPlaceholdersMs": 207,
+        "restartToPixelsMs": 200,
+        "browserOfflineToPlaceholdersMs": 109,
+        "browserOnlineToPixelsMs": 130,
+        "perClientMetrics": [
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":162},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":156},
+          {"good":9297,"bad":0,"repeated":297,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":156},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":153},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":154},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":157},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":160},
+          {"good":9297,"bad":0,"repeated":297,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":153},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":159},
+          {"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":9000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":154}
+        ]
+      },
+      {
+        "scope": "isolated-short-rehearsal-not-formal-perf",
+        "configuredSeconds": 120,
+        "measuredMs": 120241,
+        "clients": 10,
+        "perClient": 300,
+        "totalPoints": 3000,
+        "cadenceMs": 1000,
+        "browser": "160.0.8195.19",
+        "painted": 360000,
+        "pointCoverage": 3000,
+        "good": 371821,
+        "bad": 0,
+        "repeated": 11821,
+        "unexpected": 0,
+        "invalidClock": 0,
+        "superseded": 0,
+        "pendingAtEnd": 0,
+        "overflow": 0,
+        "collectorToPixelP95UpperMs": 159,
+        "stopToPlaceholdersMs": 245,
+        "restartToPixelsMs": 237,
+        "browserOfflineToPlaceholdersMs": 165,
+        "browserOnlineToPixelsMs": 203,
+        "perClientMetrics": [
+          {"good":37200,"bad":0,"repeated":1200,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":160},
+          {"good":37200,"bad":0,"repeated":1200,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":158},
+          {"good":37196,"bad":0,"repeated":1196,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":156},
+          {"good":37200,"bad":0,"repeated":1200,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":151},
+          {"good":37200,"bad":0,"repeated":1200,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":164},
+          {"good":37200,"bad":0,"repeated":1200,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":160},
+          {"good":37136,"bad":0,"repeated":1136,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":157},
+          {"good":37200,"bad":0,"repeated":1200,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":165},
+          {"good":37089,"bad":0,"repeated":1089,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":156},
+          {"good":37200,"bad":0,"repeated":1200,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":36000,"overflow":0,"pointsPainted":300,"pending":0,"raster":[420,330],"dpr":1,"p95UpperMs":156}
+        ]
+      }
+    ]
+  }
+}

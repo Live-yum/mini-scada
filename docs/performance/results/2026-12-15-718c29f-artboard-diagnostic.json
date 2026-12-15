@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-15",
+  "revision": "718c29fa87cafd6dbeabfca29326bfc6f0b71f9b",
+  "serviceSHA256": "3354c8a72fe1e21b3642ebd5acf89e03f98da136ff3647b61b2933511b40713d",
+  "spec": "web/e2e/specs/runtime-3000-browser-rehearsal.spec.ts",
+  "original": {
+    "exitCode": 1,
+    "configuredSeconds": 30,
+    "expectedRaster": [
+      420,
+      330
+    ],
+    "failedAssertion": "per-client coverage",
+    "recoveryStepsExecuted": false,
+    "coverage": [
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9273,"bad":0,"repeated":273,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9223,"bad":0,"repeated":223,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300},
+      {"raster":[392,292],"hidden":false,"marker":[62,85,141,255],"good":9300,"bad":0,"repeated":300,"unexpected":0,"invalidClock":0,"overwritten":8700,"painted":0,"overflow":0,"pointsPainted":0,"pending":300}
+    ]
+  },
+  "diagnostic": {
+    "exitCode": 0,
+    "temporaryFixtureOnly": true,
+    "change": "Prepend this non-binding rectangle to the scene objects. Leave the pixel probes, coverage and recovery assertions unchanged.",
+    "object": {
+      "id": "artboard",
+      "type": "rect",
+      "layerId": "main",
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "geometry": {
+        "width": 420,
+        "height": 330
+      },
+      "style": {
+        "fill": "#ffffff"
+      }
+    },
+    "result": {
+      "scope": "isolated-short-rehearsal-not-formal-perf",
+      "configuredSeconds": 30,
+      "measuredMs": 30271,
+      "clients": 10,
+      "perClient": 300,
+      "totalPoints": 3000,
+      "cadenceMs": 1000,
+      "browser": "160.0.8195.19",
+      "painted": 87741,
+      "pointCoverage": 3000,
+      "good": 93000,
+      "bad": 0,
+      "repeated": 5259,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "superseded": 0,
+      "pendingAtEnd": 0,
+      "overflow": 0,
+      "collectorToPixelP95UpperMs": 162,
+      "stopToPlaceholdersMs": 130,
+      "restartToPixelsMs": 249,
+      "browserOfflineToPlaceholdersMs": 138,
+      "browserOnlineToPixelsMs": 155,
+      "perClientMetrics": [
+        {"good":9300,"bad":0,"repeated":529,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8771,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":162},
+        {"good":9300,"bad":0,"repeated":521,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8779,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":164},
+        {"good":9300,"bad":0,"repeated":529,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8771,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":157},
+        {"good":9300,"bad":0,"repeated":534,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8766,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":166},
+        {"good":9300,"bad":0,"repeated":524,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8776,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":160},
+        {"good":9300,"bad":0,"repeated":525,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8775,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":158},
+        {"good":9300,"bad":0,"repeated":524,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8776,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":169},
+        {"good":9300,"bad":0,"repeated":514,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8786,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":167},
+        {"good":9300,"bad":0,"repeated":532,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8768,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":156},
+        {"good":9300,"bad":0,"repeated":527,"unexpected":0,"invalidClock":0,"overwritten":0,"painted":8773,"overflow":0,"pointsPainted":300,"pending":0,"p95UpperMs":159}
+      ]
+    }
+  }
+}
