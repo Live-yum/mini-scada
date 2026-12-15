@@ -75,8 +75,8 @@ class Client:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
-            if self.csrf:
-                headers["X-CSRF-Token"] = self.csrf
+        if self.csrf and (body is not None or method not in (None, "GET", "HEAD")):
+            headers["X-CSRF-Token"] = self.csrf
         request = urllib.request.Request(self.base + "/api/v1" + path, data=data, headers=headers, method=method)
         try:
             with self.opener.open(request, timeout=timeout) as response:
