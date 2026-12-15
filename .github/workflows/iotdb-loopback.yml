@@ -8,6 +8,7 @@ on:
       - 'tools/acceptance/iotdb_loopback.sh'
       - 'internal/historian/iotdb_fault_test.go'
       - 'internal/historian/outbox.go'
+      - 'internal/historian/sampler.go'
       - 'internal/historian/events.go'
       - 'internal/transport/sample_contract*_test.go'
 
