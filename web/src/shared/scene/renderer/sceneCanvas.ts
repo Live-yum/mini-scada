@@ -407,12 +407,34 @@ export function applySceneModelChanges(target: unknown, engine: unknown, model: 
  return applyRuntimeObjectPatch(target,engine,{objectIds:Array.isArray(changedIds)?changedIds:[],shapeById:byId},()=>model.shapes,scale,onPoint,images,state)
 }
 
+// An unchanged, fully visible grid has no node, animation or ordering work.
+// Check the entire precondition *before* touching the engine. The ordinary
+// spec and update functions still own every property, transform and event.
+function stableRectangleGrid(model: SceneModel, state: SceneState): boolean {
+ const shapes=model.shapes,order=sceneOrder(state)
+ if(shapes.length<5000||order.length!==shapes.length||state.nodes.size!==shapes.length||
+    state.blink.size||state.flow.size||state.spin.size)return false
+ for(let i=0;i<shapes.length;i++){
+  const s=shapes[i]
+  if(s.type!=='rect'||s.level!==null||s.blink||s.spin||s.flow||!s.visible||s.id!==order[i])return false
+  const node=state.nodes.get(s.id)
+  if(!node||node.id!==s.id||node.type!=='rect'||node.kind!=='rect'||node.levelActive)return false
+ }
+ return true
+}
+
 // 增量更新：按 objectId 匹配已有节点，就地更新属性；新增图元创建，删除图元 remove。
 // drawScene 用一份全新 state 走同一套逻辑，因此全量与增量的图元属性完全一致。
 export function applySceneModel(target: unknown, engine: unknown, model: SceneModel, scale: number, onPoint?: PointHandler, images: Record<string, string> = {}, state: SceneState = createSceneState()): { blinkShapes: BlinkShape[]; flowShapes: FlowShape[] } {
  if(!Number.isFinite(scale)||scale<=0)throw Error('invalid canvas scale')
  const canvasTarget = target as CanvasTarget, canvasEngine = engine as CanvasEngine
  const interactive=typeof onPoint==='function',callback=interactive?onPoint:undefined
+ if(stableRectangleGrid(model,state)){
+  for(const s of model.shapes){
+   updateNode(canvasEngine,state.nodes.get(s.id)!,shapeSpec(s,scale,interactive,images),callback,state.taps)
+  }
+  return {blinkShapes:[],flowShapes:[]}
+ }
  const specs=new Map<string, ShapeSpec>(),occurrences=new Map<string, number>()
  for(const s of model.shapes){
   if(!s.visible)continue
