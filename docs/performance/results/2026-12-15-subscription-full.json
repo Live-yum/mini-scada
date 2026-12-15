@@ -1,0 +1,762 @@
+{
+  "collectorAndDriversAt": "f051b4319917f1b50aa10fbe07757cd01a1fa583",
+  "linuxAmd64Go": "1.23.4",
+  "sha256": "1ac0e50647bd20b931e1adc408e8fab45dbc3b3ffa69f6cac328af72196a67b5",
+  "GOMAXPROCS": 3,
+  "links": 5,
+  "points": 500,
+  "cadenceMs": 250,
+  "seconds": [
+    60,
+    300,
+    300,
+    120
+  ],
+  "variant": "subscribe",
+  "runs": [
+    {
+      "round": 1,
+      "concurrentBrowserDiagnostics": true,
+      "elapsedSeconds": 781.42,
+      "httpP95Ratio": 1.002,
+      "httpMaxGapMs": 362.003903,
+      "freshPoints": 500,
+      "close": "9.448298ms",
+      "baseline": {
+        "mix00/modbus_tcp": {
+          "good": 119501,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.600946ms",
+          "p95": "252.794768ms",
+          "maxSilence": "359.056367ms",
+          "requests": 4452,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix01/modbus_tcp": {
+          "good": 119508,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.611464ms",
+          "p95": "252.950792ms",
+          "maxSilence": "358.851747ms",
+          "requests": 2848,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "4m59.283547555s",
+          "requests": 30100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 119449,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1194,
+          "p50": "250.632162ms",
+          "p95": "252.504314ms",
+          "maxSilence": "418.542598ms",
+          "requests": 119449,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 120000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1199,
+          "p50": "250.003361ms",
+          "p95": "251.179837ms",
+          "maxSilence": "377.642659ms",
+          "requests": 1200,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 29102048,
+        "goroutines": 40,
+        "cpuTicks": [
+          3446,
+          1307
+        ],
+        "rssKiB": 61872,
+        "fd": 17,
+        "sockets": 11
+      },
+      "fault": {
+        "mix00/modbus_tcp": {
+          "good": 0,
+          "bad": 38963,
+          "coverage": 0,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "5m0.001152805s",
+          "requests": 1955,
+          "withheld": 1955,
+          "transitions": 1,
+          "reconnecting": 1
+        },
+        "mix01/modbus_tcp": {
+          "good": 116590,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1165,
+          "p50": "250.672053ms",
+          "p95": "401.711566ms",
+          "maxSilence": "457.5102ms",
+          "requests": 3759,
+          "withheld": 752,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "4m59.286313198s",
+          "requests": 30100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 119496,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.641236ms",
+          "p95": "253.071081ms",
+          "maxSilence": "362.003903ms",
+          "requests": 119496,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 120000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1199,
+          "p50": "249.993459ms",
+          "p95": "252.055832ms",
+          "maxSilence": "307.496682ms",
+          "requests": 1200,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 27731488,
+        "goroutines": 42,
+        "cpuTicks": [
+          6233,
+          2369
+        ],
+        "rssKiB": 61756,
+        "fd": 21,
+        "sockets": 15
+      },
+      "recovery": {
+        "mix00/modbus_tcp": {
+          "good": 47800,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 477,
+          "p50": "250.641078ms",
+          "p95": "252.484752ms",
+          "maxSilence": "299.274654ms",
+          "requests": 2080,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix01/modbus_tcp": {
+          "good": 47815,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 477,
+          "p50": "250.666906ms",
+          "p95": "252.077886ms",
+          "maxSilence": "312.627444ms",
+          "requests": 2366,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "1m59.026799291s",
+          "requests": 12100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 47843,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 478,
+          "p50": "250.658884ms",
+          "p95": "253.011392ms",
+          "maxSilence": "347.024226ms",
+          "requests": 47843,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 48000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 479,
+          "p50": "249.980285ms",
+          "p95": "251.180306ms",
+          "maxSilence": "304.894132ms",
+          "requests": 480,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 19883976,
+        "goroutines": 40,
+        "cpuTicks": [
+          7530,
+          2836
+        ],
+        "rssKiB": 62068,
+        "fd": 17,
+        "sockets": 11
+      },
+      "closed": {
+        "heapBytes": 20196920,
+        "goroutines": 14,
+        "cpuTicks": [
+          7530,
+          2836
+        ],
+        "rssKiB": 62408,
+        "fd": 14,
+        "sockets": 8
+      }
+    },
+    {
+      "round": 2,
+      "concurrentBrowserDiagnostics": false,
+      "elapsedSeconds": 781.36,
+      "httpP95Ratio": 0.998,
+      "httpMaxGapMs": 299.66136,
+      "freshPoints": 500,
+      "close": "1.309238ms",
+      "baseline": {
+        "mix00/modbus_tcp": {
+          "good": 119600,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.607799ms",
+          "p95": "252.41472ms",
+          "maxSilence": "317.69057ms",
+          "requests": 1781,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix01/modbus_tcp": {
+          "good": 119600,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.607904ms",
+          "p95": "252.165332ms",
+          "maxSilence": "316.776217ms",
+          "requests": 2314,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "4m59.281395311s",
+          "requests": 30100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 119600,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.606233ms",
+          "p95": "251.959533ms",
+          "maxSilence": "345.908889ms",
+          "requests": 119600,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 120000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1199,
+          "p50": "249.994757ms",
+          "p95": "250.910888ms",
+          "maxSilence": "280.030594ms",
+          "requests": 1200,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 29360064,
+        "goroutines": 40,
+        "cpuTicks": [
+          2418,
+          996
+        ],
+        "rssKiB": 67300,
+        "fd": 17,
+        "sockets": 11
+      },
+      "fault": {
+        "mix00/modbus_tcp": {
+          "good": 0,
+          "bad": 39120,
+          "coverage": 0,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "5m0.00038354s",
+          "requests": 1961,
+          "withheld": 1961,
+          "transitions": 1,
+          "reconnecting": 1
+        },
+        "mix01/modbus_tcp": {
+          "good": 118986,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1190,
+          "p50": "250.651662ms",
+          "p95": "401.793621ms",
+          "maxSilence": "441.399542ms",
+          "requests": 4595,
+          "withheld": 919,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "4m59.283787078s",
+          "requests": 30100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 119600,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.646602ms",
+          "p95": "251.336582ms",
+          "maxSilence": "299.66136ms",
+          "requests": 119600,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 120000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1199,
+          "p50": "250.008119ms",
+          "p95": "250.857884ms",
+          "maxSilence": "271.212312ms",
+          "requests": 1200,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 20052808,
+        "goroutines": 41,
+        "cpuTicks": [
+          4359,
+          2006
+        ],
+        "rssKiB": 65892,
+        "fd": 19,
+        "sockets": 13
+      },
+      "recovery": {
+        "mix00/modbus_tcp": {
+          "good": 47900,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 478,
+          "p50": "250.614578ms",
+          "p95": "252.059169ms",
+          "maxSilence": "329.144559ms",
+          "requests": 721,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix01/modbus_tcp": {
+          "good": 47865,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 477,
+          "p50": "250.624476ms",
+          "p95": "251.208753ms",
+          "maxSilence": "282.781743ms",
+          "requests": 1443,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 200,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1,
+          "p50": "987.096364ms",
+          "p95": "987.096364ms",
+          "maxSilence": "1m59.010503247s",
+          "requests": 12100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 47890,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 478,
+          "p50": "250.606303ms",
+          "p95": "251.287459ms",
+          "maxSilence": "297.21258ms",
+          "requests": 47890,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 48000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 479,
+          "p50": "250.01285ms",
+          "p95": "250.999273ms",
+          "maxSilence": "258.870862ms",
+          "requests": 480,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 31697240,
+        "goroutines": 40,
+        "cpuTicks": [
+          5188,
+          2399
+        ],
+        "rssKiB": 65556,
+        "fd": 17,
+        "sockets": 11
+      },
+      "closed": {
+        "heapBytes": 32008936,
+        "goroutines": 18,
+        "cpuTicks": [
+          5188,
+          2399
+        ],
+        "rssKiB": 65844,
+        "fd": 14,
+        "sockets": 8
+      }
+    },
+    {
+      "round": 3,
+      "concurrentBrowserDiagnostics": false,
+      "elapsedSeconds": 781.36,
+      "httpP95Ratio": 1,
+      "httpMaxGapMs": 344.818126,
+      "freshPoints": 500,
+      "close": "742.657µs",
+      "baseline": {
+        "mix00/modbus_tcp": {
+          "good": 119600,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.636042ms",
+          "p95": "251.439814ms",
+          "maxSilence": "292.67729ms",
+          "requests": 4187,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix01/modbus_tcp": {
+          "good": 119600,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.632329ms",
+          "p95": "251.416578ms",
+          "maxSilence": "298.403895ms",
+          "requests": 4936,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "4m59.25686771s",
+          "requests": 30100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 119600,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1195,
+          "p50": "250.624564ms",
+          "p95": "251.306489ms",
+          "maxSilence": "318.873402ms",
+          "requests": 119600,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 120000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1199,
+          "p50": "249.998276ms",
+          "p95": "250.825279ms",
+          "maxSilence": "265.308759ms",
+          "requests": 1200,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 28183696,
+        "goroutines": 40,
+        "cpuTicks": [
+          2655,
+          1199
+        ],
+        "rssKiB": 68152,
+        "fd": 17,
+        "sockets": 11
+      },
+      "fault": {
+        "mix00/modbus_tcp": {
+          "good": 0,
+          "bad": 39151,
+          "coverage": 0,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "5m0.000978325s",
+          "requests": 1961,
+          "withheld": 1961,
+          "transitions": 1,
+          "reconnecting": 1
+        },
+        "mix01/modbus_tcp": {
+          "good": 118893,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1189,
+          "p50": "250.739243ms",
+          "p95": "401.993555ms",
+          "maxSilence": "412.213609ms",
+          "requests": 3335,
+          "withheld": 667,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "4m59.259285591s",
+          "requests": 30100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 119620,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1196,
+          "p50": "250.597251ms",
+          "p95": "251.319945ms",
+          "maxSilence": "344.818126ms",
+          "requests": 119620,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 120000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 1199,
+          "p50": "250.007029ms",
+          "p95": "250.785561ms",
+          "maxSilence": "263.319288ms",
+          "requests": 1200,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 27946136,
+        "goroutines": 42,
+        "cpuTicks": [
+          4719,
+          2185
+        ],
+        "rssKiB": 67624,
+        "fd": 21,
+        "sockets": 15
+      },
+      "recovery": {
+        "mix00/modbus_tcp": {
+          "good": 47773,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 477,
+          "p50": "250.581752ms",
+          "p95": "253.173029ms",
+          "maxSilence": "324.619606ms",
+          "requests": 976,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix01/modbus_tcp": {
+          "good": 47800,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 477,
+          "p50": "250.652362ms",
+          "p95": "251.766271ms",
+          "maxSilence": "323.268799ms",
+          "requests": 1770,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix02/opcua": {
+          "good": 100,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 0,
+          "p50": "0s",
+          "p95": "0s",
+          "maxSilence": "1m59.014488856s",
+          "requests": 12100,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix03/http": {
+          "good": 47832,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 477,
+          "p50": "250.622709ms",
+          "p95": "252.772589ms",
+          "maxSilence": "385.395232ms",
+          "requests": 47832,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "mix04/mqtt": {
+          "good": 48000,
+          "bad": 0,
+          "coverage": 100,
+          "gaps": 479,
+          "p50": "250.014689ms",
+          "p95": "250.854737ms",
+          "maxSilence": "280.856829ms",
+          "requests": 480,
+          "withheld": 0,
+          "transitions": 0,
+          "reconnecting": 0
+        },
+        "heapBytes": 29447048,
+        "goroutines": 40,
+        "cpuTicks": [
+          5745,
+          2640
+        ],
+        "rssKiB": 66320,
+        "fd": 17,
+        "sockets": 11
+      },
+      "closed": {
+        "heapBytes": 29758864,
+        "goroutines": 14,
+        "cpuTicks": [
+          5745,
+          2640
+        ],
+        "rssKiB": 66604,
+        "fd": 14,
+        "sockets": 8
+      }
+    }
+  ]
+}

@@ -80,3 +80,26 @@ mixed-full 为基线，candidate-full 为改动后。故障路的改善是不同
 | 100 / 50,000 | 1.725 / 28 | 1.127 / 0 |
 
 短窗样本少，不能判断专机上是否存在同样退化，更不能将测试程序退出成功视为延迟通过。下一轮在独占环境拆分 I/O、锁等待、调度和下游积压；另测完整订阅时窗、RTU 混合、重连及长期资源趋势。
+
+## M1：订阅组合的三个完整窗口
+
+[分阶段计数](results/2026-12-15-subscription-full.json) · [协议说明](../verification/mixed-protocol-isolation.md)。2026-12-15，Linux amd64 / Xeon Platinum 8573C / Go 1.23.4 / GOMAXPROCS=3。逐文件核对 `f051b43` 的采集器、驱动和 go.mod/go.sum 共 91 个路径一致；测试程序 SHA-256 `1ac0e50647bd20b931e1adc408e8fab45dbc3b3ffa69f6cac328af72196a67b5`。没有包括后续 OPC UA 重连修正、独立重启用例和调度器试验。
+
+每轮在新进程用 5 条回环连接 × 100 点，计划周期 250 ms，预热 60 s、对照 300 s、故障 300 s、恢复 120 s。Modbus TCP 一条全不响应、另一条每 5 次不响应一次；健康侧为 OPC UA 订阅、HTTP JSON 轮询与 MQTT。第一轮与低优先级浏览器诊断和开发检查有重叠，第二、三轮未并跑其他负载实验；非专机证据。
+
+| 轮次 | HTTP 对照 / 故障 P95 ms | 比值 | HTTP 故障最大空窗 ms | 间歇 Modbus 最大空窗 ms | 恢复新值 | 关闭 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 252.504 / 253.071 | 1.002 | 362.004 | 457.510 | 500/500 | 9.448 |
+| 2 | 251.960 / 251.337 | 0.998 | 299.661 | 441.400 | 500/500 | 1.309 |
+| 3 | 251.306 / 251.320 | 1.000 | 344.818 | 412.214 | 500/500 | 0.743 |
+
+健康轮询的 P95 取首点，最大空窗取该连接所有点，三个故障窗口均未超过 1.20 倍或触及 750 ms。订阅不是轮询，不将 OPC UA 常值未重复推送解释成丢失；各故障窗 OPC UA 和 MQTT 均覆盖 100/100，MQTT 每轮 120,000 条 Good。统计中的 `requests`、`transitions` 与 `reconnecting` 是测试观察口径，不是线缆报文数。采集器关闭时回环模拟端尚在运行，三轮进程快照均有 14 个文件描述符、8 个 socket，不等于已证明进程退出后零泄漏。
+
+```sh
+go test -c -trimpath -o verification/collector-bench ./internal/collector
+for i in 1 2 3; do
+  (cd internal/collector && GOMAXPROCS=3 MINISCADA_MIXED_SMOKE=full \
+    MINISCADA_MIXED_VARIANT=subscribe MINISCADA_MIXED_LINKS=5 MINISCADA_MIXED_POINTS=500 \
+    ../../verification/collector-bench -test.run '^TestMixedProtocolIsolation$' -test.count=1 -test.timeout=17m -test.v)
+done
+```

@@ -830,7 +830,7 @@ func (m *Manager) run(ctx context.Context, c config, generation uint64) {
 		}
 	}
 	var fallback modbusFallbackBudget
-	next := make(map[string]time.Time, len(c.Points))
+	schedule := pollSchedule{next: make(map[string]time.Time, len(c.Points))}
 	cfg := modbus.Config{Host: c.Options.Host, Port: c.Options.Port, Timeout: time.Duration(c.Options.TimeoutMS) * time.Millisecond}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 3 * time.Second
@@ -839,29 +839,7 @@ func (m *Manager) run(ctx context.Context, c config, generation uint64) {
 		if ctx.Err() != nil {
 			return
 		}
-		earliest := time.Now().Add(time.Hour)
-		due := make([]point, 0, len(c.Points))
-		for _, p := range c.Points {
-			if ctx.Err() != nil {
-				return
-			}
-			now := time.Now()
-			if d := next[p.ID]; d.After(now) {
-				if d.Before(earliest) {
-					earliest = d
-				}
-				continue
-			}
-			interval := time.Duration(p.ScanMS) * time.Millisecond
-			if interval <= 0 {
-				interval = time.Second
-			}
-			next[p.ID] = now.Add(interval)
-			due = append(due, p)
-			if next[p.ID].Before(earliest) {
-				earliest = next[p.ID]
-			}
-		}
+		due, earliest := schedule.ready(ctx, c.Points, time.Now)
 		if len(due) > 0 {
 			if c.Protocol == "modbus_tcp" || c.Protocol == "modbus_rtu" {
 				m.readModbusDue(ctx, c, cfg, generation, due, &fallback)
