@@ -202,6 +202,32 @@ func TestModbusBlockFailureFallsBackPerPoint(t *testing.T) {
 	t.Fatal("failing neighbour did not become bad")
 }
 
+func TestSortedModbusRegisterGroups(t *testing.T) {
+	groups := map[modbusRegisterGroup][]point{
+		{unit: 2, area: "holding"}: {},
+		{unit: 1, area: "input"}: {},
+		{unit: 1, area: "holding"}: {},
+		{unit: 2, area: "input"}: {},
+	}
+	want := []modbusRegisterGroup{
+		{unit: 1, area: "holding"},
+		{unit: 1, area: "input"},
+		{unit: 2, area: "holding"},
+		{unit: 2, area: "input"},
+	}
+	for attempt := 0; attempt < 20; attempt++ {
+		got := sortedModbusRegisterGroups(groups)
+		if len(got) != len(want) {
+			t.Fatalf("group count = %d, want %d", len(got), len(want))
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("group order = %v, want %v", got, want)
+			}
+		}
+	}
+}
+
 func TestExpectedModbusPointType(t *testing.T) {
 	cases := []struct {
 		source, want string
