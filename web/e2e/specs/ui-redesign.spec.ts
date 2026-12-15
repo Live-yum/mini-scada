@@ -35,7 +35,8 @@ async function api(base: string, cookie: string, csrf: string, path: string, bod
 }
 
 // —— 迁移后的数据命名（源名 → 带前缀名；断言针对迁移后的数据）——
-const PREFIX = 'ui-redesign-'
+// A worker restart after an unrelated failure re-runs beforeAll on the same server.
+const PREFIX = `ui-redesign-${process.env.TEST_WORKER_INDEX ?? '0'}-`
 // ui_redesign_acceptance.seed：连接/3 测点/画面（slug: acceptance-screen）
 const ACC_CONN_NAME = PREFIX + '验收仿真连接'
 const ACC_POINT_CODES = [PREFIX + 'ACC.01', PREFIX + 'ACC.02', PREFIX + 'ACC.03']
@@ -115,18 +116,25 @@ async function openAccConnectionDetail(page: Page) {
   return runtime
 }
 
-/** 进入预置画面的组态编辑器并制造未保存态（点“矩形”图元）。 */
-async function openAccEditorDirty(page: Page) {
-  const runtime = await gotoAdmin(page, '/#/screens')
-  await page.locator('.card', { hasText: ACC_SCREEN_NAME }).first()
-    .locator('.card-actions button', { hasText: '编辑草稿' }).click()
+/** 查询精确标识，而非假定测试创建的画面仍在第一页。 */
+async function openAccEditor(page: Page) {
+  await gotoAdmin(page, '/#/screens')
+  await page.getByRole('searchbox', {name:'搜索画面名称或标识'}).fill(ACC_SCREEN_SLUG)
+  const card = page.getByRole('article').filter({hasText:ACC_SCREEN_SLUG})
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText(ACC_SCREEN_NAME)
+  await card.getByRole('button',{name:'编辑草稿',exact:true}).click()
   await page.waitForURL('**/#/screens/*/edit', { timeout: 15_000 })
-  await page.locator('.scene-editor').waitFor({ state: 'visible', timeout: 15_000 })
-  await page.waitForTimeout(500)
-  await page.click('.editor-tools button:has-text("矩形")')
+  await expect(page.locator('.scene-editor')).toBeVisible()
+}
+
+/** 禁用自动保存，明确构造离开保护所需的未保存态。 */
+async function openAccEditorDirty(page: Page) {
+  await openAccEditor(page)
+  await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
+  await page.locator('.editor-tools').getByRole('button',{name:'矩形',exact:true}).click()
   await page.locator('.placement-overlay').click()
-  await page.waitForTimeout(300)
-  return runtime
+  await expect(page.locator('.toolbar .editor-state')).toHaveText('未保存 · 已发布')
 }
 
 /** 发布画面（draft → publish），与两个源脚本的 seed 内联流程一致。 */
@@ -287,12 +295,7 @@ test.describe('ui redesign acceptance', () => {
 
   test('editor-route', async ({ page }) => {
     const errors = watchPageErrors(page)
-    await gotoAdmin(page, '/#/screens')
-    await page.locator('.card', { hasText: ACC_SCREEN_NAME }).first()
-      .locator('.card-actions button', { hasText: '编辑草稿' }).click()
-    await page.waitForURL('**/#/screens/*/edit', { timeout: 15_000 })
-    await page.locator('.scene-editor').waitFor({ state: 'visible', timeout: 15_000 })
-    await page.waitForTimeout(500)
+    await openAccEditor(page)
     await expect(page.url(), '编辑草稿应进入独立编辑路由').toContain('#/screens/' + accScreenId + '/edit')
     await expect(errors.join(''), '不应有页面异常').toBe('')
   })
@@ -300,7 +303,7 @@ test.describe('ui redesign acceptance', () => {
   test('editor-topbar', async ({ page }) => {
     const errors = watchPageErrors(page)
     await openAccEditorDirty(page)
-    await expect(await page.locator('text=返回画面管理').count(), '编辑器应有返回画面管理入口').toBeGreaterThan(0)
+    await expect(page.getByRole('link',{name:'返回画面管理'}), '编辑器应有返回画面管理入口').toBeVisible()
     await expect(errors.join(''), '不应有页面异常').toBe('')
   })
 
@@ -323,7 +326,7 @@ test.describe('ui redesign acceptance', () => {
     await openAccEditorDirty(page)
     let dialogSeen = 0
     page.once('dialog', dialog => { dialogSeen++; void dialog.dismiss() })
-    await page.click('a:has-text("返回画面管理")')
+    await page.getByRole('link',{name:'返回画面管理'}).click()
     await page.waitForTimeout(400)
     await expect(dialogSeen, '离开编辑器应弹出未保存确认框').toBe(1)
     await expect(page.url(), '确认框取消后应停留在编辑器').toContain('/edit')
@@ -335,10 +338,10 @@ test.describe('ui redesign acceptance', () => {
     await openAccEditorDirty(page)
     let dialogSeen = 0
     page.once('dialog', dialog => { dialogSeen++; void dialog.accept() })
-    await page.click('a:has-text("返回画面管理")')
-    await page.waitForTimeout(600)
+    await page.getByRole('link',{name:'返回画面管理'}).click()
+    await page.waitForURL('**/#/screens')
     await expect(dialogSeen, '离开编辑器应弹出未保存确认框').toBe(1)
-    await expect(page.url(), '确认框接受后应返回画面管理').toContain('#/screens')
+    expect(new URL(page.url()).hash, '确认框接受后应返回画面管理').toBe('#/screens')
     await expect(errors.join(''), '不应有页面异常').toBe('')
   })
 

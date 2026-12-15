@@ -284,10 +284,16 @@ test('鼠标长按平移、触控板滚动、双指缩放、复位和全屏保�
  await page.keyboard.down('Control')
  for(let i=0;i<5;i++)await page.mouse.wheel(0,100)
  await page.keyboard.up('Control')
+ // Chromium may expose transformed corners as float32 coordinates (e.g.
+ // x=210.000015 instead of 210). Require the original zoom and all four
+ // edges within 1/4096 CSS px, far below even one raster pixel.
+ await expect.poll(async()=>Number(await view.getAttribute('data-zoom'))).toBeCloseTo(1,9)
  await expect.poll(async()=>{
   const home=(await canvas.boundingBox())!
-  return [home.x,home.y,home.width,home.height]
- }).toEqual([moved.x,moved.y,moved.width,moved.height])
+  return Math.max(Math.abs(home.x-moved.x),Math.abs(home.y-moved.y),
+   Math.abs(home.x+home.width-(moved.x+moved.width)),
+   Math.abs(home.y+home.height-(moved.y+moved.height)))
+ }).toBeLessThan(1/4096)
  await controls.getByText('适配').click()
  await expect.poll(async()=>Math.round((await canvas.boundingBox())!.x)).toBe(Math.round(before!.x))
  await page.mouse.move(540,350)

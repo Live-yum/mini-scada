@@ -94,6 +94,7 @@ jobs:
           npm run e2e -- --project=${{ matrix.project }}
           e2e/specs/alarm-admin.spec.ts
           e2e/specs/appearance.spec.ts
+          e2e/specs/candidate-mapping.spec.ts
           e2e/specs/alarm-active-overview.spec.ts
           e2e/specs/alarm-lifecycle.spec.ts
           e2e/specs/catalog-fan-rotor.spec.ts
@@ -104,6 +105,8 @@ jobs:
           e2e/specs/editor-clipboard-increment.spec.ts
           e2e/specs/editor-layer-increment.spec.ts
           e2e/specs/editor-shortcuts.spec.ts
+          e2e/specs/inspector-color-rules.spec.ts
+          e2e/specs/editor-workbench-compact-copy.spec.ts
           e2e/specs/editor-reusable-templates.spec.ts
           e2e/specs/editor-grid-snap.spec.ts
           e2e/specs/editor-object-depth-delta.spec.ts
@@ -135,4 +138,5 @@ jobs:
           e2e/specs/editor-deep-link-deferred-catalog.spec.ts
           e2e/specs/editor-layer-object-tree.spec.ts
           e2e/specs/runtime-clean.spec.ts
+          e2e/specs/text-alignment-rendering.spec.ts
           e2e/specs/offline-font-and-canvas-properties.spec.ts
