@@ -1020,67 +1020,86 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 		_, result := m.readModbusOne(ctx, c, cfg, generation, p)
 		accumulate(result)
 	}
-	for _, key := range sortedModbusRegisterGroups(groups) {
-		points := groups[key]
-		for _, block := range mergeRegisterBlocks(points) {
+	type pendingModbusBlock struct {
+		key   modbusRegisterGroup
+		block modbusBlock
+	}
+	var deferred []pendingModbusBlock
+	readBlock := func(key modbusRegisterGroup, block modbusBlock, firstPass bool) {
+		if ctx.Err() != nil {
+			return
+		}
+		regs, result, err := readModbusBlock(ctx, c, cfg, key.unit, key.area, block.start, block.count)
+		accumulate(result)
+		if firstPass && c.Protocol == "modbus_tcp" && len(block.points) > 1 &&
+			ctx.Err() == nil && modbus.IsTCPRequestTimeout(err) {
+			// Probe the rest of the due blocks before spending the retry
+			// and point-fallback time on this silent range.
+			deferred = append(deferred, pendingModbusBlock{key, block})
+			return
+		}
+		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
-			regs, result, err := readModbusBlock(ctx, c, cfg, key.unit, key.area, block.start, block.count)
-			accumulate(result)
-			// A dropped reply does not show that any individual address is
-			// invalid. Try the same read once before expanding a transient
-			// timeout into many requests. Keep the legacy per-point fallback
-			// for devices that repeatedly fail to answer merged reads.
-			if c.Protocol == "modbus_tcp" && len(block.points) > 1 &&
-				ctx.Err() == nil && modbus.IsTCPRequestTimeout(err) {
-				regs, result, err = readModbusBlock(ctx, c, cfg, key.unit, key.area, block.start, block.count)
+			// Fall back so one rejected address does not mark its
+			// neighbours bad, but stop after a few consecutive failures:
+			// a dead link must not multiply its timeout by every point.
+			failures := 0
+			for i, p := range block.points {
+				if ctx.Err() != nil {
+					return
+				}
+				if failures >= 3 {
+					for _, rest := range block.points[i:] {
+						m.publishConverted(c, generation, rest, modbus.Sample{}, fmt.Errorf("batch fallback aborted"))
+					}
+					break
+				}
+				ok, result := m.readModbusOne(ctx, c, cfg, generation, p)
 				accumulate(result)
-			}
-			if err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				// Fall back so one rejected address does not mark its
-				// neighbours bad, but stop after a few consecutive failures:
-				// a dead link must not multiply its timeout by every point.
-				failures := 0
-				for i, p := range block.points {
-					if ctx.Err() != nil {
-						return
-					}
-					if failures >= 3 {
-						for _, rest := range block.points[i:] {
-							m.publishConverted(c, generation, rest, modbus.Sample{}, fmt.Errorf("batch fallback aborted"))
-						}
-						break
-					}
-					ok, result := m.readModbusOne(ctx, c, cfg, generation, p)
-					accumulate(result)
-					if ok {
-						failures = 0
-					} else {
-						failures++
-					}
-				}
-				continue
-			}
-			for _, p := range block.points {
-				if ctx.Err() != nil {
-					return
-				}
-				offset := int(p.Source.Address) - int(block.start)
-				count := int(modbus.RegistersForType(p.Source.Type))
-				sample := modbus.Sample{Received: time.Now().UTC()}
-				var decodeErr error
-				if offset < 0 || offset+count > len(regs) {
-					decodeErr = fmt.Errorf("batch slice out of range")
+				if ok {
+					failures = 0
 				} else {
-					sample.Value, decodeErr = modbus.DecodeValue(regs[offset:offset+count], p.Source)
+					failures++
 				}
-				m.publishConverted(c, generation, p, sample, decodeErr)
 			}
+			return
 		}
+		for _, p := range block.points {
+			if ctx.Err() != nil {
+				return
+			}
+			offset := int(p.Source.Address) - int(block.start)
+			count := int(modbus.RegistersForType(p.Source.Type))
+			sample := modbus.Sample{Received: time.Now().UTC()}
+			var decodeErr error
+			if offset < 0 || offset+count > len(regs) {
+				decodeErr = fmt.Errorf("batch slice out of range")
+			} else {
+				sample.Value, decodeErr = modbus.DecodeValue(regs[offset:offset+count], p.Source)
+			}
+			m.publishConverted(c, generation, p, sample, decodeErr)
+		}
+	}
+	for _, key := range sortedModbusRegisterGroups(groups) {
+		if ctx.Err() != nil {
+			return
+		}
+		for _, block := range mergeRegisterBlocks(groups[key]) {
+			if ctx.Err() != nil {
+				return
+			}
+			readBlock(key, block, true)
+		}
+	}
+	// Preserve one retry per timed-out block in original order. If the retry
+	// fails, readBlock performs the existing per-point fallback.
+	for _, pending := range deferred {
+		if ctx.Err() != nil {
+			return
+		}
+		readBlock(pending.key, pending.block, false)
 	}
 }
 

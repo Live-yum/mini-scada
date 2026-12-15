@@ -63,8 +63,8 @@ observe:
 			t.Fatal("healthy unit never reached")
 		}
 	}
-	if blocks < 2 {
-		t.Fatalf("expected two silent ranges before healthy unit; got %d block requests", blocks)
+	if blocks != 2 || singles != 0 {
+		t.Fatalf("want one probe per silent range and no fallback before healthy unit; got %d block and %d single requests", blocks, singles)
 	}
 	t.Logf("healthy unit reached after %d silent block and %d silent single requests in %v", blocks, singles, time.Since(first))
 	waitForValue(t, m, healthy, int32(100))
