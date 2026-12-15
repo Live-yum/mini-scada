@@ -69,21 +69,34 @@ async function measure({changed,count}){
  const host=document.querySelector('#app')
  const scene=window.mountScene(doc,Object.fromEntries(ids.map(id=>[id,sample(0)])))
  let original
- const verify=()=>{
+ const verify=(marker=-1)=>{
   const canvas=host.querySelector('canvas')
   if(!canvas)return false
   if(original&&canvas!==original)throw Error('canvas replaced')
   if(canvas.width!==1000*ratio||canvas.height!==500*ratio)throw Error('unexpected raster '+canvas.width+' x '+canvas.height)
-  const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+  const ctx=canvas.getContext('2d')
+  if(marker>=0){
+   // Do not allocate a 2 MB readback for every unsuccessful wait. Only the
+   // changed marker is polled. Both arms read the full raster exactly once
+   // per batch. A correct marker with a torn frame is a hard failure.
+   const x=((marker%100)*10+4)*ratio,y=(Math.floor(marker/100)*10+4)*ratio
+   const pixel=ctx.getImageData(x,y,1,1).data,color=colors[phases[marker]]
+   if(pixel[0]!==color[0]||pixel[1]!==color[1]||pixel[2]!==color[2]||pixel[3]!==255)return false
+  }
+  const data=ctx.getImageData(0,0,canvas.width,canvas.height).data
   for(let i=0;i<objects;i++){
    const pos=((Math.floor(i/100)*10+4)*ratio*canvas.width+(i%100*10+4)*ratio)*4
    const rgb=colors[phases[i%points]]
-   if(data[pos]!==rgb[0]||data[pos+1]!==rgb[1]||data[pos+2]!==rgb[2]||data[pos+3]!==255)return false
+   if(data[pos]!==rgb[0]||data[pos+1]!==rgb[1]||data[pos+2]!==rgb[2]||data[pos+3]!==255){
+    if(marker>=0)throw Error('partial batch: wrong pixel at '+i)
+    return false
+   }
   }
   original=canvas
   return true
  }
  const warm=6,rows=[]
+ let retained
  try{
   for(let i=0;!verify();i++){if(i>90)throw Error('initial pixels not ready');await frame()}
   for(let i=0;i<warm+count;i++){
@@ -97,13 +110,15 @@ async function measure({changed,count}){
    const begin=performance.now()
    scene.push(delta)
    let frames=0
-   do{if(++frames>12)throw Error('pixel mismatch on frame '+i);await frame()}while(!verify())
+   do{if(++frames>12)throw Error('pixel mismatch on frame '+i);await frame()}while(!verify(offset%points))
    if(i>=warm)rows.push({frames,ms:performance.now()-begin,phase:i%3,heap:performance.memory?.usedJSHeapSize})
   }
+  // Never force a collection in the timed window.
+  retained=await window.sampleRetained()
  }finally{scene.destroy()}
  await frame();await frame()
  if(host.querySelector('canvas'))throw Error('orphan canvas')
- return {release:scene.version,dpr:ratio,points,objects,warm,rows}
+ return {release:scene.version,dpr:ratio,points,objects,warm,rows,retained}
 }
 const browser=await chromium.launch({headless:true,args:['--enable-precise-memory-info'],executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined})
 try{
@@ -114,6 +129,12 @@ try{
     const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:ratio})
     const errors=[]
     try{
+     const cdp=await page.context().newCDPSession(page)
+     await page.exposeFunction('sampleRetained',async()=>{
+      await cdp.send('HeapProfiler.collectGarbage')
+      const usage=await cdp.send('Runtime.getHeapUsage')
+      return usage.usedSize
+     })
      page.on('pageerror',e=>errors.push(e.name+': '+e.message.slice(0,140)))
      await page.route('**/*',r=>{errors.push('external request');return r.abort()})
      await page.setContent('<style>body{margin:0}#app{width:1000px;height:500px}</style><main id="app"></main>')

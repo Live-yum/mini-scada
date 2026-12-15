@@ -20,6 +20,7 @@ for(const [pages,isSmoke] of [[smoke,true],[pairs,false]]){
     assert.deepEqual([p.smoke,p.dpr,p.pair,p.arm,p.changed,p.objects,p.points,p.warm,p.rows.length],
      [isSmoke,dpr,pair,arm,changed,5000,500,6,isSmoke?3:60])
     assert.deepEqual([p.browser,p.release,p.lock,p.fixture],[browser,release,lock,fixture])
+    assert.ok(Number.isSafeInteger(p.retained)&&p.retained>0)
     assert.match(p.bundle,/^[a-f0-9]{64}$/)
     if(!bundles.has(arm))bundles.set(arm,p.bundle)
     else assert.equal(bundles.get(arm),p.bundle)
@@ -42,7 +43,8 @@ function stats(values){
 }
 function summarize(changed,arm){
  const group=pairs.filter(p=>p.changed===changed&&p.arm===arm),rows=group.flatMap(p=>p.rows)
- return {samples:rows.length,peakHeapBytes:Math.max(...rows.map(row=>row.heap)),ms:stats(rows.map(r=>r.ms)),frames:stats(rows.map(r=>r.frames)),
+ return {samples:rows.length,peakHeapBytes:Math.max(...rows.map(row=>row.heap)),
+  retainedBytes:stats(group.map(page=>page.retained)),ms:stats(rows.map(r=>r.ms)),frames:stats(rows.map(r=>r.frames)),
   badMs:stats(rows.filter(r=>r.phase===1).map(r=>r.ms)),recoveryMs:stats(rows.filter(r=>r.phase===2).map(r=>r.ms)),
   pairP95:group.map(page=>stats(page.rows.map(r=>r.ms))[1])}
 }
