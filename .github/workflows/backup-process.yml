@@ -1,0 +1,63 @@
+name: Temporary process recovery
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/backup-process.yml'
+      - 'scripts/backup_restore_drill.py'
+      - 'scripts/test_backup_restore_drill.py'
+      - 'scripts/verify_backup_process.py'
+      - 'cmd/scadactl/**'
+      - 'internal/backup/**'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: local
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.23.4
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.5
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Check early exit, nonzero exit, timeout and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s scripts -p test_backup_restore_drill.py 2>&1 | tee unit-results.log
+          grep -q '^Ran 12 tests in ' unit-results.log
+      - name: Identify the tested revision and tools
+        run: |
+          git rev-parse HEAD
+          go version
+          python --version
+      - name: Use the locked embedded frontend
+        working-directory: web
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@10.8.2
+          npm ci
+          npm run build:prod
+      - name: Restore into a new directory and verify a second clean process exit
+        run: python scripts/verify_backup_process.py
