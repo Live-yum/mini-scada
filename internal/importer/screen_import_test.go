@@ -168,7 +168,7 @@ func TestScreenImportReplaceRequiresConfirmation(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO screens(id,name,name_norm,slug,mode,created_ms,updated_ms) VALUES('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','目标画面','目标画面','target-screen','editable',0,0)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO screen_versions(id,screen_id,revision,scene_json,scene_sha256,created_ms,note) VALUES('old-version','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,'{}','`+strings.Repeat("0", 64)+`',0,'old')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO screen_versions(id,screen_id,revision,scene_json,scene_sha256,created_ms,note) VALUES('old-version','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,'{}','` + strings.Repeat("0", 64) + `',0,'old')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE screens SET draft_version_id='old-version' WHERE id='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'`); err != nil {

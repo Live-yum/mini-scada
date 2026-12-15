@@ -215,7 +215,7 @@ func TestPerScreenOverwriteReplacesDraftOnly(t *testing.T) {
 		if _, err := f.db.Exec(`INSERT INTO screens(id,name,name_norm,slug,mode,created_ms,updated_ms) VALUES('existing','既有画面','既有画面','conflict-screen','editable',0,0)`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.db.Exec(`INSERT INTO screen_versions(id,screen_id,revision,scene_json,scene_sha256,created_ms,note) VALUES('old-version','existing',1,'{}','`+strings.Repeat("0", 64)+`',0,'old')`); err != nil {
+		if _, err := f.db.Exec(`INSERT INTO screen_versions(id,screen_id,revision,scene_json,scene_sha256,created_ms,note) VALUES('old-version','existing',1,'{}','` + strings.Repeat("0", 64) + `',0,'old')`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.db.Exec(`UPDATE screens SET draft_version_id='old-version',version=2 WHERE id='existing'`); err != nil {

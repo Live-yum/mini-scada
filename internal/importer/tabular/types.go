@@ -76,24 +76,24 @@ type ModelPointRow struct {
 
 // ChannelPointRow is one 通道点位导入.xlsx 点表 row.
 type ChannelPointRow struct {
-	Row         int
-	Connection  string // 通道名称
-	Device      string // 设备标识
-	Code        string // 点位标识
-	DeviceAddr  string // 设备地址
-	PointAddr   string // 点位地址
-	Type        string // 数值类型
-	Virtual     string // 虚拟点
-	Min         string // 最小值
-	Max         string // 最大值
-	Offset      string // 基值
-	Scale       string // 系数
-	Invert      string // 取反
-	Deadband    string // 死区值
-	DeadbandMS  string // 死区时间
-	Scan        string // 扫描周期
-	Storage     string // 存储间隔
-	Simulation  string // 仿真表达式
+	Row        int
+	Connection string // 通道名称
+	Device     string // 设备标识
+	Code       string // 点位标识
+	DeviceAddr string // 设备地址
+	PointAddr  string // 点位地址
+	Type       string // 数值类型
+	Virtual    string // 虚拟点
+	Min        string // 最小值
+	Max        string // 最大值
+	Offset     string // 基值
+	Scale      string // 系数
+	Invert     string // 取反
+	Deadband   string // 死区值
+	DeadbandMS string // 死区时间
+	Scan       string // 扫描周期
+	Storage    string // 存储间隔
+	Simulation string // 仿真表达式
 }
 
 // ModbusChannelRow is one Modbus TCP通道导入.xlsx Sheet1 row.

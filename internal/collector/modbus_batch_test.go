@@ -205,9 +205,9 @@ func TestModbusBlockFailureFallsBackPerPoint(t *testing.T) {
 func TestSortedModbusRegisterGroups(t *testing.T) {
 	groups := map[modbusRegisterGroup][]point{
 		{unit: 2, area: "holding"}: {},
-		{unit: 1, area: "input"}: {},
+		{unit: 1, area: "input"}:   {},
 		{unit: 1, area: "holding"}: {},
-		{unit: 2, area: "input"}: {},
+		{unit: 2, area: "input"}:   {},
 	}
 	want := []modbusRegisterGroup{
 		{unit: 1, area: "holding"},
