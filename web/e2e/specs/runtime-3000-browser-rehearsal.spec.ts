@@ -1,9 +1,12 @@
-import {writeFileSync} from 'node:fs'
+import {appendFileSync,writeFileSync} from 'node:fs'
 import {test,expect,type Page} from '@playwright/test'
 import {loadRuntime,type E2ERuntime} from '../helpers/runtime'
 
 const enabled=process.env.SCADA_BROWSER_REHEARSAL==='1'
-const seconds=Number(process.env.SCADA_BROWSER_REHEARSAL_SECONDS??12)
+const soak=process.env.SCADA_BROWSER_SOAK
+const soakSeconds:Record<string,number>={check:90,'1h':3600,'8h':28800,'24h':86400}
+const seconds=soak?soakSeconds[soak]:Number(process.env.SCADA_BROWSER_REHEARSAL_SECONDS??12)
+const cadence=soak==='check'?30:60
 const evidence=process.env.SCADA_BROWSER_REHEARSAL_OUTPUT
 const clients=10, perClient=300, width=420, height=330
 const palette=Array.from({length:16},(_,i)=>[38+i*8,64+i*7,126+i*5])
@@ -40,6 +43,8 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
   const index=new Map(points.map((id,i)=>[id,i]))
   const epoch=()=>performance.timeOrigin+performance.now()
   const bucket=new Uint32Array(10_001), seen=new Uint8Array(points.length)
+  const windowSeen=new Uint8Array(points.length)
+  let sockets=0
   const lastValue=new Int32Array(points.length)
   const pending=new Map<number,{value:number;received:number}>()
   let collecting=false,handle=0
@@ -49,6 +54,9 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
    constructor(url:string|URL,protocols?:string|string[]){
     super(url,protocols)
     if(new URL(this.url).pathname!==('/api/v1/runtime/'+slug+'/stream'))return
+    let opened=false
+    this.addEventListener('open',()=>{opened=true;sockets++})
+    this.addEventListener('close',()=>{if(opened)sockets--})
     this.addEventListener('message',event=>{
      if(!collecting||typeof event.data!=='string')return
      let frame:{op?:string;samples?:Array<{pointId:string;quality:string;value:unknown;receivedTime?:string}>}
@@ -83,7 +91,7 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
       const age=Math.max(0,Math.ceil(paintedAt-s.received))
       if(age>=bucket.length)counts.overflow++
       else bucket[age]++
-      seen[i]=1;counts.painted++;pending.delete(i)
+      seen[i]=1;windowSeen[i]=1;counts.painted++;pending.delete(i)
      }
     }
    }
@@ -91,6 +99,12 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
   }
   ;(window as any).__scadaSoak={
    begin(){if(!collecting){collecting=true;handle=requestAnimationFrame(observe)}},
+   checkpoint(){
+    const coverage=windowSeen.reduce((n,x)=>n+x,0)
+    windowSeen.fill(0)
+    return {...counts,coverage,sockets,pending:pending.size,canvases:document.querySelectorAll('canvas').length,
+     connected:document.querySelector('.runtime')?.getAttribute('data-connection')==='live'}
+   },
    stop():Capture{
     collecting=false;cancelAnimationFrame(handle)
     return {...counts,pointsPainted:seen.reduce((n,x)=>n+x,0),pending:pending.size,buckets:Array.from(bucket)}
@@ -106,10 +120,75 @@ function p95(counts:number[],total:number){
  return null
 }
 
+// Separate setup-only identity. A long run must not depend on extending the
+// product's normal admin session lifetime or changing production database rows.
+async function refreshFixtureAdmin(rt:E2ERuntime){
+ const base=new URL(rt.baseURL)
+ if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||!/\be2e\b/.test(rt.dataDir))throw Error('fixture only')
+ const response=await fetch(base.origin+'/api/v1/auth/login',{method:'POST',redirect:'error',
+  headers:{Origin:base.origin,'Content-Type':'application/json'},
+  body:JSON.stringify({username:'admin',password:'synthetic-playwright-e2e'})})
+ if(!response.ok)throw Error('synthetic admin renewal failed: '+response.status)
+ const session=response.headers.getSetCookie().map(entry=>/session=([^;]+)/.exec(entry)?.[1]).find(Boolean)
+ const csrf=(await response.json()).data?.csrfToken
+ if(!session||!csrf)throw Error('missing fixture session')
+ rt.session=session
+ rt.csrf=csrf
+}
+
+interface WindowProbe {
+ coverage:number;sockets:number;pending:number;canvases:number;connected:boolean;painted:number
+ unexpected:number;invalidClock:number;overflow:number;bad:number;overwritten:number
+}
+
+async function measureSoak(tabs:Page[],start:number,output:string,pageErrors:()=>number){
+ const sessions=await Promise.all(tabs.map(p=>p.context().newCDPSession(p)))
+ const checkpoints:Array<{number:number;elapsedMs:number;coverage:number;live:number;canvases:number;
+  heapBytes:number;domNodes:number;listeners:number;painted:number;pending:number;bad:number;superseded:number;
+  unexpected:number;overflow:number;invalidClock:number;pageErrors:number}>=[]
+ const progress=output+'.progress.jsonl'
+ try{
+  for(let number=1;number<=seconds/cadence;number++){
+   const goal=start+1000*number*cadence
+   await new Promise<void>(done=>setTimeout(done,Math.max(0,goal-performance.now())))
+   const rows=await Promise.all(tabs.map(async(tab,i)=>{
+    const [probe,heap,dom]=await Promise.all([
+     tab.evaluate(()=>(window as any).__scadaSoak.checkpoint()) as Promise<WindowProbe>,
+     sessions[i].send('Runtime.getHeapUsage'),sessions[i].send('Memory.getDOMCounters')])
+    return {...probe,heapBytes:heap.usedSize,domNodes:dom.nodes,listeners:dom.jsEventListeners}
+   }))
+   const sum=(value:(r:typeof rows[number])=>number)=>rows.reduce((n,r)=>n+value(r),0)
+   const item={number,elapsedMs:Math.round(performance.now()-start),coverage:sum(r=>r.coverage),
+    live:rows.filter(r=>r.connected&&r.sockets===1).length,canvases:sum(r=>r.canvases),
+    heapBytes:sum(r=>r.heapBytes),domNodes:sum(r=>r.domNodes),listeners:sum(r=>r.listeners),
+    painted:sum(r=>r.painted),pending:sum(r=>r.pending),bad:sum(r=>r.bad),superseded:sum(r=>r.overwritten),
+    unexpected:sum(r=>r.unexpected),overflow:sum(r=>r.overflow),invalidClock:sum(r=>r.invalidClock),pageErrors:pageErrors()}
+   const line=JSON.stringify(item)+'\n'
+   if(number===1)writeFileSync(progress,line,{flag:'wx'})
+   else appendFileSync(progress,line)
+   checkpoints.push(item)
+   if(number%5===0||number===1||number===seconds/cadence)console.log('[soak-window]',JSON.stringify(item))
+   if(item.coverage!==clients*perClient||item.live!==clients||item.unexpected||item.overflow||item.invalidClock||item.pageErrors||
+      rows.some(r=>r.canvases===0||r.heapBytes<=0))throw Error('incomplete soak interval: '+line)
+  }
+ }finally{await Promise.allSettled(sessions.map(session=>session.detach()))}
+ const median=(items:number[])=>items.slice().sort((a,b)=>a-b)[Math.floor(items.length/2)]
+ if(checkpoints.length<12)return {windows:checkpoints.length,trend:null}
+ // Exclude the first and last intervals; inspect five-window medians without
+ // forcing a GC or pretending that an upward trend alone proves a leak.
+ const first=checkpoints.slice(1,6),last=checkpoints.slice(-6,-1)
+ const metrics=['heapBytes','domNodes','listeners','canvases'] as const
+ const trend=Object.fromEntries(metrics.map(key=>{
+  const before=median(first.map(v=>v[key])),after=median(last.map(v=>v[key]))
+  return [key,{before,after,changePercent:before?Number((100*(after-before)/before).toFixed(2)):null}]
+ }))
+ return {windows:checkpoints.length,trend}
+}
+
 test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',async({browser,browserName})=>{
  test.skip(!enabled||browserName!=='chromium','Explicit isolated Chromium rehearsal only.')
- if(!evidence||!process.env.SCADA_VERIFICATION_BINARY||!Number.isInteger(seconds)||seconds<12||seconds>120)
-  throw Error('Set SCADA_BROWSER_REHEARSAL_OUTPUT, SCADA_VERIFICATION_BINARY and 12–120 seconds')
+ if(!evidence||!process.env.SCADA_VERIFICATION_BINARY||!Number.isInteger(seconds)||seconds<12||(!soak&&seconds>120)||(soak&&!Object.hasOwn(soakSeconds,soak)))
+  throw Error('Set SCADA_BROWSER_REHEARSAL_OUTPUT, SCADA_VERIFICATION_BINARY and 12–120 seconds or SCADA_BROWSER_SOAK=check|1h|8h|24h')
  test.setTimeout(270_000+1000*seconds)
  const rt=loadRuntime(),url=new URL(rt.baseURL)
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!/\be2e\b/.test(rt.dataDir))
@@ -137,6 +216,7 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
  points.sort((a,b)=>a.code.localeCompare(b.code))
  expect(new Set(points.map(x=>x.id)).size).toBe(clients*perClient)
  const tabs:Page[]=[]
+ let pageErrors=0
  const contexts:Awaited<ReturnType<typeof browser.newContext>>[]=[]
  try{
   for(let i=0;i<clients;i++){
@@ -158,10 +238,11 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
     layers:[{id:'main'}],assets:[],objects:[artboard,...objects]}
    await api(rt,`/screens/${screen.id}/draft`,'PUT',{expectedVersion:screen.version,scene})
    await api(rt,`/screens/${screen.id}/publish`,'POST',{expectedVersion:screen.version+1,confirmWarnings:true})
-   const {token}=await api<{token:string}>(rt,`/screens/${screen.id}/tokens`,'POST',{expiresInHours:1})
+   const {token}=await api<{token:string}>(rt,`/screens/${screen.id}/tokens`,'POST',{expiresInHours:soak?Math.ceil(seconds/3600)+1:1})
    const context=await browser.newContext({viewport:{width:780,height:600},deviceScaleFactor:1})
    contexts.push(context)
    const page=await context.newPage()
+   if(soak)page.on('pageerror',()=>{pageErrors++})
    await tapCanvas(page,slug,assigned)
    await page.goto(rt.baseURL+'/view/'+slug+'#token='+token)
    await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live',{timeout:30_000})
@@ -174,7 +255,8 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
   await Promise.all(tabs.map(p=>p.evaluate(()=>(window as any).__scadaSoak.begin())))
   await api(rt,conn+'/start','POST',{})
   const started=performance.now()
-  await new Promise<void>(resolve=>setTimeout(resolve,seconds*1000))
+  const checkpoints=soak?await measureSoak(tabs,started,evidence,()=>pageErrors):undefined
+  if(!soak)await new Promise<void>(resolve=>setTimeout(resolve,seconds*1000))
   const result=await Promise.all(tabs.map(p=>p.evaluate(()=>(window as any).__scadaSoak.stop()) as Promise<Capture>))
   const measuredMs=Math.round(performance.now()-started)
   const coverage=await Promise.all(tabs.map(async(p,i)=>{
@@ -185,6 +267,7 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
   expect(coverage.every(r=>r.raster[0]===width&&r.raster[1]===height&&r.dpr===1&&
    r.pointsPainted===perClient&&r.unexpected===0&&r.invalidClock===0&&r.overflow===0),
    'per-client coverage: '+JSON.stringify(coverage)).toBe(true)
+  if(soak)await refreshFixtureAdmin(rt)
   await api(rt,conn+'/stop','POST',{})
   const stoppedAt=performance.now()
   await Promise.all(tabs.map(p=>expect.poll(()=>readMarker(p),{timeout:15_000}).toEqual(unknown)))
@@ -217,7 +300,8 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
   const counts=Array(10_001).fill(0)
   for(const r of result)r.buckets.forEach((n,i)=>{counts[i]+=n})
   const sum=(k:Exclude<keyof Capture,'buckets'>)=>result.reduce((n,r)=>n+r[k],0)
-  const summary={scope:'isolated-short-rehearsal-not-formal-perf',configuredSeconds:seconds,measuredMs,clients,
+  if(soak)expect(pageErrors).toBe(0)
+  const summary={scope:soak?'isolated-chromium-'+soak:'isolated-short-rehearsal-not-formal-perf',checkpoints:checkpoints?.windows,stableWindowTrend:checkpoints?.trend,windowSeconds:soak?cadence:undefined,configuredSeconds:seconds,measuredMs,clients,
    perClient,totalPoints:clients*perClient,cadenceMs:1000,browser:browser.version(),painted:sum('painted'),
    pointCoverage:sum('pointsPainted'),good:sum('good'),bad:sum('bad'),repeated:sum('repeated'),unexpected:sum('unexpected'),
    invalidClock:sum('invalidClock'),superseded:sum('overwritten'),pendingAtEnd:sum('pending'),overflow:sum('overflow'),
