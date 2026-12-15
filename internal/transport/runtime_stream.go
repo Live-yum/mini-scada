@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
-	"regexp"
 	"time"
 
 	"mini-scada/internal/scada"
@@ -28,7 +27,7 @@ func (s *server) runtimeStream(c *gin.Context) {
 	}
 	slug := c.Param("slug")
 	version := c.Query("version")
-	if len(version) != 32 || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(version) {
+	if len(version) != 32 || !streamPointID.MatchString(version) {
 		fail(c, http.StatusBadRequest, "VALIDATION_ERROR", "画面版本无效")
 		return
 	}

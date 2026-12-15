@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"sort"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -252,6 +253,10 @@ func streamIDs(m map[string]bool) []string {
 	for id := range m {
 		ids = append(ids, id)
 	}
+	// Map iteration order is intentionally unspecified. Sort only when the
+	// subscription changes so snapshots and subsequent deltas have a stable
+	// point order without adding work to the 100ms streaming hot path.
+	sort.Strings(ids)
 	return ids
 }
 
