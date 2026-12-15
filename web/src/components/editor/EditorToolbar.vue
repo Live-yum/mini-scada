@@ -276,7 +276,7 @@ function closeToolMenus(event: MouseEvent) {
 .tool-group{display:flex;align-items:center;gap:2px;flex:none}
  .tool-group > button,.tool-zoom > button{min-height:28px;border:1px solid transparent;background:transparent;color:var(--c-text-2);padding:4px 7px;line-height:1.4;border-radius:var(--radius);white-space:nowrap}
 .tool-group > button:hover:not(:disabled),.tool-zoom > button:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary-active)}
-.tool-group > button.active,.tool-zoom > button.active{background:var(--c-primary);border-color:var(--c-primary);color:var(--c-panel)}
+.tool-group > button.active,.tool-zoom > button.active{background:var(--c-primary);border-color:var(--c-primary);color:var(--ui-on-accent)}
 .tool-sep{width:1px;height:20px;background:var(--c-line);margin:0 4px;flex:none}
 .tool-menu{position:relative;flex:none}
 .tool-menu > summary{list-style:none;cursor:pointer;margin:0;padding:4px 8px;border:1px solid transparent;border-radius:var(--radius);color:var(--c-text-2);white-space:nowrap;user-select:none}
@@ -293,9 +293,9 @@ function closeToolMenus(event: MouseEvent) {
 .tool-group[aria-label="工具模式"] button:nth-child(3){margin-left:5px}
 .tool-group[aria-label="工具模式"] button:nth-child(n+3).active{color:var(--c-primary-active);background:var(--c-primary-soft);border-color:var(--c-line)}
 @media(max-width:1140px){.editor-tools{flex-wrap:wrap;gap:4px}.tool-group>button,.tool-zoom>button{padding:3px 5px}}
-.editor-tools{min-height:36px;padding:0 3px;gap:0;background:#f8f8f8;border:0;color:#2c2c2c}
+.editor-tools{min-height:36px;padding:0 3px;gap:0;background:var(--c-panel-2);border:0;color:var(--c-text)}
 .tool-group,.tool-zoom{gap:0}.tool-zoom{margin-left:0}.history-tools{margin-left:auto}
-.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{display:grid;place-items:center;color:#2c2c2c;width:28px;height:30px;padding:0;border:0}
+.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{display:grid;place-items:center;color:var(--c-text);width:28px;height:30px;padding:0;border:0}
 .editor-tools .tool-group button.active,.editor-tools .tool-zoom button.active{color:var(--c-primary);background:transparent}
 .tool-group[aria-label="工具模式"] button:nth-child(3){margin:0}
 .tool-icon{stroke-width:1.22;width:18px;height:18px}.tool-sep{margin:0 2px;height:18px}
@@ -303,34 +303,34 @@ function closeToolMenus(event: MouseEvent) {
 @media(max-width:860px){.editor-tools{padding:3px}.history-tools{margin-left:0}.tool-zoom{margin-left:auto}.tool-menu:not(:first-child) .tool-menu-body{right:0;left:auto}}
 
 
-.editor-tools{padding:0;background:#f7f7f7;border-top:1px solid #273141}
+.editor-tools{padding:0;background:var(--c-panel-2);border-top:1px solid var(--c-nav)}
 .editor-tools .tool-icon{stroke-width:1.08;color:inherit}
 .editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{height:28px;border-radius:0}
-.editor-tools .tool-group>button:hover:enabled,.editor-tools .tool-zoom>button:hover:enabled,.editor-tools summary:hover{background:#e7e7e7}
-.editor-tools .zoom-readout{width:47px;padding:0;color:#222;appearance:none;cursor:pointer}.zoom-readout option{color:#222}
-.editor-tools .zoom-readout:hover{background:#e8e8e8}
-.editor-tools .tool-sep{margin:0 4px;background:#dedede}
+.editor-tools .tool-group>button:hover:enabled,.editor-tools .tool-zoom>button:hover:enabled,.editor-tools summary:hover{background:var(--c-line)}
+.editor-tools .zoom-readout{width:47px;padding:0;color:var(--c-text);appearance:none;cursor:pointer}.zoom-readout option{color:var(--c-text)}
+.editor-tools .zoom-readout:hover{background:var(--c-line)}
+.editor-tools .tool-sep{margin:0 4px;background:var(--c-line)}
 .editor-tools .history-tools{margin-left:0}
 .editor-tools .tool-group[aria-label="工具模式"] button.active{background:none;color:var(--c-primary)}
 @media(max-width:1080px){.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{width:25px}.editor-tools .tool-sep{margin:0 2px}}
 
 .view-tools{display:flex;align-items:center;margin-left:auto;width:max-content;max-width:100%;flex:none}
 .view-tools .tool-sep{width:1px;margin:0 2px}
-.supplementary-tools{display:flex;align-items:center;gap:0;margin-left:10px;padding-left:6px;border-left:1px solid var(--c-line-light);color:#606266}
-.supplementary-tools .tool-group>button,.supplementary-tools summary{color:#525a65}
+.supplementary-tools{display:flex;align-items:center;gap:0;margin-left:10px;padding-left:6px;border-left:1px solid var(--c-line-light);color:var(--c-text-2)}
+.supplementary-tools .tool-group>button,.supplementary-tools summary{color:var(--c-text-2)}
 .supplementary-tools .help-menu .help-body{right:auto;left:0}
 .extra-controls .zoom-readout{font:12px Arial,sans-serif}
-.extra-controls .zoom-readout:hover{outline:1px solid #bbb}
+.extra-controls .zoom-readout:hover{outline:1px solid var(--c-line-strong)}
 .view-tools .history-tools,.view-tools .tool-zoom{margin:0}
-.zoom-drag{display:grid;place-items:center;width:24px;height:28px;color:#111;cursor:ew-resize;user-select:none;touch-action:none}
-.zoom-drag:hover{background:#e6e6e6}
+.zoom-drag{display:grid;place-items:center;width:24px;height:28px;color:var(--c-text);cursor:ew-resize;user-select:none;touch-action:none}
+.zoom-drag:hover{background:var(--c-line)}
 .view-tools :slotted(button){display:grid;place-items:center;width:28px;height:28px;padding:0;background:none;border:0;color:inherit}
-.view-tools :slotted(button:hover:enabled){background:#e7e7e7}
+.view-tools :slotted(button:hover:enabled){background:var(--c-line)}
 .view-tools :slotted(button[aria-pressed=true]){color:var(--c-primary)}
 @media(max-width:1300px){.view-tools{width:auto}.supplementary-tools{margin-left:0;padding-left:0}.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{width:24px}.editor-tools .tool-sep{margin:0 1px}}
 @media(max-width:1190px){
  .editor-tools{flex-wrap:wrap;gap:0}
- .supplementary-tools{order:3;width:100%;border:0;border-top:1px solid #eee}
+ .supplementary-tools{order:3;width:100%;border:0;border-top:1px solid var(--c-line)}
  .view-tools{margin-left:auto}
  .supplementary-tools .help-menu .help-body{left:auto;right:0}
 }
@@ -340,9 +340,9 @@ function closeToolMenus(event: MouseEvent) {
 }
 
 .tool-menu-body :slotted(button){border:0;text-align:left;background:none;padding:5px 8px;font:inherit}
-.tool-menu-body :slotted(button:hover){background:var(--c-primary);color:white}
+.tool-menu-body :slotted(button:hover){background:var(--c-primary);color:var(--ui-on-accent)}
 .tool-menu-body button{font-size:12px;min-height:22px;padding:3px 8px}
-.tool-menu-body button:hover:enabled{background:var(--c-primary);color:white}
+.tool-menu-body button:hover:enabled{background:var(--c-primary);color:var(--ui-on-accent)}
 @media(min-width:1301px) and (max-width:1430px){
  .editor-tools>.tool-group>button,.editor-tools>.tool-menu>summary,
  .editor-tools .supplementary-tools button,.editor-tools .supplementary-tools summary{width:24px}

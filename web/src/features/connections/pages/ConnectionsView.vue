@@ -1039,9 +1039,9 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.access-page { background: #fff; border: 1px solid var(--c-line); gap: 0; }
+.access-page { background: var(--c-panel); border: 1px solid var(--c-line); gap: 0; }
 .access-title { height: 39px; flex: none; background: var(--c-panel-2); border-bottom: 1px solid var(--c-line); }
-.access-title span { line-height: 39px; padding: 0 20px; color: var(--c-accent); background: #fff; border-right: 1px solid var(--c-line); }
+.access-title span { line-height: 39px; padding: 0 20px; color: var(--c-accent); background: var(--c-panel); border-right: 1px solid var(--c-line); }
 .access-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 16px; }
 .access-tools .page-head-actions { gap: 12px; }
 .access-tools [aria-pressed=true].outline { background: var(--c-primary-soft); color: var(--c-primary); }
@@ -1071,7 +1071,7 @@ onUnmounted(() => {
 .access-import :deep(input) { max-width: 100%; }
 .access-workspace .tabs { background: var(--c-panel-2); margin: 0 -16px; border-top: 1px solid var(--c-line); }
 .access-workspace .tabs button { height: 40px; padding: 0 18px; }
-.access-workspace .tabs button.active { background: #fff; color: var(--c-accent); border-bottom: 0; }
+.access-workspace .tabs button.active { background: var(--c-panel); color: var(--c-accent); border-bottom: 0; }
 @media (max-width: 900px) {
   .access-tools { padding: 10px; }
   .access-tools .page-head-actions { margin-left: 0; gap: 6px; }

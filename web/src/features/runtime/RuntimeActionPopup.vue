@@ -57,4 +57,4 @@ onMounted(()=>void load());onBeforeUnmount(()=>{disposed=true;if(refreshTimer)cl
   </dl>
  </section>
 </template>
-<style scoped>.action-popup{position:absolute;right:16px;top:16px;z-index:20;max-width:calc(100% - 32px);max-height:calc(100% - 32px);overflow:auto;border:1px solid var(--c-line);border-radius:var(--radius-lg);padding:12px;margin-top:0;background:#fff}.head{display:flex;justify-content:space-between;gap:8px}.head h3{margin:0}.error{color:#a52f2f}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:12px 0 0}dt{color:var(--c-text-2)}dd{margin:0}</style>
+<style scoped>.action-popup{position:absolute;right:16px;top:16px;z-index:20;max-width:calc(100% - 32px);max-height:calc(100% - 32px);overflow:auto;border:1px solid var(--c-line);border-radius:var(--radius-lg);padding:12px;margin-top:0;background:var(--c-panel)}.head{display:flex;justify-content:space-between;gap:8px}.head h3{margin:0}.error{color:var(--c-bad)}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:12px 0 0}dt{color:var(--c-text-2)}dd{margin:0}</style>

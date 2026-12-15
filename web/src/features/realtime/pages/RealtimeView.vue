@@ -514,7 +514,7 @@ onUnmounted(() => {
 .monitor-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--c-text-2); }
 .monitor-dates input { max-width: 100%; padding: 3px; }
 .monitor-splitter { display: grid; place-items: center; height: 6px; flex: none; cursor: ns-resize; touch-action: none; }
-.monitor-splitter::after { content: ''; width: 32px; height: 6px; background: radial-gradient(#c0c4cc 1px,transparent 1px) 0 0/4px 4px; }
+.monitor-splitter::after { content: ''; width: 32px; height: 6px; background: radial-gradient(var(--c-line-strong) 1px,transparent 1px) 0 0/4px 4px; }
 .monitor-splitter:hover { background: var(--c-line); }
 .monitor-table { flex: 1; min-height: 205px; display: flex; flex-direction: column; padding: 0 10px; }
 .monitor-table .filters { flex: none; gap: 10px; padding: 10px 0; border: 0; }
@@ -535,7 +535,7 @@ onUnmounted(() => {
   .monitor-table :is(td,th):is(:first-child,:nth-child(2)):not(.empty) { min-width: 112px; max-width: 112px; }
   .monitor-table :is(td,th):nth-child(5) { min-width: 96px; }
 }
-.monitor-table :is(th,td):last-child:not(.empty) { position: sticky; right: 0; min-width: 80px; text-align: center; background: #fff; box-shadow: -5px 0 8px -6px #0003; padding-block: 2px; }
+.monitor-table :is(th,td):last-child:not(.empty) { position: sticky; right: 0; min-width: 80px; text-align: center; background: var(--c-panel); box-shadow: -5px 0 8px -6px #0003; padding-block: 2px; }
 .monitor-table th:last-child { z-index: 2; }
 .monitor-table .empty { position: sticky; left: 0; }
 .monitor-pager { display: flex; flex: none; padding: 8px 0 18px; overflow-x: auto; }

@@ -93,6 +93,7 @@ jobs:
         run: >-
           npm run e2e -- --project=${{ matrix.project }}
           e2e/specs/alarm-admin.spec.ts
+          e2e/specs/appearance.spec.ts
           e2e/specs/alarm-active-overview.spec.ts
           e2e/specs/alarm-lifecycle.spec.ts
           e2e/specs/catalog-fan-rotor.spec.ts

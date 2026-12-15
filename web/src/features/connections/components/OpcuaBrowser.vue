@@ -143,7 +143,7 @@ async function importSelected(){
 .root,.batch-row input{flex:1;min-width:150px}
 input[type=number]{width:90px}
 .table-wrap{max-height:42vh;overflow:auto}
-th{position:sticky;top:0;background:white;z-index:1}
+th{position:sticky;top:0;background:var(--c-panel);z-index:1}
 td{max-width:320px;overflow-wrap:anywhere;white-space:normal}
 .picked{background:var(--c-primary-soft)}
 input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--c-primary)}

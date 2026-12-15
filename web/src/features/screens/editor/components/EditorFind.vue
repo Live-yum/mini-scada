@@ -126,10 +126,10 @@ switchTab(0)
 header{display:flex;align-items:center;justify-content:space-between;background:var(--c-panel-2);font-size:14px;padding:5px 12px}
 button{border:0;background:none;font-size:12px;min-height:26px}
 .change-review{max-height:160px;overflow:auto;overflow-wrap:anywhere;background:var(--c-panel-2);padding:8px}.change-review p{margin:4px 0}
- button:hover,.execute{background:#e6f4ff;color:#1373cc}
+ button:hover,.execute{background:var(--c-primary-soft);color:var(--c-primary)}
 header button{font-size:19px}
-nav{padding:6px 8px 0}nav button{background:var(--c-top);color:white;margin-right:1px;border-radius:0}
-nav button[aria-pressed=true]{background:var(--c-primary)}
+nav{padding:6px 8px 0}nav button{background:var(--c-top);color:var(--ui-chrome);margin-right:1px;border-radius:0}
+nav button[aria-pressed=true]{background:var(--c-primary);color:var(--ui-on-accent)}
 form{display:grid;gap:5px;padding:6px 10px}
 form>label,.series{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:4px}
 .series{grid-template-columns:74px repeat(3,minmax(0,1fr))}

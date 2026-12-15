@@ -97,34 +97,34 @@ onBeforeUnmount(()=>{directory?.abort();read?.abort()})
  </Teleport>
 </template>
 <style scoped>
-.chooser{background:white;color:#606266;font:14px/1.5 "Microsoft YaHei",sans-serif;width:min(900px,100%);height:min(670px,100%);display:grid;grid-template-rows:56px minmax(0,1fr) 64px;padding:0 16px;border-radius:2px;box-shadow:0 12px 32px #0002;text-align:left}
+.chooser{background:var(--c-panel);color:var(--c-text-2);font:14px/1.5 "Microsoft YaHei",sans-serif;width:min(900px,100%);height:min(670px,100%);display:grid;grid-template-rows:56px minmax(0,1fr) 64px;padding:0 16px;border-radius:2px;box-shadow:0 12px 32px #0002;text-align:left}
 header,h3,footer,.rows button{display:flex;align-items:center;justify-content:space-between}
-header{font-size:18px;color:#303133}
+header{font-size:18px;color:var(--c-text)}
 .chooser button{background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:0;border-radius:0}
-header button,h3 button{color:#909399;width:24px;font-size:18px}
+header button,h3 button{color:var(--c-muted);width:24px;font-size:18px}
 .columns{display:grid;grid-template-columns:25.35% repeat(2,minmax(0,1fr));gap:10px;overflow:auto}
-section{display:flex;flex-direction:column;border:1px solid #dcdfe6;min-width:0;min-height:0}
-h3{flex:none;margin:0;height:40px;padding:0 12px;font-size:14px;color:#909399;border-bottom:1px solid #ebeef5}
+section{display:flex;flex-direction:column;border:1px solid var(--c-line);min-width:0;min-height:0}
+h3{flex:none;margin:0;height:40px;padding:0 12px;font-size:14px;color:var(--c-muted);border-bottom:1px solid var(--c-line-light)}
 label{position:relative;margin:8px;display:block}
-label svg{position:absolute;left:11px;top:9px;stroke:#a8abb2;fill:none;width:15px}
-label input{width:100%;height:32px;padding-left:32px;border:1px solid #dcdfe6;border-radius:2px;font:inherit}
-input::placeholder{color:#a8abb2}
-.rows{overflow:auto;scrollbar-width:thin;scrollbar-color:#ddd transparent;flex:1}
-.rows button{width:100%;height:48px;border-bottom:1px solid #ebeef5;padding:0 16px;gap:10px}
+label svg{position:absolute;left:11px;top:9px;stroke:var(--c-muted);fill:none;width:15px}
+label input{width:100%;height:32px;padding-left:32px;border:1px solid var(--c-line);border-radius:2px;font:inherit}
+input::placeholder{color:var(--c-muted)}
+.rows{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--c-line) transparent;flex:1}
+.rows button{width:100%;height:48px;border-bottom:1px solid var(--c-line-light);padding:0 16px;gap:10px}
 .groups button{height:32px;padding-left:26px}
-.rows button:hover{background:#fafafa}
-.rows button[aria-pressed=true]{background:#ecf5ff}
+.rows button:hover{background:var(--c-panel-2)}
+.rows button[aria-pressed=true]{background:var(--c-primary-soft)}
 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-span+span,footer,p{color:#909399}
+span+span,footer,p{color:var(--c-muted)}
 p{text-align:center;margin-top:35%}
-.empty:before{content:'';display:block;margin:0 auto 16px;width:58px;height:42px;border:1px solid #e4e7ed;background:linear-gradient(145deg,#fafafa 50%,#f2f3f5 50%);border-radius:4px;box-shadow:0 9px 0 -5px #ebeef5}
-.chooser header button{color:#909399}
-.chooser footer button.primary{background:#409eff;color:white;border-color:#409eff}
-.chooser footer button:hover:enabled{color:#409eff;background:#ecf5ff;border-color:#c6e2ff}
+.empty:before{content:'';display:block;margin:0 auto 16px;width:58px;height:42px;border:1px solid var(--c-line);background:linear-gradient(145deg,var(--c-panel-2) 50%,var(--c-panel-2) 50%);border-radius:4px;box-shadow:0 9px 0 -5px var(--c-line-light)}
+.chooser header button{color:var(--c-muted)}
+.chooser footer button.primary{background:var(--c-primary);color:var(--ui-on-accent);border-color:var(--c-primary)}
+.chooser footer button:hover:enabled{color:var(--c-primary);background:var(--c-primary-soft);border-color:var(--c-line-strong)}
 footer{gap:12px;font-size:13px}
 footer span{margin-right:auto}
-.chooser footer button{border:1px solid #dcdfe6;height:32px;min-width:60px;border-radius:2px;color:#606266}
-footer button.primary{background:#409eff;border-color:#409eff;color:white}
+.chooser footer button{border:1px solid var(--c-line);height:32px;min-width:60px;border-radius:2px;color:var(--c-text-2)}
+footer button.primary{background:var(--c-primary);border-color:var(--c-primary);color:var(--ui-on-accent)}
 button:disabled{opacity:.5;cursor:default}
 @media(max-width:690px){.columns{grid-template-columns:140px 210px 240px}}
 </style>

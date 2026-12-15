@@ -21,12 +21,12 @@ const emit=defineEmits<{apply:[bindings:unknown[]];cancel:[]}>()
   </Teleport>
 </template>
 <style scoped>
-.modal-card.property-dialog{width:min(1000px,100%);max-height:100%;color:#606266;text-align:left;border-radius:2px;font:14px/1.5 "Microsoft YaHei",sans-serif}
+.modal-card.property-dialog{width:min(1000px,100%);max-height:100%;color:var(--c-text-2);text-align:left;border-radius:2px;font:14px/1.5 "Microsoft YaHei",sans-serif}
 .property-dialog>header{padding:14px 16px;border:0}
-.property-dialog header h2{font:18px/26px "Microsoft YaHei",sans-serif;color:#303133}
-.property-dialog header button{color:#909399;font-size:18px;padding:0 4px}
+.property-dialog header h2{font:18px/26px "Microsoft YaHei",sans-serif;color:var(--c-text)}
+.property-dialog header button{color:var(--c-muted);font-size:18px;padding:0 4px}
 .binding-body{overflow:auto;min-height:0;padding:4px 16px 16px;scrollbar-width:thin}
 .source{display:grid;gap:10px;margin-bottom:18px}
-.source select{height:32px;border:1px solid #dcdfe6;border-radius:2px;color:#606266;font:inherit;width:100%}
+.source select{height:32px;border:1px solid var(--c-line);border-radius:2px;color:var(--c-text-2);font:inherit;width:100%}
 .binding-body :deep(.preset-binding){gap:16px;grid-template-columns:minmax(0,1fr)}
 </style>

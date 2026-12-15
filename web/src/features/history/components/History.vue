@@ -4,8 +4,9 @@ import {onBeforeRouteLeave} from 'vue-router'
 import { ElEmpty } from 'element-plus/es/components/empty/index'
 import 'element-plus/es/components/empty/style/css'
 import * as echarts from 'echarts/core'
+import { chartPalette } from '../../../shared/presentation/chartPalette'
 import {LineChart} from 'echarts/charts'
-import {GridComponent, TooltipComponent, DataZoomComponent} from 'echarts/components'
+import {GridComponent, TooltipComponent, DataZoomComponent, LegendComponent} from 'echarts/components'
 import {CanvasRenderer} from 'echarts/renderers'
 import {request, download, type Point} from '../../../shared/api/client'
 import {historyQuery, historyQueryPayload, sameHistoryQuery, chartSeries, normalizeHistoryResponse, type HistoryQuery} from '../historyQuery'
@@ -15,7 +16,7 @@ import {configuredTimeZone} from '../../../shared/time/timeZone'
 import HistoryPointPicker from './HistoryPointPicker.vue'
 import TrendGroupList from './TrendGroupList.vue'
 
-echarts.use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, CanvasRenderer])
+echarts.use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent, CanvasRenderer])
 type Item = {pointId: string; samples: Array<{timeMs: number; value: unknown; quality: string}>}
 type TabKey = 'chart' | 'table' | 'stats'
 type TrendGroup = {id:string;name:string;description:string;version:number;points:Point[]}
@@ -174,16 +175,25 @@ function renderChart() {
     return {name: p.code, type: 'line', step: p.type === 'bool' ? 'end' : false, showSymbol: false, connectNulls: false, data: s.data}
   })
   chartWarning.value = precisionLost ? '部分整数超过图表安全精度，已留空；请以数据表为准。' : ''
+  const palette = chartPalette.value
   chart.setOption({
-    legend: {top: 0, type: 'scroll'},
-    tooltip: {trigger: 'axis', formatter: chartTooltip},
+    color: palette.colors,
+    legend: {...palette.legend, top: 0, type: 'scroll'},
+    tooltip: {...palette.tooltip, trigger: 'axis', formatter: chartTooltip},
     grid: {left: 55, right: 25, top: 35, bottom: 65},
-    xAxis: {type: 'time', axisLabel: {formatter: chartAxisLabel, hideOverlap: true}},
-    yAxis: {type: 'value', scale: true},
-    dataZoom: [{type: 'inside'}, {type: 'slider', labelFormatter: chartAxisLabel}],
+    xAxis: {...palette.axis, type: 'time', axisLabel: {...palette.axis.axisLabel, formatter: chartAxisLabel, hideOverlap: true}},
+    yAxis: {...palette.axis, type: 'value', scale: true},
+    dataZoom: [{type: 'inside'}, {...palette.slider, type: 'slider', labelFormatter: chartAxisLabel}],
     series,
   }, true)
 }
+// Merge only visual properties: no data rebuild, query, legend or zoom reset.
+watch(chartPalette, palette => {
+  chart?.setOption({
+    color: palette.colors, legend: palette.legend, tooltip: palette.tooltip,
+    xAxis: palette.axis, yAxis: palette.axis, dataZoom: [{type: 'inside'}, {...palette.slider, type: 'slider'}],
+  })
+})
 watch(items, () => nextTick(renderChart))
 watch(tab, value => { if (value === 'chart') nextTick(() => chart?.resize()) })
 onMounted(() => {
@@ -404,7 +414,7 @@ async function exportCSV() {
 .stats-pane { overflow: auto; }
 .stats-entry + .stats-entry { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--c-line); }
 .events { margin: 6px 0 0; padding-left: 18px; }
-.history-modal-backdrop{position:fixed;inset:0;background:#0008;z-index:100;display:grid;place-items:center}.history-modal{width:min(500px,calc(100vw - 32px));background:var(--c-panel);padding:16px;box-sizing:border-box;box-shadow:var(--shadow)}.history-modal header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.history-modal h2{margin:0;font-size:18px}.history-modal header button{border:0;background:transparent;font-size:20px}.history-modal form{display:grid;gap:14px}.history-modal label{display:grid;gap:6px}.history-modal input,.history-modal textarea{width:100%;box-sizing:border-box}.history-modal footer{display:flex;justify-content:flex-end;gap:8px}
+.history-modal-backdrop{position:fixed;inset:0;background:var(--ui-backdrop);z-index:100;display:grid;place-items:center}.history-modal{width:min(500px,calc(100vw - 32px));background:var(--c-panel);padding:16px;box-sizing:border-box;box-shadow:var(--shadow)}.history-modal header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.history-modal h2{margin:0;font-size:18px}.history-modal header button{border:0;background:transparent;font-size:20px}.history-modal form{display:grid;gap:14px}.history-modal label{display:grid;gap:6px}.history-modal input,.history-modal textarea{width:100%;box-sizing:border-box}.history-modal footer{display:flex;justify-content:flex-end;gap:8px}
 @media (max-width: 1100px) {
   .history-session > .history-picker-pane { width: 260px; }
 }

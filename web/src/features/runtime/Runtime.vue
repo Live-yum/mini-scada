@@ -469,10 +469,10 @@ onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(
  </main>
 </template>
 <style scoped>
-.runtime{position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:#fff;color:var(--c-text)}
+.runtime{position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:var(--c-panel);color:var(--c-text)}
 .runtime-state{height:100%;display:grid;place-items:center;padding:24px}
-.login{width:min(360px,100%);padding:28px;background:white;border:1px solid var(--c-line);border-radius:var(--radius-lg)}
+.login{width:min(360px,100%);padding:28px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:var(--radius-lg)}
 .login label{display:block;margin:14px 0}.login input{display:block;width:100%;padding:8px;margin-top:5px}.login button{padding:8px 24px}
 .runtime-notices{position:absolute;left:8px;bottom:8px;z-index:10;max-width:min(640px,calc(100% - 16px));display:grid;gap:4px;pointer-events:none}
-.choice-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#0008}.choice-dialog{width:min(420px,90vw);background:white;border-radius:8px;padding:20px}.choice-dialog button{padding:6px 10px}
+.choice-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:var(--ui-backdrop)}.choice-dialog{width:min(420px,90vw);background:var(--c-panel);border-radius:8px;padding:20px}.choice-dialog button{padding:6px 10px}
 </style>

@@ -9,7 +9,7 @@ defineProps<{label:string;bound:boolean;disabled:boolean}>()
  </button>
 </template>
 <style scoped>
-button.bind-link{display:inline-grid;place-items:center;border:0;padding:0;width:24px;min-width:24px;height:26px;min-height:0;flex:none;border-radius:4px;background:transparent;color:#606b7b;cursor:pointer}
-button.bind-link:hover,button.bind-link.bound{background:#e6f4ff;color:#1677d2}
+button.bind-link{display:inline-grid;place-items:center;border:0;padding:0;width:24px;min-width:24px;height:26px;min-height:0;flex:none;border-radius:4px;background:transparent;color:var(--c-text-2);cursor:pointer}
+button.bind-link:hover,button.bind-link.bound{background:var(--c-primary-soft);color:var(--c-primary)}
 button.bind-link:disabled{opacity:.45;cursor:default}
 </style>

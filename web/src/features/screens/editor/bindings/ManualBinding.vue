@@ -259,7 +259,7 @@ onMounted(async()=>{
 </template>
 
 <style scoped>
-.text-preview{display:flex;align-items:center;gap:16px;padding:10px 12px;background:#f4f7fb;color:var(--c-text-2);border-radius:4px;font-size:13px;overflow-wrap:anywhere}
+.text-preview{display:flex;align-items:center;gap:16px;padding:10px 12px;background:var(--c-panel-2);color:var(--c-text-2);border-radius:4px;font-size:13px;overflow-wrap:anywhere}
 .text-preview strong{color:var(--c-primary);font-variant-numeric:tabular-nums}
 .preset-binding>.inline-form.numeric-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 .binding-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:16px;border-top:1px solid var(--c-line)}
@@ -277,26 +277,26 @@ onMounted(async()=>{
 .preset-binding .primary{width:100%;min-height:32px}
 .preset-binding :is(input,select):not([type=checkbox]){border-radius:5px}
 .point-field{display:grid;gap:10px;font-size:14px}
-.point-field button,.convert>button{display:flex;align-items:center;justify-content:space-between;width:100%;background:white;color:#606266;font:inherit}
-.point-field button{height:32px;border-radius:2px;border:1px solid #dcdfe6;padding:0 12px}
+.point-field button,.convert>button{display:flex;align-items:center;justify-content:space-between;width:100%;background:var(--c-panel);color:var(--c-text-2);font:inherit}
+.point-field button{height:32px;border-radius:2px;border:1px solid var(--c-line);padding:0 12px}
 .point-field span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.point-field button:hover{border-color:#409eff}
-.convert{border-block:1px solid #ebeef5}
-.convert>button{padding:0 12px 0 0;border:0;height:48px;font-size:13px;color:#303133}
-.convert>button span{border:solid #606266;border-width:0 1px 1px 0;width:7px;height:7px;transform:rotate(-45deg)}
+.point-field button:hover{border-color:var(--c-primary)}
+.convert{border-block:1px solid var(--c-line-light)}
+.convert>button{padding:0 12px 0 0;border:0;height:48px;font-size:13px;color:var(--c-text)}
+.convert>button span{border:solid var(--c-text-2);border-width:0 1px 1px 0;width:7px;height:7px;transform:rotate(-45deg)}
 .convert>button[aria-expanded=true] span{transform:rotate(45deg)}
 .convert>div:last-child{margin-bottom:18px}
-.convert [role=alert]{color:#d33}
+.convert [role=alert]{color:var(--c-bad)}
 .rules{font-size:13px;min-width:0}
 .rules summary{cursor:pointer}
 .rules[open] summary{margin-bottom:10px}
 .rules .inline-form{margin:6px 0}
 .preset-binding>div:not(.binding-actions):not(.convert):not(.point-field)>.inline-form{display:grid;gap:8px}
 .preset-binding>div>.inline-form>label{display:grid;min-width:0;gap:4px}
-.binding-actions{border:none;gap:12px;align-items:center;padding:0;position:sticky;bottom:0;background:white}
+.binding-actions{border:none;gap:12px;align-items:center;padding:0;position:sticky;bottom:0;background:var(--c-panel)}
 .binding-actions button{min-width:60px;height:32px;border-radius:2px;padding:0 12px;flex:none;font-size:14px}
-.binding-actions button.primary{background:#409eff;border-color:#409eff;width:auto}
-.binding-actions button.clear{background:#fef0f0;color:#f56c6c;border-color:#fbc4c4;opacity:1}
+.binding-actions button.primary{background:var(--c-primary);border-color:var(--c-primary);width:auto}
+.binding-actions button.clear{background:var(--c-bad-soft);color:var(--c-bad);border-color:var(--status-invalid-border);opacity:1}
 .binding-actions .text-preview{margin-right:auto;min-width:0;padding:0;background:none;gap:8px;white-space:nowrap}
 .text-preview strong{overflow:hidden;text-overflow:ellipsis}
 </style>

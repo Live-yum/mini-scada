@@ -2006,21 +2006,21 @@ onBeforeUnmount(()=>{
 .editor-body{display:flex;flex:1;min-height:0;min-width:0;background:var(--c-panel)}
 .editor-left{width:270px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--c-panel);border-right:1px solid var(--c-line)}
 /* 画布区 */
-.canvas-menu{position:fixed;inset:auto;margin:0;width:200px;max-height:calc(100dvh - 12px);overflow:auto;padding:4px 0;border:1px solid var(--c-line-strong);background:var(--c-panel);color:var(--c-text);box-shadow:0 4px 14px #14294726}
+.canvas-menu{position:fixed;inset:auto;margin:0;width:200px;max-height:calc(100dvh - 12px);overflow:auto;padding:4px 0;border:1px solid var(--c-line-strong);background:var(--c-panel);color:var(--c-text);box-shadow:0 4px 14px var(--ui-ring)}
 .canvas-menu button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:30px;background:transparent;color:inherit;border:none;border-radius:0;padding:0 14px;font:13px var(--font)}
 .canvas-menu button.divider{border-top:1px solid var(--c-line);margin-top:4px;padding-top:4px;min-height:34px}
 .canvas-menu button:enabled:is(:hover,:focus-visible){background:var(--c-primary-soft);color:var(--c-primary-active);outline:none}
 .canvas-menu kbd{font:12px var(--font);color:var(--c-muted)}
 .editor-center{container-type:inline-size;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--c-panel)}
-.canvas-docs{min-width:0;overflow:hidden}.canvas-strip{flex:none;display:flex;align-items:center;gap:10px;height:32px;padding:0 6px 0 0;background:white;border-bottom:1px solid var(--c-line);min-width:0}
+.canvas-docs{min-width:0;overflow:hidden}.canvas-strip{flex:none;display:flex;align-items:center;gap:10px;height:32px;padding:0 6px 0 0;background:var(--c-panel);border-bottom:1px solid var(--c-line);min-width:0}
 .canvas-strip-label{color:var(--c-text-2);font-size:12px;font-weight:600;white-space:nowrap}
 .canvas-strip-size{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .canvas-workspace{flex:1;min-height:0;display:grid;grid-template-columns:16px minmax(0,1fr);grid-template-rows:16px minmax(0,1fr)}
 .ruler-corner{grid-column:1;grid-row:1;background:var(--c-panel);border-right:1px solid var(--c-line);border-bottom:1px solid var(--c-line)}
 .ruler-h{grid-column:2;grid-row:1}
 .ruler-v{grid-column:1;grid-row:2}
-.canvas-scroll{grid-column:2;grid-row:2;position:relative;overflow:auto;min-width:0;min-height:0;background:#fff;overscroll-behavior:contain}
-.canvas-scroll:focus-visible{outline:2px solid var(--c-accent, #1890ff);outline-offset:-2px}
+.canvas-scroll{grid-column:2;grid-row:2;position:relative;overflow:auto;min-width:0;min-height:0;background:var(--c-panel);overscroll-behavior:contain}
+.canvas-scroll:focus-visible{outline:2px solid var(--c-accent, var(--c-primary));outline-offset:-2px}
 .canvas-scroll.pan-cursor{cursor:grab}
 .canvas-scroll.pan-cursor:active{cursor:grabbing}
 .canvas-stage{width:max-content;min-width:100%;overflow:clip}
@@ -2054,17 +2054,17 @@ onBeforeUnmount(()=>{
 .panel-rail{width:100%;flex:1;display:grid;place-items:center;border:0;background:transparent;color:var(--c-text-2);font-size:15px;cursor:pointer}
 .panel-rail:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .editor-left.collapsed,.editor-right.collapsed{overflow:hidden;min-width:0}
-.canvas-marquee{position:absolute;z-index:5;border:1px dashed var(--c-primary);background:rgba(47,111,237,.14);pointer-events:none}
+.canvas-marquee{position:absolute;z-index:5;border:1px dashed var(--c-primary);background:var(--ui-ring);pointer-events:none}
 .canvas-lasso{position:absolute;left:0;top:0;z-index:5;pointer-events:none;overflow:visible}
-.canvas-lasso polyline{fill:rgba(24,144,255,.08);stroke:var(--c-primary);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.canvas-lasso polyline{fill:var(--ui-ring);stroke:var(--c-primary);stroke-width:1.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
 /* 无法绘制占位 */
 .canvas-placeholders{position:absolute;inset:0;pointer-events:none;z-index:4}
-.canvas-placeholder{position:absolute;width:18px;height:18px;display:grid;place-items:center;border:1px dashed #b26a00;border-radius:3px;background:rgba(178,106,0,.14);color:#8a5200;font-size:11px;font-weight:700;pointer-events:auto;cursor:pointer}
-.canvas-placeholder:hover{background:rgba(178,106,0,.28)}
+.canvas-placeholder{position:absolute;width:18px;height:18px;display:grid;place-items:center;border:1px dashed var(--c-warn);border-radius:3px;background:var(--c-warn-soft);color:var(--c-warn);font-size:11px;font-weight:700;pointer-events:auto;cursor:pointer}
+.canvas-placeholder:hover{background:color-mix(in srgb,var(--c-warn) 18%,var(--c-warn-soft))}
 /* 画面设置入口与透明画布 */
 .doc-tab-settings{flex:none;margin-left:8px;border:1px solid var(--c-line);background:var(--c-panel);color:var(--c-text-2);border-radius:var(--radius);padding:2px 8px;line-height:1.6;white-space:nowrap}
 .doc-tab-settings:hover:not(:disabled){background:var(--c-primary-soft);color:var(--c-primary-active)}
-.canvas-sizer.canvas-transparent{background:repeating-conic-gradient(#f4f6f9 0% 25%,#e9edf2 0% 50%) 50%/16px 16px}
+.canvas-sizer.canvas-transparent{background:repeating-conic-gradient(var(--c-panel-2) 0% 25%,var(--c-panel-2) 0% 50%) 50%/16px 16px}
 .canvas-settings{width:min(420px,100%)}
 .canvas-settings-form{display:grid;gap:10px}
 .canvas-settings-form label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--c-text-2)}
@@ -2073,6 +2073,6 @@ onBeforeUnmount(()=>{
 .canvas-settings-form input[type=color]{height:34px;padding:2px}
 .canvas-settings-form input[type=checkbox]{width:auto;margin:0}
 .canvas-settings-form .alert{margin:0}
-.canvas-strip-label{max-width:45%;overflow:hidden;text-overflow:ellipsis;background:var(--c-primary-active);color:white;line-height:32px;padding:0 12px;font-weight:400}
+.canvas-strip-label{max-width:45%;overflow:hidden;text-overflow:ellipsis;background:var(--c-primary-active);color:var(--ui-on-accent);line-height:32px;padding:0 12px;font-weight:400}
 .canvas-workspace.no-rulers{grid-template-columns:0 minmax(0,1fr);grid-template-rows:0 minmax(0,1fr)}.no-rulers .ruler-corner,.no-rulers .ruler-h,.no-rulers .ruler-v{visibility:hidden}
 </style>

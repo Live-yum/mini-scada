@@ -290,7 +290,7 @@ function checkField(event:Event){
 .readonly-inspector .readonly-banner{margin:0}
 .readonly-kv{font-size:11.5px}
 button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
-.form-section h4{min-height:30px;background:#f6f6f6;color:#222;padding:0 6px}
+.form-section h4{min-height:30px;background:var(--c-panel-2);color:var(--c-text);padding:0 6px}
 .section-toggle{display:flex;align-items:center;gap:10px;flex:1;height:30px;padding:0;border:0;background:none;color:inherit;font:inherit}
 .section-toggle::before{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg) translateY(-2px)}
 .folded .section-toggle::before{transform:rotate(-45deg)}
@@ -310,12 +310,12 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .identity-detail{grid-column:1/-1;display:flex}
 .identity-detail summary{float:left;margin-right:8px;cursor:pointer}
 .form-section{gap:2px}
-.form-section h4{margin:0 -10px;padding:0 10px;background:#f7f7f7}
+.form-section h4{margin:0 -10px;padding:0 10px;background:var(--c-panel-2)}
 .field-grid,.binding-fields{grid-template-columns:minmax(0,1fr);gap:2px}
-.field-grid label,.field{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:6px;font-size:12px;color:#303133;min-height:32px}
+.field-grid label,.field{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:6px;font-size:12px;color:var(--c-text);min-height:32px}
 .field-grid>label,.form-section>label,.bind-field:not(:has(.bind-link)){padding-right:27px}
-.field-grid :is(select,input),.field :is(select,input,textarea){height:32px;border-radius:0;border-color:#ddd;font-size:12px}
+.field-grid :is(select,input),.field :is(select,input,textarea){height:32px;border-radius:0;border-color:var(--c-line);font-size:12px}
 .text-content{align-items:center}
 .binding-line{min-height:32px}
-.field-grid input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:#409eff}
+.field-grid input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:var(--c-primary)}
 </style>

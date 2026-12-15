@@ -47,10 +47,10 @@ const emit = defineEmits<{ 'open-diagnostics': [] }>()
 .status-coords{min-width:104px;font-variant-numeric:tabular-nums}
 .status-message{min-width:0;max-width:52%;overflow:hidden;text-overflow:ellipsis;color:var(--c-muted)}
 .status-message.status-error{color:var(--c-bad)}
-.status-readonly{color:#8a5200;max-width:32%;overflow:hidden;text-overflow:ellipsis}
+.status-readonly{color:var(--c-warn);max-width:32%;overflow:hidden;text-overflow:ellipsis}
 .status-warn-button{border:0;background:none;padding:0;font:inherit;color:var(--c-warn);cursor:pointer}
 .status-warn-button:hover{text-decoration:underline}
-.editor-status{padding:0 6px;gap:6px;height:23px;color:#66717c}
+.editor-status{padding:0 6px;gap:6px;height:23px;color:var(--c-muted)}
 .editor-status.invalid .status-message{max-width:100%;margin-left:auto}
 .editor-status.invalid>:not(.status-message){display:none}
 @container (max-width:650px){

@@ -96,4 +96,4 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
  </section>
 </template>
 
-<style scoped>.diagnostics{max-height:240px;overflow:auto;white-space:pre-wrap;font:12px monospace;color:#526779}summary{cursor:pointer;margin:12px 0}.commit-result{margin-top:18px;border-top:1px solid #d8e1e8;padding-top:12px}.commit-result h3{margin:0 0 8px;font-size:15px}</style>
+<style scoped>.diagnostics{max-height:240px;overflow:auto;white-space:pre-wrap;font:12px monospace;color:var(--c-text-2)}summary{cursor:pointer;margin:12px 0}.commit-result{margin-top:18px;border-top:1px solid var(--c-line);padding-top:12px}.commit-result h3{margin:0 0 8px;font-size:15px}</style>

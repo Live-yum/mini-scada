@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Connection, LocationInformation, Upload, Bell, Monitor, TrendCharts, Picture, Document, DataAnalysis } from '@element-plus/icons-vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { request, type Overview } from '../../../shared/api/client'
 import { formatTimeInZone } from '../../../shared/time/time'
@@ -140,7 +141,7 @@ onUnmounted(() => {
             <router-link class="link-button" to="/connections">连接管理</router-link>
           </div>
         <div v-if="!attention.items.length" class="empty-state">
-          <span class="empty-icon" aria-hidden="true">◇</span>
+          <DataAnalysis class="empty-symbol" aria-hidden="true" />
           <p v-if="!attention.loaded">{{ state.loading ? '正在读取连接…' : '连接状态尚未加载。' }}</p>
           <p v-else-if="state.error">连接状态读取失败，请重试。</p>
           <p v-else>当前没有异常或状态未知的连接。</p>
@@ -165,14 +166,14 @@ onUnmounted(() => {
         <section class="panel">
           <div class="panel-head"><h2>应用入口</h2></div>
           <div class="overview-apps">
-            <router-link to="/connections">连接管理</router-link>
-            <router-link to="/points">测点管理</router-link>
-            <router-link to="/points/import">点表导入</router-link>
-            <router-link to="/alarms">报警管理</router-link>
-            <router-link to="/realtime">实时数据</router-link>
-            <router-link to="/history">历史趋势</router-link>
-            <router-link to="/screens">画面管理</router-link>
-            <router-link to="/settings/status">运行状态与日志</router-link>
+            <router-link to="/connections"><Connection aria-hidden="true" />连接管理</router-link>
+            <router-link to="/points"><LocationInformation aria-hidden="true" />测点管理</router-link>
+            <router-link to="/points/import"><Upload aria-hidden="true" />点表导入</router-link>
+            <router-link to="/alarms"><Bell aria-hidden="true" />报警管理</router-link>
+            <router-link to="/realtime"><Monitor aria-hidden="true" />实时数据</router-link>
+            <router-link to="/history"><TrendCharts aria-hidden="true" />历史趋势</router-link>
+            <router-link to="/screens"><Picture aria-hidden="true" />画面管理</router-link>
+            <router-link to="/settings/status"><Document aria-hidden="true" />运行状态与日志</router-link>
           </div>
         </section>
         <section class="panel">

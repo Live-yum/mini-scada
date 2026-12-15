@@ -1,8 +1,13 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import './app/styles/style.css'
+import './app/styles/appearance.css'
+import { installAppearance } from './shared/presentation/appearance'
 import App from './app/App.vue'
 import Runtime from './features/runtime/Runtime.vue'
+
+const disposeAppearance = installAppearance()
+if (import.meta.hot) import.meta.hot.dispose(disposeAppearance)
 
 // 运行态 /view/:slug 必须完全不加载管理端路由：createWebHashHistory 在模块加载时
 // 会规范化 location.hash，把 #token=... 改写成 #/token=...，导致令牌解析失败。

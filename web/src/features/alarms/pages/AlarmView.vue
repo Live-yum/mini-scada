@@ -296,8 +296,8 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
 <style scoped>
 .rule-configuration{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .severity-tag{font-size:11px;padding:1px 5px;border:1px solid var(--c-line);border-radius:var(--radius);color:var(--c-text-2);background:var(--c-panel-2)}
-.severity-tag[data-severity="warning"]{color:var(--status-warning-ink,#724b10);background:var(--status-warning-surface,#fff4df)}
-.severity-tag[data-severity="critical"]{color:var(--status-invalid-ink,#992529);background:var(--status-invalid-surface,#fff0f0)}
+.severity-tag[data-severity="warning"]{color:var(--status-warning-ink,var(--c-warn));background:var(--status-warning-surface,var(--c-warn-soft))}
+.severity-tag[data-severity="critical"]{color:var(--status-invalid-ink,var(--c-bad));background:var(--status-invalid-surface,var(--c-bad-soft))}
 .alarm-page { display: grid; gap: 12px; min-width: 0; }
 header, .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 header { justify-content: space-between; }

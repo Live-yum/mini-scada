@@ -22,6 +22,7 @@ const projects = [
     testMatch: [
       '**/alarm-active-overview.spec.ts',
       '**/alarm-admin.spec.ts',
+      '**/appearance.spec.ts',
       '**/alarm-lifecycle.spec.ts',
       '**/catalog-fan-rotor.spec.ts',
       '**/catalog-fan-spin.spec.ts',

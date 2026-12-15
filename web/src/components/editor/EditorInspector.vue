@@ -164,7 +164,7 @@ function selectGroup(direction: 'parent' | 'children') { emit('select-group', di
 .panel-collapse:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
 button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .property-tools{display:flex;align-items:center;padding:3px 6px;gap:3px;height:36px;flex:none;color:var(--c-primary)}
-.property-tools button{display:grid;place-items:center;flex:none;width:22px;height:26px;padding:0;border:0;background:none;color:#345775}
+.property-tools button{display:grid;place-items:center;flex:none;width:22px;height:26px;padding:0;border:0;background:none;color:var(--c-text-2)}
 .property-tools button:hover:enabled{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .property-tools button:disabled{opacity:.25}
 .property-tools svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.5;fill:none;flex:none}
@@ -175,8 +175,8 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .canvas-properties dl div{padding:1px 2px;border:0}
 
 
-.canvas-properties h2{padding:0;background:#f6f6f6}
-.canvas-properties h2 button{width:100%;display:flex;align-items:center;gap:10px;color:#222;border:0;background:none;height:30px;font:inherit}
+.canvas-properties h2{padding:0;background:var(--c-panel-2)}
+.canvas-properties h2 button{width:100%;display:flex;align-items:center;gap:10px;color:var(--c-text);border:0;background:none;height:30px;font:inherit}
 .canvas-properties h2 button::before{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg) translateY(-2px)}
 .canvas-properties h2 button[aria-expanded=false]::before{transform:rotate(-45deg)}
 .canvas-properties dd>input[type=number],.canvas-properties dd>select,.property-tools input{min-height:28px;border-radius:0}
@@ -186,10 +186,10 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .simplified .canvas-properties dl>div:has(#canvas-inline-align),
 .simplified :deep(.advanced-field-group){display:none}
 .property-tools{height:32px}
-.tabs.inspector-tabs{display:flex;gap:0;padding:0;background:#2d2d2d;border:0;height:32px}
-.tabs.inspector-tabs button{margin:0;padding:0 8px;border:none;border-radius:0;color:white;background:transparent;font:12px/32px "Microsoft YaHei",sans-serif}
+.tabs.inspector-tabs{display:flex;gap:0;padding:0;background:var(--c-nav);border:0;height:32px}
+.tabs.inspector-tabs button{margin:0;padding:0 8px;border:none;border-radius:0;color:var(--ui-chrome);background:transparent;font:12px/32px "Microsoft YaHei",sans-serif}
 .tabs.inspector-tabs button[role=tab]{flex:1;white-space:nowrap}
-.tabs.inspector-tabs button.active{background:#409eff}
-.tabs.inspector-tabs button:hover:not(.active){background:#444}
+.tabs.inspector-tabs button.active{background:var(--c-primary);color:var(--ui-on-accent)}
+.tabs.inspector-tabs button:hover:not(.active){background:var(--c-text-2)}
 .inspector-body{padding-top:4px;scrollbar-width:thin}
 </style>
