@@ -21,6 +21,10 @@ test('发布画面按文字框上下对齐，并实际绘制斜体', async ({ pa
   })
   const scene = { schemaVersion: 1, canvas: { width: 1100, height: 180, background: '#ffffff', fit: 'none', align: 'top-left' },
     mode: 'editable', layers: [{ id: 'main' }], assets: [], objects: [
+      // Published bounds follow the objects. A white plate keeps the origin
+      // and the full text test area fixed without changing any text styles.
+      { id: 'plate', type: 'rect', layerId: 'main', transform: [1,0,0,1,0,0],
+        geometry: { width: 1100, height: 180 }, style: { fill: '#ffffff' }, bindings: [], actions: [] },
       shape('top', 30, 'top'), shape('middle', 230, 'middle'), shape('bottom', 430, 'bottom'),
       shape('normal', 630, 'top'), shape('italic', 830, 'top', true),
       { id: 'contact', type: 'text', layerId: 'main', transform: [1, 0, 0, 1, 1000, 20],
@@ -31,9 +35,14 @@ test('发布画面按文字框上下对齐，并实际绘制斜体', async ({ pa
   await page.context().addCookies([{ name: 'session', value: rt.session, domain: '127.0.0.1', path: '/' }])
   await page.setViewportSize({ width: 1912, height: 867 })
   await page.goto(rt.baseURL + '/#/screens/' + screen.id + '/edit')
-  const editorCanvas = page.locator('.canvas').first()
+  // The drawing surface covers the virtual viewport, including padding.
+  // The sizer maps exactly to the document coordinates at the current zoom.
+  const editorCanvas = page.locator('.canvas-sizer')
   await expect(editorCanvas.locator('canvas').first()).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
+  await page.locator('.zoom-readout').selectOption('100')
+  await expect(editorCanvas).toHaveCSS('width','1100px')
+  await expect(editorCanvas).toHaveCSS('height','180px')
   const editorScreenshot = await editorCanvas.screenshot()
   const editorMeasured = await page.evaluate(async (data: string) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + data; await img.decode()
@@ -68,7 +77,9 @@ test('发布画面按文字框上下对齐，并实际绘制斜体', async ({ pa
   await page.goto(rt.baseURL + '/view/text-alignment-browser')
   await expect(page.getByRole('img', { name: '组态画面' }).locator('canvas').first()).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  const screenshot = await page.screenshot()
+  const published = page.getByRole('img', {name:'组态画面'}).locator('canvas').first()
+  await expect.poll(()=>published.evaluate((el: HTMLCanvasElement)=>[el.width,el.height])).toEqual([1100,180])
+  const screenshot = await published.screenshot()
   const measured = await page.evaluate(async (data: string) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + data; await img.decode()
     const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height

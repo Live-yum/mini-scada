@@ -15,11 +15,12 @@ test('检查器用区间表单配置颜色，重开后发布并随仿真质量�
     expect(response.ok, `${method} ${path}: ${response.status} ${JSON.stringify(payload)}`).toBeTruthy()
     return payload.data ?? payload
   }
-  const slug = 'inspector-color-rules'
+  const run = Date.now().toString(36)
+  const slug = 'inspector-color-rules-' + run
   const screen = await api('/screens','POST',{name:'颜色阈值验收',slug,mode:'editable'})
   const endpoint = '/screens/' + screen.id
   const connector = await api('/connections','POST',{name:'颜色规则仿真',protocol:'simulator',options:{}})
-  const point = await api('/points','POST',{connectionId:connector.id,code:'COLOR.ANIM.VALUE',name:'颜色阈值输入',type:'float64',
+  const point = await api('/points','POST',{connectionId:connector.id,code:'COLOR.ANIM.'+run,name:'颜色阈值输入',type:'float64',
     scanMs:250,historyMode:'off',historyMs:1000,source:{kind:'constant',value:42}})
   await api(`/connections/${connector.id}/start`,'POST',{})
   await api(endpoint + '/draft','PUT',{expectedVersion:screen.version,
@@ -32,10 +33,9 @@ test('检查器用区间表单配置颜色，重开后发布并随仿真质量�
   page.on('dialog', dialog => dialog.accept())
   const edit = base + '/#' + endpoint + '/edit'
   const selectTarget = async () => {
-    const canvas = page.locator('.editor-center canvas').first()
-    await expect(canvas).toBeVisible()
-    const box = (await canvas.boundingBox())!
-    await page.mouse.click(box.x+box.width*40/240,box.y+box.height*45/140)
+    // The editable workspace can extend beyond the published artboard.
+    // Select the actual object, not a pixel computed from the viewport size.
+    await page.locator('.object-row[title="rule-shape"]').click()
     await page.getByRole('tab',{name:'数据绑定',exact:true}).click()
   }
   await page.goto(edit)
@@ -54,13 +54,15 @@ test('检查器用区间表单配置颜色，重开后发布并随仿真质量�
   await panel.getByRole('button',{name:'确认添加绑定',exact:true}).click()
   await expect.poll(async () => (await api(endpoint+'/draft')).scene.objects[0].bindings).toEqual([persisted])
 
+  const saved = await api(endpoint+'/draft')
   await page.reload()
   await selectTarget()
   await expect(panel.getByText('rangeColor',{exact:true})).toBeVisible()
   await panel.getByRole('button',{name:/rangeColor/}).click()
   await expect(panel.locator('.binding-card')).toContainText('#ff00ff')
   await page.getByRole('button',{name:'发布草稿',exact:true}).click()
-  await expect.poll(async () => (await api(endpoint)).publishedVersionId).toMatch(/^[0-9a-f]{32}$/)
+  expect(saved.versionId).toMatch(/^[0-9a-f]{32}$/)
+  await expect.poll(async () => (await api(endpoint)).publishedVersionId).toBe(saved.versionId)
 
   await page.goto(base+'/view/'+slug)
   const canvas = page.getByRole('img',{name:'组态画面'}).locator('canvas').first()

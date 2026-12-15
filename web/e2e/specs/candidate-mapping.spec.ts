@@ -76,34 +76,44 @@ async function seedPoint(base: string, cookie: string, csrf: string, code: strin
 test.describe('candidate mapping interaction', () => {
   test('无候选导入后候选面板显示空态', async ({ page }) => {
     const runtime = loadRuntime()
-    // 编辑器打开已有画面，导入无候选 fixture，再看数据绑定页签的候选面板。
+    // Import now creates an independent drawing. Setting an input without
+    // confirming its review dialog leaves the original drawing selected.
     await page.context().addCookies([{ name: 'session', value: runtime.session, domain: '127.0.0.1', path: '/' }])
-    await page.goto(`${runtime.baseURL}/#/screens/${runtime.screenId}/edit`, { waitUntil: 'networkidle', timeout: 30_000 })
-    await page.waitForTimeout(800)
-    page.on('dialog', dialog => dialog.accept())
-    const fileInput = page.locator('input[type=file][accept*=".mgp"]').first()
-    await fileInput.setInputFiles(FIXTURE)
-    // 导入任务完成后草稿自动加载；先在列表页签选中一个图元，候选面板才有内容。
-    await page.waitForTimeout(3000)
-    await page.getByRole('tab', { name: '列表' }).click()
-    await page.locator('.object-row').first().click()
-    await page.getByRole('tab', { name: '数据绑定' }).click()
+    await page.goto(runtime.baseURL + '/#/screens/' + runtime.screenId + '/edit')
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: '导入', exact: true }).click(),
+    ])
+    const filename = 'mapping-no-candidates.mgp'
+    await chooser.setFiles({ name: filename, mimeType: 'application/octet-stream', buffer: readFileSync(FIXTURE) })
+    const review = page.getByRole('dialog', { name: '导入图纸' })
+    await expect(review.getByLabel('导入模式')).toHaveValue('editable')
+    await review.getByRole('button', { name: '新建图纸', exact: true }).click()
+    await expect(page.getByText('已导入「' + filename + '」', { exact: false })).toBeVisible({ timeout: 40_000 })
+    const target = new URL(page.url()).hash.match(/^#\/screens\/([\da-f]{32})\/edit$/)?.[1]
+    expect(target).toBeTruthy()
+    expect(target).not.toBe(runtime.screenId)
+    await page.getByRole('tab', { name: '列表', exact: true }).click()
+    const row = page.locator('button.object-row').first()
+    await row.click()
+    await expect(row).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('tab', { name: '数据绑定', exact: true }).click()
     const panel = page.locator('.binding-candidates')
-    await expect(panel).toBeVisible({ timeout: 15_000 })
-    await expect(panel).toContainText(/没有关联的候选测点|选择由导入生成的图元/, '候选面板应显示空态提示')
+    await expect(panel).toBeVisible()
+    await expect(panel).toContainText(/没有关联的候选测点|选择由导入生成的图元/)
+    await expect(panel.locator('[role=alert], .candidate-row')).toHaveCount(0)
   })
 
   test('测点面板可一键建议绑定到选中图元', async ({ page }) => {
     const runtime = loadRuntime()
     const cookie = `session=${runtime.session}`
-    await seedPoint(runtime.baseURL, cookie, runtime.csrf, 'MAP-PT-01', 'float64')
+    const pointId = await seedPoint(runtime.baseURL, cookie, runtime.csrf, 'MAP-PT-01', 'float64')
     const screen = await seedScreen(runtime.baseURL, cookie, runtime.csrf, 'mapping-bind', '映射绑定画面')
     await page.context().addCookies([{ name: 'session', value: runtime.session, domain: '127.0.0.1', path: '/' }])
     await page.goto(`${runtime.baseURL}/#/screens/${screen.id}/edit`, { waitUntil: 'networkidle', timeout: 30_000 })
-    await page.waitForTimeout(800)
     // 画布选择文本图元（工具栏选择模式下点击图元）：直接用图层列表行更稳定。
     await page.getByRole('tab', { name: '列表' }).click()
-    await page.locator('.object-row', { hasText: '文本' }).first().click()
+    await page.locator('button.object-row[title="label"]').click()
     // 左栏测点页签搜索并绑定。
     await page.getByRole('tab', { name: '测点' }).click()
     const search = page.getByLabel('搜索测点')
@@ -112,16 +122,18 @@ test.describe('candidate mapping interaction', () => {
     const row = page.locator('.point-list li', { hasText: 'MAP-PT-01' })
     await expect(row).toBeVisible({ timeout: 15_000 })
     page.once('dialog', dialog => dialog.accept())
-    await row.getByRole('button', { name: '绑定' }).click()
-    // 绑定保存为新草稿：右侧绑定区应出现新绑定，且页面提示已保存。
-    await page.waitForTimeout(2500)
-    const body = await page.evaluate(() => document.body.innerText)
-    expect(body, '绑定后应显示新绑定或保存提示').toMatch(/文本|绑定/)
-    // API 复核草稿确实包含绑定。
-    const draft = await api(runtime.baseURL, cookie, runtime.csrf, `/screens/${screen.id}/draft`)
-    const scene = draft.data.scene as any
-    const bound = (scene.objects ?? []).some((o: any) => Array.isArray(o.bindings) && o.bindings.length > 0)
-    expect(bound, '草稿应包含绑定').toBe(true)
+    const save = page.waitForResponse(res => new URL(res.url()).pathname === '/api/v1/screens/' + screen.id + '/bindings' && res.request().method() === 'POST')
+    await row.getByRole('button', { name: '绑定', exact: true }).click()
+    expect((await save).status()).toBe(200)
+    await expect(page.getByText('绑定已保存为新草稿，已发布画面未改变', { exact: true })).toBeVisible()
+    const draft = await api(runtime.baseURL, cookie, runtime.csrf, '/screens/' + screen.id + '/draft')
+    expect(draft.status).toBe(200)
+    expect(draft.data.screenVersion).toBe(screen.version + 1)
+    const objects = draft.data.scene.objects
+    const bindings = objects.find((o: any) => o.id === 'label').bindings
+    expect(bindings).toHaveLength(1)
+    expect(bindings[0]).toMatchObject({ property: 'text', op: 'formatNumber', pointIds: [pointId] })
+    expect(objects.find((o: any) => o.id === 'lamp').bindings).toEqual([])
   })
 
   test('真实语料候选建议绑定正路径（需 MGP_CORPUS_DIR）', async ({ page }) => {

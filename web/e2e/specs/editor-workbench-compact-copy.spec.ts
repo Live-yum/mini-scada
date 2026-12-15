@@ -29,8 +29,17 @@ test('工作台只显示有效搜索，画面设置保留必要提示与焦点',
  await button.click()
  const dialog=page.getByRole('dialog',{name:'画面设置'})
  await expect(dialog.getByRole('spinbutton',{name:'画布宽度'})).toBeFocused()
- const hint=dialog.getByText('尺寸 1–4096。适配、对齐和裁切在发布后生效。',{exact:true})
- await expect(hint).toBeVisible()
+ const hint='Ctrl + 滚轮缩小可扩展工作区，最大 50000 × 50000。发布按图元范围展示。'
+ await expect(dialog.getByText(hint,{exact:true})).toBeVisible()
+ for(const name of ['画布宽度','画布高度']){
+  const field=dialog.getByRole('spinbutton',{name,exact:true})
+  await expect(field).toHaveAttribute('min','1')
+  await expect(field).toHaveAttribute('max','50000')
+  await expect(field).toHaveAccessibleDescription(hint)
+ }
+ await expect(dialog.getByRole('combobox',{name:'画面适配'})).toHaveValue('contain')
+ await expect(dialog.getByRole('combobox',{name:'画面对齐'})).toHaveValue('center')
+ await expect(dialog.getByRole('combobox',{name:'超出画面'})).toHaveValue('auto')
  await expect(dialog.getByText(/保存为 none|应用后可用撤销恢复/)).toHaveCount(0)
  await page.keyboard.press('Escape')
  await expect(dialog).toHaveCount(0)
