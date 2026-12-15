@@ -13,7 +13,11 @@ test('风机布尔启停动态、停采回静态且尊重减弱动画偏好',asy
  const s=await api('/screens','POST',{name:'风机持续旋转验收',slug,mode:'editable'})
  const root='/screens/'+s.id
  await api(root+'/draft','PUT',{expectedVersion:s.version,scene:{schemaVersion:1,mode:'editable',
-  canvas:{width:300,height:245,fit:'none'},layers:[{id:'main',visible:true}],objects:[],assets:[]}})
+  canvas:{width:300,height:245,fit:'none'},layers:[{id:'main',visible:true}],assets:[],
+  // The runtime fits visible content, not the authoring canvas. Keep an
+  // explicit artboard so the fixed pixel probes below stay in world coordinates.
+  objects:[{id:'artboard',type:'rect',layerId:'main',z:0,transform:[1,0,0,1,0,0],
+   geometry:{width:300,height:245},style:{fill:'#ffffff'}}]}})
  const c=await api('/connections','POST',{name:slug,protocol:'simulator'})
  const point=await api('/points','POST',{connectionId:c.id,name:'叶轮运行仿真',code:slug,historyMode:'off',scanMs:100,type:'bool',source:{kind:'bool',value:true}})
  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
@@ -26,7 +30,7 @@ test('风机布尔启停动态、停采回静态且尊重减弱动画偏好',asy
  await page.locator('.placement-overlay').click({position:{x:80,y:91}})
  const button=(name:string)=>page.getByRole('button',{name,exact:true})
  await button('保存草稿').click()
- await expect.poll(async()=>(await api(root+'/draft')).scene.objects.length).toBe(6)
+ await expect.poll(async()=>(await api(root+'/draft')).scene.objects.length).toBe(7)
  const current=(await api(root+'/draft')).scene.objects
  const rotor=current.find((o:any)=>o.name==='风机叶轮')
  expect(rotor).toBeTruthy()
@@ -49,6 +53,8 @@ test('风机布尔启停动态、停采回静态且尊重减弱动画偏好',asy
  await page.goto(rt.baseURL+'/view/'+slug)
  const canvas=page.getByRole('img',{name:'组态画面'}).locator('canvas').first()
  await expect(canvas).toBeVisible()
+ await expect(canvas).toHaveJSProperty('width',300)
+ await expect(canvas).toHaveJSProperty('height',245)
  const rotorInk=()=>canvas.evaluate((el:HTMLCanvasElement)=>{
   const d=el.getContext('2d')!.getImageData(118,98,55,54).data
   return Array.from(d)
