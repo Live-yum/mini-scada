@@ -4,8 +4,8 @@
 
 ## 对照对象
 
-- 标准服务与可选构建默认使用 modernc.org/sqlite v1.34.5。根模块和标准发布流程不下载 Turso，不需要新的 Go 工具链。
-- 可选模块使用 [Turso 原生引擎 Go 绑定 v0.8.4](https://github.com/tursodatabase/turso/tree/ce6ce5f9d92e3f508a57f10f8290b924247ad610/bindings/go)，不是 libSQL 驱动。Go 1.24.10，锁定同版平台库。原生库加载、平台支持、许可证、供应链和离线分发要单独验证。当前自动化面向 Linux amd64。
+- 标准服务与可选构建默认使用 modernc.org/sqlite v1.34.5。根模块和标准发布流程不下载 Turso。当前两个模块一同使用 [Go 1.27.5](../verification/go-dependency-refresh.md)，标准存储默认仍是 SQLite。
+- 可选模块使用 [Turso 原生引擎 Go 绑定 v0.8.4](https://github.com/tursodatabase/turso/tree/ce6ce5f9d92e3f508a57f10f8290b924247ad610/bindings/go)，不是 libSQL 驱动。锁定同版平台库；下文有标识的 Go 1.24.10 结果是旧测试的测量，不是当前构建门槛。原生库加载、平台支持、许可证、供应链和离线分发要单独验证。当前自动化面向 Linux amd64。
 - 阅读[兼容性说明](https://github.com/tursodatabase/turso/blob/ce6ce5f9d92e3f508a57f10f8290b924247ad610/COMPAT.md)和 [MVCC 说明](https://github.com/tursodatabase/turso/blob/ce6ce5f9d92e3f508a57f10f8290b924247ad610/docs/agent-guides/mvcc.md)。MVCC 的快照隔离不等于可串行化；日志和主文件是一组，不能直接交给 SQLite。实验版本的兼容性不等于未来版本保证。
 
 ## 独立运行与复现
@@ -25,7 +25,7 @@ go test -mod=readonly -c -o "$out/compare" .
 python3 compare.py "$out/compare"
 ```
 
-验证下载缓存时，在独立临时目录执行 `go work init` 加入根模块与此子模块，按 CI 设置 `GOWORK` 后执行 `go mod verify`。否则 Go 1.24.10 在单模块模式下可能把本地替换的 mini-scada v0.0.0 当作待检查的 zip。正常构建仍使用提交的 go.mod 和 go.sum。
+验证下载缓存时，在独立临时目录执行 `go work init` 加入根模块与此子模块，按 CI 设置 `GOWORK` 后执行 `go mod verify`。Go 1.24.10 和 1.27.5 都观察到单模块模式可能把本地替换的 mini-scada v0.0.0 当作待检查的 zip。正常构建仍使用提交的 go.mod 和 go.sum。
 
 需要人工检查时，先挑选下列**一条**命令。都绑定回环地址；每种模式都要用自己的新目录。另两条不能同时占用同一端口。
 

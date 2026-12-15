@@ -1,5 +1,7 @@
 # Mini SCADA 开源对标优化执行计划
 
+> **当前隔离候选复核：[新版 Go 和前端依赖、混合采集与十页一小时](../verification/release-1e22ceb.md)。** 本次仍不签署连续 8/24 小时、目标机、L7、外部 MGP 与分发许可。下方保留早期路线和分阶段快照。
+
 > **2026-12-16 复核：[226ce4e 的 L0–L7 证据与未通过项](../verification/release-226ce4e.md)。** 50 / 20,000 和 100 / 50,000 各两种协议组合共 12 个全时窗作业通过；十页持续 1 小时另验。8 / 24 小时、真实网络、最终依赖风险和现场签署仍缺。当前采用 [Leafer UI 2.3.5 与锁文件更新规则](../verification/leafer-build.md)。下方原始路线与清单保留当时结论，不当作当前发布许可。
 
 > 2026-12-15 · [基线版本 718c29f](https://github.com/Live-yum/mini-scada/tree/718c29fa87cafd6dbeabfca29326bfc6f0b71f9b) · [复验代码 3fa2685](https://github.com/Live-yum/mini-scada/commit/3fa26852ab0e88319cb23ab485321a27875244ae) · 本地只读监控版。
