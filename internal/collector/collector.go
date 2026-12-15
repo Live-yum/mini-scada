@@ -864,6 +864,8 @@ func (m *Manager) run(ctx context.Context, c config, generation uint64) {
 		if len(due) > 0 {
 			if c.Protocol == "modbus_tcp" || c.Protocol == "modbus_rtu" {
 				m.readModbusDue(ctx, c, cfg, generation, due)
+			} else if c.Protocol == "simulator" {
+				m.readSimulatorDue(ctx, c, generation, due)
 			} else if opcPoll != nil {
 				opcPollNext = m.readOPCUADue(ctx, c, generation, due, opcPoll, opcPollNext)
 			} else {
@@ -874,9 +876,7 @@ func (m *Manager) run(ctx context.Context, c config, generation uint64) {
 					}
 					var sample modbus.Sample
 					var err error
-					if c.Protocol == "simulator" {
-						sample, err = readSimulator(p)
-					} else if c.Protocol == "opcua" {
+					if c.Protocol == "opcua" {
 						sample, err = readOPC(ctx, c.Options, c.opcuaCreds, p, func(e opcdriver.EndpointEvidence) { opcEvidence = e })
 					} else if c.Protocol == "http" {
 						sample, err = readHTTP(ctx, c.Options, p, c.httpCreds)
@@ -1240,6 +1240,51 @@ func readModbusBlock(ctx context.Context, c config, cfg modbus.Config, unit uint
 	}
 	return modbus.ReadTCPBlockWithEvidence(ctx, cfg, unit, area, address, count)
 }
+
+// Simulator reads are entirely local. Prepare at most a handful of results
+// before taking the publisher lock; real protocol I/O stays on its original
+// path. Never combine values: ordering, revision, alarms and history are
+// evaluated once per sample by the ordinary generation-checked publisher.
+type simulatorResult struct {
+	id      string
+	sample  modbus.Sample
+	quality string
+	err     error
+}
+
+func (m *Manager) readSimulatorDue(ctx context.Context, c config, generation uint64, due []point) {
+	var batch [8]simulatorResult
+	for len(due) > 0 {
+		n := min(len(due), len(batch))
+		for i := 0; i < n; i++ {
+			if ctx.Err() != nil {
+				return
+			}
+			p := due[i]
+			s, err := readSimulator(p)
+			quality := qualityGood
+			if err == nil {
+				s, quality, err = convertSample(p, s)
+			}
+			batch[i] = simulatorResult{id: p.ID, sample: s, quality: quality, err: err}
+		}
+		m.publishSimulatorBatch(ctx, c.ID, generation, batch[:n])
+		due = due[n:]
+	}
+}
+
+func (m *Manager) publishSimulatorBatch(ctx context.Context, id string, generation uint64, batch []simulatorResult) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range batch {
+		if ctx.Err() != nil {
+			return
+		}
+		r := &batch[i]
+		m.publishLocked(id, generation, r.id, "simulator", r.sample, r.quality, r.err, false, true)
+	}
+}
+
 func readSimulator(p point) (modbus.Sample, error) {
 	v, e := p.simulator.Read(time.Now().UTC())
 	if e != nil {
@@ -1920,8 +1965,8 @@ func (m *Manager) staleLoop() {
 			now := m.nowUTC()
 			// Expire every quality that can still be displayed as the current
 			// value (good/uncertain and any other non-bad class), not just good.
-			for id := range m.latest {
-				m.expireLatestLocked(id, now)
+			for id, cached := range m.latest {
+				m.expireLatestLocked(id, cached, now)
 			}
 			m.mu.Unlock()
 		}
@@ -1944,12 +1989,11 @@ func (m *Manager) LatestInto(ids []string, dst []Sample) []Sample {
 	}
 	out := dst[:0]
 	for _, id := range ids {
-		if _, ok := m.latest[id]; ok {
+		if cached, ok := m.latest[id]; ok {
 			// A read must not report a silently quiet good/uncertain sample as
 			// current: expire with the same rule as the background loop, update
 			// the cache and record the quality change for history once.
-			m.expireLatestLocked(id, now)
-			v := m.latest[id]
+			v, _ := m.expireLatestLocked(id, cached, now)
 			// Report the connection's current state, not the state captured
 			// when the value was read: a link that dropped afterwards must not
 			// make the cached value look live.

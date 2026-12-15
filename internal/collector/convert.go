@@ -206,6 +206,31 @@ func convertSample(p point, s modbus.Sample) (modbus.Sample, string, error) {
 		}
 		return s, "good", nil
 	}
+	// A finite native value of the destination type needs no rational
+	// arithmetic for an exact identity transform. Restrict this shortcut to
+	// canonical defaults; unusual spellings, bounds and type conversions
+	// retain the decimal validation, precision and error reporting below.
+	if (p.Scale == "" || p.Scale == "1") && (p.Offset == "" || p.Offset == "0") && (p.Limits == "" || p.Limits == "{}") {
+		switch v := s.Value.(type) {
+		case float64:
+			if p.Type == "float64" && !(v == 0 && math.Signbit(v)) {
+				return s, qualityGood, nil
+			}
+		case float32:
+			if p.Type == "float32" && !(v == 0 && math.Signbit(float64(v))) {
+				return s, qualityGood, nil
+			}
+		case int32:
+			if p.Type == "int32" {
+				return s, qualityGood, nil
+			}
+		case int64:
+			if p.Type == "int64" {
+				s.Value = strconv.FormatInt(v, 10)
+				return s, qualityGood, nil
+			}
+		}
+	}
 	scale, err := parseDecimal(orDefault(p.Scale, "1"))
 	if err != nil {
 		s.RawQuality = "invalid_scale"
