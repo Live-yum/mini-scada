@@ -17,7 +17,7 @@ WEB = os.path.join(REPO, "web")
 
 SPDX_LICENSES = {
     "MIT": "MIT", "Apache-2.0": "Apache-2.0", "BSD-3-Clause": "BSD-3-Clause", "BSD-2-Clause": "BSD-2-Clause",
-    "ISC": "ISC", "MPL-2.0": "MPL-2.0", "EPL-2.0": "EPL-2.0", "0BSD": "0BSD",
+    "ISC": "ISC", "MPL-2.0": "MPL-2.0", "EPL-2.0": "EPL-2.0", "0BSD": "0BSD", "Unlicense": "Unlicense",
 }
 
 if __package__:

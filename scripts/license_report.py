@@ -95,7 +95,7 @@ def render(report):
     lines = [
         "# 第三方依赖许可清单",
         "",
-        "生成方式：`python scripts/license_report.py`。这是**源码级**清单：Go 模块（`go list -m all`）与 npm 包（`package-lock.json` / `node_modules`）。IoTDB、转换器等容器镜像、操作系统包与其他运行时不在本清单内，交付 SBOM 需另行覆盖。",
+        "生成方式：`python scripts/license_report.py`。完整复核用[缓存校验入口](verification/source-inventory.md)，清单项为识别线索，不表示获准分发。这是**源码级**清单：Go 模块（`go list -m all`）与 npm 包（`package-lock.json` / `node_modules`）。IoTDB、转换器等容器镜像、操作系统包与其他运行时不在本清单内，交付 SBOM 需另行覆盖。",
         "",
         "生成时间（UTC）：" + report["generatedAt"],
         "",
