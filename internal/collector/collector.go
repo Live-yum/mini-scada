@@ -1537,13 +1537,14 @@ func (m *Manager) runOPCUASubscription(ctx context.Context, c config, generation
 			m.publishOPCPoint(c.ID, generation, p.ID, modbus.Sample{}, "", e)
 		}
 	}
+	var retry opcSessionRetry
 	onVerify := func(entry opcdriver.VerificationResult) {
 		if entry.Index < 0 || entry.Index >= len(c.Points) {
 			return
 		}
 		m.verifySubscriptionPoint(c.ID, generation, c.Points[entry.Index], entry)
+		retry.observed(entry.Index, len(c.Points))
 	}
-	backoff := time.Second
 	for {
 		if ctx.Err() != nil {
 			return
@@ -1563,18 +1564,12 @@ func (m *Manager) runOPCUASubscription(ctx context.Context, c config, generation
 			err = fmt.Errorf("OPC UA subscription closed")
 		}
 		onFailure(err)
-		timer := time.NewTimer(backoff)
+		timer := time.NewTimer(retry.next())
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
 		case <-timer.C:
-		}
-		if backoff < 30*time.Second {
-			backoff *= 2
-			if backoff > 30*time.Second {
-				backoff = 30 * time.Second
-			}
 		}
 	}
 }

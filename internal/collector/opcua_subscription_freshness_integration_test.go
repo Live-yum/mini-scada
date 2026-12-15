@@ -210,3 +210,59 @@ func TestOPCUASubscriptionLinkLossAndNamespaceChangeRecovers(t *testing.T) {
 		t.Fatalf("recovered lastGoodTime not newer than the bad transition: bad=%+v recovered=%+v", bad, recovered)
 	}
 }
+
+func TestOPCUARepeatedVerifiedRecoveriesKeepOneWorker(t *testing.T) {
+	t.Parallel()
+	const uri = "urn:collector-repeated-verified"
+	port := freeTCPPort(t)
+	current := startConstantOPCUAServer(t, port, uri, "Tag", 1)
+	t.Cleanup(func() {
+		if current != nil {
+			current.Close()
+		}
+	})
+	m := newSubscriptionCollector(t, port, uri, "Tag", "float64", 1000)
+	m.mu.Lock()
+	generation := m.workers["c"].generation
+	m.mu.Unlock()
+	last := waitSubscriptionValue(t, m, 1.0, 8*time.Second)
+	for round := 1; round <= 3; round++ {
+		// Prove recovery by a fresh periodic read, not just a successful dial,
+		// endpoint state, initial notification or wall-clock sleep.
+		deadline := time.Now().Add(8 * time.Second)
+		for {
+			m.mu.Lock()
+			verified := m.subscriptionVerified["p"].After(last.ReceivedTime)
+			same := len(m.workers) == 1 && m.workers["c"].generation == generation
+			m.mu.Unlock()
+			if !same {
+				t.Fatalf("round %d: worker ownership changed", round)
+			}
+			if verified {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: no full read after recovery", round)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		current.Close()
+		current = nil
+		bad := waitSubscriptionQuality(t, m, qualityBad, 8*time.Second)
+		if bad.Value != nil {
+			t.Fatal("lost subscription retained a current value")
+		}
+		restart := time.Now()
+		want := float64(round + 1)
+		var extras []string
+		if round%2 != 0 {
+			extras = []string{"urn:collector-shift"}
+		}
+		current = startConstantOPCUAServer(t, port, uri, "Tag", want, extras...)
+		last = waitSubscriptionValue(t, m, want, 10*time.Second)
+		if last.ConnectionState != "connected" || last.LastGoodTime == nil || !last.LastGoodTime.After(bad.ReceivedTime) {
+			t.Fatalf("round %d: stale restart snapshot", round)
+		}
+		t.Logf("verified outage %d: new namespace snapshot after %v", round, time.Since(restart))
+	}
+}
