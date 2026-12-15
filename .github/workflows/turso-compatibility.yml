@@ -1,0 +1,73 @@
+name: Embedded Turso compatibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/turso-compatibility.yml'
+      - 'integrations/turso/**'
+      - 'internal/storage/**'
+      - 'internal/historian/sampler.go'
+      - 'internal/historian/outbox.go'
+      - 'internal/transport/app.go'
+      - 'internal/transport/backups.go'
+      - 'migrations/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: turso-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engines:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.5
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build embedded UI
+        working-directory: web
+        run: |
+          npm install --global npm@10.8.2
+          npm ci
+          npm run build:prod
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.10'
+          cache-dependency-path: integrations/turso/go.sum
+      - name: Check module and application contracts
+        working-directory: integrations/turso
+        run: |
+          set -euo pipefail
+          go mod tidy -diff
+          workdir="$(mktemp -d)"
+          (cd "$workdir" && go work init "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/integrations/turso")
+          GOWORK="$workdir/go.work" go mod verify
+          go vet -mod=readonly ./...
+          go test -mod=readonly -count=3 -timeout=4m -v ./...
+          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/optional-server" ./cmd/server
+          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/importer" ./cmd/import
+          python3 smoke.py "$RUNNER_TEMP/optional-server" "$RUNNER_TEMP/importer"
+      - name: Compare engines on disposable databases
+        working-directory: integrations/turso
+        run: |
+          set -euo pipefail
+          go test -c -mod=readonly -o "$RUNNER_TEMP/compare" .
+          python3 compare.py "$RUNNER_TEMP/compare" | tee "$RUNNER_TEMP/engine-report.txt"
+          test "$(grep -c '^\[engine-trial\] {' "$RUNNER_TEMP/engine-report.txt")" = 18
+          test "$(grep -c '^\[engine-writers\] ' "$RUNNER_TEMP/engine-report.txt")" = 18
+      - uses: actions/upload-artifact@v4
+        with:
+          name: embedded-engine-comparison
+          path: ${{ runner.temp }}/engine-report.txt
+          if-no-files-found: error
+          retention-days: 14

@@ -81,6 +81,7 @@ type server struct {
 	// join，保证 db.Close 之前没有后台协程仍在访问数据库。
 	backgroundWG sync.WaitGroup
 	dataDir      string
+	snapshotDB   func(context.Context, *sql.DB, string) error
 	backupMu     sync.Mutex
 	backups      map[string]*backupTask
 }
@@ -1345,6 +1346,23 @@ func (s *server) latest(c *gin.Context) {
 	ok(c, gin.H{"items": items})
 }
 func Run() error {
+	if engine := os.Getenv("MINISCADA_STORAGE"); engine != "" && engine != "sqlite" {
+		return errors.New("this build supports SQLite only; use an optional storage build or select sqlite")
+	}
+	return runWithStore(storage.Open, nil)
+}
+
+// RunWithLocalStore retains the standard lifecycle, data lock, authentication
+// and loopback-only listener. An alternative engine must supply its own
+// SQLite-compatible snapshotter; never open its live file with a second engine.
+func RunWithLocalStore(open func(string) (*sql.DB, error), snapshot func(context.Context, *sql.DB, string) error) error {
+	if open == nil || snapshot == nil || os.Getenv("MINISCADA_DATA") == "" {
+		return errors.New("alternative storage requires an explicit data directory, opener and snapshotter")
+	}
+	return runWithStore(open, snapshot)
+}
+
+func runWithStore(open func(string) (*sql.DB, error), snapshot func(context.Context, *sql.DB, string) error) error {
 	dir := os.Getenv("MINISCADA_DATA")
 	if dir == "" {
 		dir = "data"
@@ -1357,7 +1375,7 @@ func Run() error {
 		return e
 	}
 	defer lock.release()
-	db, e := storage.Open(dir)
+	db, e := open(dir)
 	if e != nil {
 		return e
 	}
@@ -1373,7 +1391,7 @@ func Run() error {
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
 		return errors.New("this development build only listens on a loopback IP")
 	}
-	s := &server{db: db, startedAt: time.Now(), attempts: make(map[string][]time.Time), values: make(map[string]gin.H), collector: collector.New(), dataDir: dir}
+	s := &server{db: db, startedAt: time.Now(), attempts: make(map[string][]time.Time), values: make(map[string]gin.H), collector: collector.New(), dataDir: dir, snapshotDB: snapshot}
 	if e := runStartupConnectionMigrations(context.Background(), db, dir); e != nil {
 		s.collector.Close()
 		return e

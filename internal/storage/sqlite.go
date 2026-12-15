@@ -29,13 +29,16 @@ const schemaVersion = migrations.InitialVersion
 //
 // Open 假定 dir 已存在；数据目录的创建与进程锁仍由调用方负责。
 func Open(dir string) (*sql.DB, error) {
+	if err := CheckEngineDirectory(dir, "config.db"); err != nil {
+		return nil, err
+	}
 	path := filepath.Join(dir, "config.db")
 	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database %s: %w", path, err)
 	}
 	db.SetMaxOpenConns(1)
-	if err = migrate(db, path, migrations.All); err != nil {
+	if err = ApplyMigrations(db, path); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
