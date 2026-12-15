@@ -20,3 +20,5 @@ export SCADA_BASELINE_EVIDENCE="$OUT/fresh-result.jsonl"
 export SCADA_BASELINE_REVISION="$(git rev-parse HEAD)"
 npm run e2e -- --project=chromium e2e/specs/runtime-engineering-baseline.spec.ts
 ```
+
+[首轮](https://github.com/Live-yum/mini-scada/actions/runs/49579805614/job/152667754422) 的 12 个原档通过。新增两档在 1.25 倍缩放后把含透明边的 1,280 像素误作内容宽度，期望 1,600，实测 1,378 / 1,380。运行页使用图元世界包围盒：标记左端为 16，最右列的起点为 70 + 149 × 7；S 最右为 5 像素矩形，大档的 200 条折线覆盖全部列，最右为 6 像素折线另加半个描边。独立按布局算出原始内容宽 1,102 / 1,103.5，两次缩放均须精确等于向上取整后的内容宽，不改变生产布局或放宽误差。

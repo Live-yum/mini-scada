@@ -300,6 +300,10 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     // timing observations. Check the actual raster again at both scales.
     if(complex){
      expect(observation.coverage).toBe(scenario.points)
+     // Runtime removes transparent margins. At x=16 the sentinel
+     // starts the content. The last column is a 5px rectangle, except
+     // when 200 polylines span every column (6px + half a 1px stroke).
+     const contentWidth=70+149*7+(complex>=150?6.5:5)-16
      const host=page.locator('.viewer .canvas').first()
      const surface=host.locator('canvas').first()
      for(const [delta,scale] of [[-100,1.25],[100,1]] as const){
@@ -307,7 +311,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
        for(let i=0;i<5;i++)target.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:delta,bubbles:true,cancelable:true}))
       },delta)
       await expect(page.locator('.runtime-scene')).toHaveAttribute('data-zoom',String(scale))
-      await expect.poll(()=>host.evaluate(node=>node.clientWidth)).toBe(1280*scale)
+      await expect.poll(()=>host.evaluate(node=>node.clientWidth)).toBe(Math.ceil(contentWidth*scale))
       await expect.poll(()=>surface.evaluate((node,{scale,palette})=>{
        const canvas=node as HTMLCanvasElement
        const ctx=canvas.getContext('2d')
