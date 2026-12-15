@@ -71,6 +71,14 @@ test('新建成功后直达编辑器，后续目录等待不阻塞导入',async(
  const rt=loadRuntime()
  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
  await page.goto(rt.baseURL+'/#/screens')
+ // The shared setup screen can be older than the first ten catalog rows.
+ // Load it by its unique slug before intercepting the post-create list.
+ const loaded=page.waitForResponse(response=>{
+  const url=new URL(response.url())
+  return url.pathname==='/api/v1/screens'&&url.searchParams.get('search')===rt.slug&&response.status()===200
+ })
+ await page.getByRole('searchbox',{name:'搜索画面名称或标识'}).fill(rt.slug)
+ await loaded
  await expect(page.getByText('浏览器验收',{exact:true})).toBeVisible()
  let createCount=0
  let createdId=''
