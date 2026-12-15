@@ -68,10 +68,16 @@ export function viewportSlots(model: SceneModel, view: ContentBounds): Map<strin
  if(!bounds){
   bounds=new Float64Array(layout.includedCount*4)
   for(const entry of layout.includedEntries){
-   const box=contentBounds([entry])
    const i=entry.slot*4
-   // Keep unbounded placeholders and text without a declared size mounted.
-   if(!box || (entry.type==='text'&&(!entry.geometryBase.width||!entry.geometryBase.height))){
+   // Layout bindings have no authored travel envelope. A live patch can move
+   // or resize the node into a stationary raster, whose slot map is reused.
+   // Keep those nodes mounted; bounded position ranges still use static culling.
+   if(entry.layout || (entry.type==='text'&&(!entry.geometryBase.width||!entry.geometryBase.height))){
+    bounds[i]=NaN
+    continue
+   }
+   const box=contentBounds([entry])
+   if(!box){
     bounds[i]=NaN
     continue
    }
