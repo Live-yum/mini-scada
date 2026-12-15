@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -78,7 +79,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	}
 	dir := t.TempDir()
 	h, closeService := openContractService(t, dir, true)
-	const slug = "sample-contract"
+	const slug = contractSlug
 	screen, point, version := publishContractMarker(t, h, slug, isolatedPointID)
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -107,16 +108,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	}
 	rule := post("/api/v1/alarms/rules", map[string]any{"pointId": point, "comparator": "high", "threshold": 10}).ID
 	prefix := "/api/v1/alarms/rules/" + rule
-	read := func() []alarmEventJSON {
-		t.Helper()
-		res := h.do("GET", prefix+"/events", nil, true)
-		if res.Code != 200 {
-			t.Fatalf("events: %d %s", res.Code, res.Body)
-		}
-		var out struct{ Items []alarmEventJSON }
-		h.data(res, &out)
-		return out.Items
-	}
+	read := func() []alarmEventJSON { return contractLedger(t, h, prefix) }
 	await := func(n int) []alarmEventJSON {
 		t.Helper()
 		deadline := time.After(5 * time.Second)
@@ -259,29 +251,89 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	if err := history.queue.DB.QueryRowContext(drain, "SELECT COALESCE(max(id),0) FROM history_outbox WHERE point_id=?", point).Scan(&waterline); err != nil || waterline == 0 {
 		t.Fatalf("missing replay watermark: %d %v", waterline, err)
 	}
-	if interruption != nil {
-		rejectContractAck(t, drain, history.queue, recoveredStore, point, collisionStamp, waterline, attempted)
-		before := contractPrefix(t, drain, history.queue, waterline)
-		// No automatic writer is configured: the test controls the replay edge.
-		// Close all producers and reopen the same on-disk database before retry.
-		_ = conn.Close()
-		closeService()
-		h, _ = openContractService(t, dir, false)
-		history = h.s.history
-		verifyReopenedPrefix(t, drain, history.queue, waterline, before)
-		if after := read(); len(after) != 3 || after[0] != events[0] || after[1] != accepted || after[2] != events[2] {
-			t.Fatalf("alarm ledger changed on reopen: %+v", after)
-		}
-		post(prefix+"/activations/"+activation+"/ack", nil)
-		requireQualityView(t, "cold runtime", h.runtimeQualityValues(slug, version)[point], "unknown", nil)
-		conn = h.dialStream("/api/v1/runtime/"+slug+"/stream?version="+version, "session=token")
-		defer conn.Close()
-		requireQualityView(t, "cold WS", readStreamSnapshot(t, conn)[point], "unknown", nil)
-		if err := h.s.syncCollector(); err != nil {
-			t.Fatal(err)
-		}
-		check("good", float64(2))
+	state := contractCheckpoint{
+		Screen: screen, Point: point, Version: version, Prefix: prefix, Attempted: attempted,
+		Events: events, Stamp: collisionStamp, Waterline: waterline,
 	}
+	if interruption == nil {
+		state.replay(t, drain, h, recoveredStore)
+		return
+	}
+	if interruption.exitBeforeAck {
+		state.Pending = contractPrefix(t, drain, history.queue, waterline)
+		state.exitBeforeAcknowledgement(t, drain, dir, history.queue, recoveredStore)
+		t.Fatal("child returned without simulating a process exit")
+	}
+	rejectContractAck(t, drain, history.queue, recoveredStore, point, collisionStamp, waterline, attempted)
+	state.Pending = contractPrefix(t, drain, history.queue, waterline)
+	// No automatic writer is configured: the test controls the replay edge.
+	_ = conn.Close()
+	closeService()
+	state.reopen(t, drain, dir, recoveredStore)
+}
+
+const contractSlug = "sample-contract"
+
+// This is an independent oracle for the test. None of its rows are restored
+// into the service or used to reconstruct missing application state.
+type contractCheckpoint struct {
+	Screen, Point, Version, Prefix string
+	Events                         []alarmEventJSON
+	Attempted                      []int64
+	Stamp, Waterline               int64
+	Pending                        []contractRow
+}
+
+func contractLedger(t *testing.T, h viewHarness, prefix string) []alarmEventJSON {
+	t.Helper()
+	res := h.do("GET", prefix+"/events", nil, true)
+	if res.Code != 200 {
+		t.Fatalf("events: %d %s", res.Code, res.Body)
+	}
+	var out struct{ Items []alarmEventJSON }
+	h.data(res, &out)
+	return out.Items
+}
+
+func (state contractCheckpoint) reopen(t *testing.T, drain context.Context, dir string, store *historian.IoTDB) {
+	t.Helper()
+	h, _ := openContractService(t, dir, false)
+	verifyReopenedPrefix(t, drain, h.s.history.queue, state.Waterline, state.Pending)
+	if after := contractLedger(t, h, state.Prefix); len(state.Events) != 3 || !slices.Equal(state.Events, after) {
+		t.Fatalf("alarm ledger changed on reopen: %+v", after)
+	}
+	res := h.do("POST", state.Prefix+"/activations/"+state.Events[0].Sequence+"/ack", nil, true)
+	if res.Code != 200 {
+		t.Fatalf("ack retry: %d", res.Code)
+	}
+	var ack struct {
+		Event   alarmEventJSON
+		Created bool
+	}
+	h.data(res, &ack)
+	if ack.Created || ack.Event != state.Events[1] {
+		t.Fatal("ack retry did not return the original event")
+	}
+	version, point := state.Version, state.Point
+	requireQualityView(t, "cold runtime", h.runtimeQualityValues(contractSlug, version)[point], "unknown", nil)
+	conn := h.dialStream("/api/v1/runtime/"+contractSlug+"/stream?version="+version, "session=token")
+	defer conn.Close()
+	requireQualityView(t, "cold WS", readStreamSnapshot(t, conn)[point], "unknown", nil)
+	if err := h.s.syncCollector(); err != nil {
+		t.Fatal(err)
+	}
+	waitStreamViews(t, conn, map[string]func(runtimeQualityView) bool{point: qualityIs("good", float64(2))}, 5*time.Second)
+	requireQualityView(t, "restarted runtime HTTP", h.runtimeQualityValues(contractSlug, version)[point], "good", float64(2))
+	latest := h.s.collector.Latest([]string{point})[0]
+	requireQualityView(t, "restarted collector", runtimeQualityView{Quality: latest.Quality, Value: latest.Value}, "good", float64(2))
+	state.replay(t, drain, h, store)
+}
+
+func (state contractCheckpoint) replay(t *testing.T, drain context.Context, h viewHarness, recoveredStore *historian.IoTDB) {
+	t.Helper()
+	screen, point, version, slug := state.Screen, state.Point, state.Version, contractSlug
+	attempted, waterline, collisionStamp := state.Attempted, state.Waterline, state.Stamp
+	history, ctx := h.s.history, context.Background()
 	var collisions int
 	var healthy, disconnected, recovered bool
 	expected := make(map[int64]historian.Sample)
@@ -291,7 +343,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 				t.Fatalf("replay changed FIFO: %d != %d", record.ID, attempted[i])
 			}
 			s := record.Sample
-			if interruption != nil && s.TimeMS == collisionStamp {
+			if state.Stamp != 0 && s.TimeMS == collisionStamp {
 				if collisions >= 2 || s.Value != float64(13+collisions) {
 					t.Fatalf("same-millisecond order at %d", collisions)
 				}
@@ -313,7 +365,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	if err != nil || n < len(attempted)+1 || !healthy || !disconnected || !recovered {
 		t.Fatalf("replay n=%d good=%v bad=%v recovered=%v err=%v", n, healthy, disconnected, recovered, err)
 	}
-	if interruption != nil {
+	if state.Stamp != 0 {
 		if collisions != 2 || expected[collisionStamp].Value != float64(14) {
 			t.Fatalf("lost same-ms rows: %d", collisions)
 		}
@@ -360,10 +412,10 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 		t.Logf("replayed=%d distinct millisecond keys=%d backlog through watermark=%d", n, len(got), left)
 	}
 	requireQualityView(t, "runtime HTTP after replay", h.runtimeQualityValues(slug, version)[point], "good", float64(2))
-	if interruption != nil {
+	if state.Stamp != 0 {
 		verifyContractPixel(t, h, screen, point, version, 2)
 	}
-	if after := read(); len(after) != 3 || after[0] != events[0] || after[1] != accepted || after[2] != events[2] {
+	if after := contractLedger(t, h, state.Prefix); !slices.Equal(after, state.Events) {
 		t.Fatalf("replay modified ledger: %+v", after)
 	}
 }

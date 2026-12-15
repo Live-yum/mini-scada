@@ -51,6 +51,17 @@ check historian ./internal/historian \
   TestIoTDBIntegration TestIoTDBAllTypesAndBoundaries TestIoTDBTTLStatus
 check transport ./internal/transport \
   TestHistoryEndToEndIoTDB TestOPCUAIoTDBPublishedHistory TestSampleContractAcrossRuntimeAlarmsAndIoTDB
+# A separate test process exits inside the writer after remote acceptance.
+# A fresh client must see the earlier value before replaying either row.
+SCADA_CONTRACT_PIXELS=1 check process-exit ./internal/transport TestSampleContractProcessExitWithIoTDB
+for marker in 'browser pixel for Good/12 verified in child' \
+              'fresh IoTDB session read 13 after process exit, before retry' \
+              'retry: two same-ms rows, final value 14, rows and bytes reconciled' \
+              'backlog through watermark=0' \
+              'browser pixel for Good/2 verified' \
+              'abrupt process exit before SQLite acknowledgement'; do
+  grep -Fq -- "$marker" "$out/process-exit.log"
+done
 # Do not interrupt an external server or an unknown running service. The Go
 # fixture requests two state changes using fixed markers in this fresh job.
 control="$out/control"
@@ -103,4 +114,4 @@ for round in 1 2 3; do
   MINISCADA_TEST_IOTDB_CONTAINER="$container" check "restore-$round" ./internal/historian TestIoTDBContainerStopRestoreDuringWrites
   assert_owned
 done
-printf 'Readiness, 7 historian, 3 transport, 1 live restart and 3 stop/restore passes verified.\n' | tee "$out/result.txt"
+printf 'Readiness, 7 historian, 3 transport, 1 process exit, 1 live restart and 3 stop/restore passes verified.\n' | tee "$out/result.txt"
