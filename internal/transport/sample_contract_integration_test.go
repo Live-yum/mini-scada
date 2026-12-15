@@ -25,7 +25,7 @@ func (f contractHistorySink) Write(ctx context.Context, batch []historian.Record
 // alarm ledger and SQLite outbox. The sink is deliberately local: this test
 // does not claim to verify IoTDB query semantics.
 func TestSampleContractAcrossRuntimeAlarmsAndOutbox(t *testing.T) {
-	runSampleContract(t, "", nil, nil)
+	runSampleContract(t, "", nil, nil, nil)
 }
 
 // Run only with a disposable IoTDB instance on loopback. A separate local
@@ -68,10 +68,10 @@ func TestSampleContractAcrossRuntimeAlarmsAndIoTDB(t *testing.T) {
 	}
 	down := open(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), 300)
 	store := open(port, 3000)
-	runSampleContract(t, fmt.Sprintf("%032x", time.Now().UnixNano()), down, store)
+	runSampleContract(t, fmt.Sprintf("%032x", time.Now().UnixNano()), down, store, nil)
 }
 
-func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recoveredStore *historian.IoTDB) {
+func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recoveredStore *historian.IoTDB, interruption *contractInterruption) {
 	t.Helper()
 
 	for _, key := range []string{"MINISCADA_IOTDB_HOST", "MINISCADA_IOTDB_USER", "MINISCADA_IOTDB_PASSWORD"} {
@@ -90,6 +90,10 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	}
 	exec("UPDATE connections SET enabled=0 WHERE id='c'")
 	exec(`UPDATE points SET source_json='{"kind":"constant","value":12}',scan_ms=100,history_mode='all' WHERE id=?`, point)
+	if interruption != nil {
+		// Keep the complete restart window in a single bounded replay batch.
+		exec("UPDATE points SET scan_ms=500 WHERE id=?", point)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.s.collector = collector.New()
 	t.Cleanup(func() { h.s.shutdownBarrier(cancel, func() {}) })
@@ -164,6 +168,47 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	for i := 0; i < 2; i++ {
 		post(prefix+"/activations/"+activation+"/ack", nil)
 	}
+	if interruption != nil {
+		interruption.pause()
+		// Require a new observation *after* the store is confirmed down. An old
+		// cached Good value or a successful read before the stop is not proof.
+		previous := h.s.collector.Latest([]string{point})[0]
+		deadline := time.NewTimer(5 * time.Second)
+		defer deadline.Stop()
+		poll := time.NewTicker(10 * time.Millisecond)
+		defer poll.Stop()
+		for {
+			latest := h.s.collector.Latest([]string{point})[0]
+			if latest.Revision > previous.Revision && latest.ReceivedTime.After(previous.ReceivedTime) {
+				if latest.Value != float64(12) || latest.Quality != "good" {
+					t.Fatal("live sample lost during database outage")
+				}
+				break
+			}
+			select {
+			case <-deadline.C:
+				t.Fatal("no live update while database down")
+			case <-poll.C:
+			}
+		}
+		requireQualityView(t, "live while database down", h.runtimeQualityValues(slug, version)[point], "good", float64(12))
+		during, cancelDuring := context.WithTimeout(ctx, 8*time.Second)
+		defer cancelDuring()
+		if err := history.hub.Barrier(during); err != nil {
+			t.Fatal(err)
+		}
+		var queued int
+		if err := history.queue.DB.QueryRowContext(during, "SELECT count(*) FROM history_outbox WHERE point_id=?", point).Scan(&queued); err != nil || queued < 2 {
+			t.Fatalf("queued while active: %d err=%v", queued, err)
+		}
+		if failedStore != nil {
+			n, err := history.queue.Flush(during, failedStore, 500)
+			if n != 0 || !errors.Is(err, historian.ErrSinkWrite) {
+				t.Fatalf("live outage flush n=%d err=%v", n, err)
+			}
+		}
+		t.Logf("fresh live observation while database unavailable, queued=%d", queued)
+	}
 	post("/api/v1/connections/c/stop", nil)
 	// Operator stop removes the current cache entry, while the historian
 	// preserves a terminal Bad sample. The two projections are intentional.
@@ -190,7 +235,7 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 		}
 		return offline
 	}), 500)
-	if err == nil || (failedStore == nil && !errors.Is(err, offline)) || len(attempted) < 2 {
+	if !errors.Is(err, historian.ErrSinkWrite) || (failedStore == nil && !errors.Is(err, offline)) || len(attempted) < 2 {
 		t.Fatalf("offline flush batch %v: %v", attempted, err)
 	}
 	if events = read(); len(events) != 2 || events[1].Kind != alarm.EventAcknowledged || events[1].ActivationSequence != activation {
@@ -205,6 +250,22 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	}
 	if err := history.hub.Barrier(drain); err != nil {
 		t.Fatal(err)
+	}
+	if interruption != nil {
+		// At this point the service has already received Good/2 and written
+		// its recovery event, with the remote historian still unavailable.
+		stopDrain()
+		interruption.resume()
+		var stopReplay context.CancelFunc
+		drain, stopReplay = context.WithTimeout(ctx, 15*time.Second)
+		defer stopReplay()
+		if err := history.hub.Barrier(drain); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var waterline int64
+	if err := history.queue.DB.QueryRowContext(drain, "SELECT COALESCE(max(id),0) FROM history_outbox WHERE point_id=?", point).Scan(&waterline); err != nil || waterline == 0 {
+		t.Fatalf("missing replay watermark: %d %v", waterline, err)
 	}
 	var healthy, disconnected, recovered bool
 	expected := make(map[int64]historian.Sample)
@@ -230,10 +291,23 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 	if err != nil || n < len(attempted)+1 || !healthy || !disconnected || !recovered {
 		t.Fatalf("replay n=%d good=%v bad=%v recovered=%v err=%v", n, healthy, disconnected, recovered, err)
 	}
+	var left int
+	if err := history.queue.DB.QueryRowContext(drain, "SELECT count(*) FROM history_outbox WHERE point_id=? AND id<=?", point, waterline).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("committed backlog still present: %d err=%v", left, err)
+	}
 	if recoveredStore != nil {
 		queryCtx, stop := context.WithTimeout(ctx, 5*time.Second)
 		defer stop()
-		got, truncated, err := recoveredStore.Query(queryCtx, point, "float64", time.Now().Add(-time.Minute).UnixMilli(), time.Now().Add(time.Minute).UnixMilli(), 500)
+		var start, end int64
+		for stamp := range expected {
+			if start == 0 || stamp < start {
+				start = stamp
+			}
+			if stamp >= end {
+				end = stamp + 1
+			}
+		}
+		got, truncated, err := recoveredStore.Query(queryCtx, point, "float64", start, end, 500)
 		if err != nil || truncated || len(got) != len(expected) {
 			t.Fatalf("IoTDB readback: %d rows want %d, truncated=%v err=%v", len(got), len(expected), truncated, err)
 		}
@@ -249,6 +323,10 @@ func runSampleContract(t *testing.T, isolatedPointID string, failedStore, recove
 			}
 			delete(expected, actual.TimeMS)
 		}
+		// The test owns the explicit FIFO writer. Attach the read-only view for
+		// authenticated API calls, without starting an extra outbox worker.
+		verifyReplayedHTTP(t, h, history, recoveredStore, point, start, end, got)
+		t.Logf("replayed=%d distinct millisecond keys=%d backlog through watermark=%d", n, len(got), left)
 	}
 	requireQualityView(t, "runtime HTTP after replay", h.runtimeQualityValues(slug, version)[point], "good", float64(2))
 	if after := read(); len(after) != 3 || after[2] != events[2] {
