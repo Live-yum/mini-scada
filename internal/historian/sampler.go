@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/big"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 )
@@ -90,6 +91,17 @@ type SampleResult struct {
 	Err      error
 }
 
+// Bind no more than 192 parameters even for a 1,000-sample batch. Slice
+// one fixed template to the actual group size, never interpolate data.
+const (
+	insertGroup = 32
+	insertCols  = 6
+	insertHead  = "INSERT INTO history_outbox(point_id,time_ms,received_ms,sample_json,bytes,created_ms) VALUES"
+	insertRow   = "(?,?,?,?,?,?),"
+)
+
+var insertTemplate = insertHead + strings.Repeat(insertRow, insertGroup)
+
 // AcceptBatch updates history policy state only after the SQLite transaction
 // commits. Capacity rejections are counted but do not advance point state.
 func (s *Sampler) AcceptBatch(ctx context.Context, requests []SampleRequest) ([]SampleResult, error) {
@@ -114,11 +126,27 @@ func (s *Sampler) AcceptBatch(ctx context.Context, requests []SampleRequest) ([]
 	if err != nil {
 		return nil, err
 	}
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO history_outbox(point_id,time_ms,received_ms,sample_json,bytes,created_ms) VALUES(?,?,?,?,?,?)`)
-	if err != nil {
-		return nil, err
+	var args []any
+	flush := func() error {
+		n := len(args) / insertCols
+		if n == 0 {
+			return nil
+		}
+		query := insertTemplate[:len(insertHead)+len(insertRow)*n-1]
+		result, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if count != int64(n) {
+			return errors.New("history outbox insert count mismatch")
+		}
+		args = args[:0]
+		return nil
 	}
-	defer stmt.Close()
 	staged := map[string]lastSample{}
 	var inserted, insertedBytes, dropped int64
 	stamp := time.Now().UTC().UnixMilli()
@@ -159,13 +187,28 @@ func (s *Sampler) AcceptBatch(ctx context.Context, requests []SampleRequest) ([]
 			dropped++
 			continue
 		}
-		if _, err = stmt.ExecContext(ctx, sample.PointID, sample.TimeMS, sample.ReceivedMS, string(b), len(b), stamp); err != nil {
-			return nil, err
+		// Most batches filtered down to one sample should not pay for
+		// 32 rows of interface values. Grow once on the second acceptance.
+		if args == nil {
+			args = make([]any, 0, insertCols)
+		} else if len(args) == cap(args) {
+			expanded := make([]any, len(args), insertCols*min(len(requests), insertGroup))
+			copy(expanded, args)
+			args = expanded
+		}
+		args = append(args, sample.PointID, sample.TimeMS, sample.ReceivedMS, string(b), len(b), stamp)
+		if len(args) == insertCols*insertGroup {
+			if err := flush(); err != nil {
+				return nil, err
+			}
 		}
 		inserted++
 		insertedBytes += int64(len(b))
 		staged[sample.PointID] = lastSample{sample: sample, acceptedMS: sample.ReceivedMS}
 		results[i].Accepted = true
+	}
+	if err := flush(); err != nil {
+		return nil, err
 	}
 	if inserted > 0 {
 		if _, err = tx.ExecContext(ctx, `UPDATE history_stats SET value=value+CASE key WHEN 'queue_rows' THEN ? ELSE ? END,updated_ms=? WHERE key IN ('queue_rows','queue_bytes')`, inserted, insertedBytes, stamp); err != nil {

@@ -1,0 +1,2014 @@
+{
+  "baselineSampler": "7bff1ef0bdc12009e3e306f2d0e819ad096f71e7",
+  "local": true,
+  "go": "1.24.10 (paired), 1.23.4 (memory)",
+  "cpu": "Intel Xeon Platinum 8573C",
+  "os": "linux/amd64",
+  "GOMAXPROCS": 3,
+  "hashes": {
+    "samplerBefore": "9334e053b2620b6ecb5d1157a2b30b23238dd561c9241f089c9440ea32fe43c3",
+    "samplerAfter": "ace87e3938dc95a23725057e9a7c05e6e9097cd6f8565dcabaa3bade95afa37e",
+    "binaryBefore": "0d1c285fb028001ddd1513b3919ad2ce59b8769f2fa1464c876774302033a496",
+    "binaryAfter": "375a418a458b2533be7ba0eec37673e29c7ab4f9a0c976703faf2596cc01c224"
+  },
+  "pairedLegend": "arm 0: per-row, 1: grouped. Results arrays: median before, median after, change percent, number of better pairs. Rows retain execution order.",
+  "memoryLegend": "ns/op, B/op, allocs/op. 100 batches per repetition, setup and reset excluded. prev and next alternate by pair.",
+  "paired": {
+    "results": {
+      "sqlite": {
+        "RowsPerSecond": [
+          27921.836467641282,
+          35669.52654680604,
+          27.7,
+          6
+        ],
+        "Accept.P50NS": [
+          1305088.5,
+          870764.5,
+          -33.3,
+          6
+        ],
+        "Accept.P95NS": [
+          2073029.5,
+          1607935,
+          -22.4,
+          6
+        ],
+        "Flush.P95NS": [
+          1380419,
+          1288613.5,
+          -6.7,
+          4
+        ],
+        "GoBytesPerRow": [
+          2112.1793749999997,
+          2114.765625,
+          0.1,
+          0
+        ],
+        "GoAllocsPerRow": [
+          37.735078125,
+          31.0934375,
+          -17.6,
+          6
+        ],
+        "ProcessCPUSeconds": [
+          0.34085699999999997,
+          0.27964049999999996,
+          -18,
+          5
+        ],
+        "MaxRSSKiB": [
+          26954,
+          26164,
+          -2.9,
+          6
+        ]
+      },
+      "turso": {
+        "RowsPerSecond": [
+          10731.261085892853,
+          18159.134253354772,
+          69.2,
+          6
+        ],
+        "Accept.P50NS": [
+          3940554.5,
+          1791893,
+          -54.5,
+          6
+        ],
+        "Accept.P95NS": [
+          6351648.5,
+          2611945.5,
+          -58.9,
+          6
+        ],
+        "Flush.P95NS": [
+          2457367,
+          2273312,
+          -7.5,
+          4
+        ],
+        "GoBytesPerRow": [
+          4394.13875,
+          4073.08,
+          -7.3,
+          6
+        ],
+        "GoAllocsPerRow": [
+          131.82218749999998,
+          108.410859375,
+          -17.8,
+          6
+        ],
+        "ProcessCPUSeconds": [
+          0.798104,
+          0.5351375,
+          -32.9,
+          6
+        ],
+        "MaxRSSKiB": [
+          37086,
+          38368,
+          3.5,
+          3
+        ]
+      },
+      "turso-mvcc": {
+        "RowsPerSecond": [
+          750.5700817325279,
+          839.7075434936778,
+          11.9,
+          6
+        ],
+        "Accept.P50NS": [
+          84660763.5,
+          66815586.5,
+          -21.1,
+          6
+        ],
+        "Accept.P95NS": [
+          143980798.5,
+          132059073,
+          -8.3,
+          6
+        ],
+        "Flush.P95NS": [
+          4723176.5,
+          5119311,
+          8.4,
+          3
+        ],
+        "GoBytesPerRow": [
+          4392.31625,
+          4073.83125,
+          -7.3,
+          6
+        ],
+        "GoAllocsPerRow": [
+          131.82171875,
+          108.4165625,
+          -17.8,
+          6
+        ],
+        "ProcessCPUSeconds": [
+          9.136199999999999,
+          8.068763,
+          -11.7,
+          6
+        ],
+        "MaxRSSKiB": [
+          56764,
+          57022,
+          0.5,
+          2
+        ]
+      }
+    },
+    "rows": [
+      {
+        "Engine": "sqlite",
+        "OpenNS": 23433687,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7698,
+          "P95NS": 19001,
+          "MaxNS": 589550
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1241043,
+          "P95NS": 2127556,
+          "MaxNS": 4889057
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 693837,
+          "P95NS": 1378061,
+          "MaxNS": 3314658
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 28336.209945671428,
+        "GoBytesPerRow": 2113.0325,
+        "GoAllocsPerRow": 37.73671875,
+        "Pair": 1,
+        "Order": 1,
+        "MaxRSSKiB": 27812,
+        "ProcessCPUSeconds": 0.342118,
+        "arm": 0
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 21902813,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7555,
+          "P95NS": 11636,
+          "MaxNS": 691452
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 861947,
+          "P95NS": 1583571,
+          "MaxNS": 3112805
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 693574,
+          "P95NS": 1160331,
+          "MaxNS": 3320584
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 36377.8098611114,
+        "GoBytesPerRow": 2115.37625,
+        "GoAllocsPerRow": 31.09625,
+        "Pair": 1,
+        "Order": 1,
+        "MaxRSSKiB": 26268,
+        "ProcessCPUSeconds": 0.275952,
+        "arm": 1
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 51406581,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20460,
+          "P95NS": 36509,
+          "MaxNS": 199472
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 4045890,
+          "P95NS": 7351180,
+          "MaxNS": 24377969
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1632289,
+          "P95NS": 3347489,
+          "MaxNS": 17846503
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 9498.250720521717,
+        "GoBytesPerRow": 4394.0875,
+        "GoAllocsPerRow": 131.82296875,
+        "Pair": 1,
+        "Order": 2,
+        "MaxRSSKiB": 38308,
+        "ProcessCPUSeconds": 0.889337,
+        "arm": 0
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 61390468,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20708,
+          "P95NS": 35194,
+          "MaxNS": 482535
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1827179,
+          "P95NS": 2723661,
+          "MaxNS": 4011196
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1571614,
+          "P95NS": 2706787,
+          "MaxNS": 3569778
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 17493.938145425524,
+        "GoBytesPerRow": 4072.91125,
+        "GoAllocsPerRow": 108.41328125,
+        "Pair": 1,
+        "Order": 2,
+        "MaxRSSKiB": 37928,
+        "ProcessCPUSeconds": 0.572616,
+        "arm": 1
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 63300691,
+        "Read": {
+          "N": 1000,
+          "P50NS": 35955,
+          "P95NS": 119614,
+          "MaxNS": 709817
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 79990314,
+          "P95NS": 144014297,
+          "MaxNS": 248876311
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2991159,
+          "P95NS": 4723883,
+          "MaxNS": 6847278
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 756.894266481523,
+        "GoBytesPerRow": 4391.97,
+        "GoAllocsPerRow": 131.82375,
+        "Pair": 1,
+        "Order": 3,
+        "MaxRSSKiB": 56432,
+        "ProcessCPUSeconds": 9.046502,
+        "arm": 0
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 60586100,
+        "Read": {
+          "N": 1000,
+          "P50NS": 36737,
+          "P95NS": 96277,
+          "MaxNS": 500078
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 67230122,
+          "P95NS": 138522303,
+          "MaxNS": 201522280
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2997275,
+          "P95NS": 5913324,
+          "MaxNS": 56969649
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 821.2418449003821,
+        "GoBytesPerRow": 4074.74,
+        "GoAllocsPerRow": 108.41859375,
+        "Pair": 1,
+        "Order": 3,
+        "MaxRSSKiB": 57348,
+        "ProcessCPUSeconds": 8.293059,
+        "arm": 1
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 44058657,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7560,
+          "P95NS": 12465,
+          "MaxNS": 716644
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1016046,
+          "P95NS": 1706258,
+          "MaxNS": 2593659
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 824010,
+          "P95NS": 1311639,
+          "MaxNS": 2159736
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 31989.399033054437,
+        "GoBytesPerRow": 2115.14375,
+        "GoAllocsPerRow": 31.09359375,
+        "Pair": 2,
+        "Order": 1,
+        "MaxRSSKiB": 26292,
+        "ProcessCPUSeconds": 0.337212,
+        "arm": 1
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 24906690,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7742,
+          "P95NS": 34916,
+          "MaxNS": 1037886
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1204454,
+          "P95NS": 2018503,
+          "MaxNS": 2888531
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 647958,
+          "P95NS": 1354380,
+          "MaxNS": 1639521
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 31303.355713863148,
+        "GoBytesPerRow": 2110.9,
+        "GoAllocsPerRow": 37.73015625,
+        "Pair": 2,
+        "Order": 1,
+        "MaxRSSKiB": 26916,
+        "ProcessCPUSeconds": 0.31316,
+        "arm": 0
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 62419762,
+        "Read": {
+          "N": 1000,
+          "P50NS": 36454,
+          "P95NS": 133225,
+          "MaxNS": 761770
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 65066661,
+          "P95NS": 132797358,
+          "MaxNS": 227631598
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2894968,
+          "P95NS": 5143564,
+          "MaxNS": 7046386
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 843.8356389589422,
+        "GoBytesPerRow": 4073.3375,
+        "GoAllocsPerRow": 108.41453125,
+        "Pair": 2,
+        "Order": 2,
+        "MaxRSSKiB": 56704,
+        "ProcessCPUSeconds": 8.026616,
+        "arm": 1
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 59790891,
+        "Read": {
+          "N": 1000,
+          "P50NS": 36023,
+          "P95NS": 112579,
+          "MaxNS": 693486
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 85478099,
+          "P95NS": 141785228,
+          "MaxNS": 163314766
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2919760,
+          "P95NS": 3999042,
+          "MaxNS": 5453061
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 754.0179017926457,
+        "GoBytesPerRow": 4391.8225,
+        "GoAllocsPerRow": 131.81796875,
+        "Pair": 2,
+        "Order": 2,
+        "MaxRSSKiB": 53316,
+        "ProcessCPUSeconds": 9.100449,
+        "arm": 0
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 60909643,
+        "Read": {
+          "N": 1000,
+          "P50NS": 21511,
+          "P95NS": 65381,
+          "MaxNS": 452780
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1746555,
+          "P95NS": 2501761,
+          "MaxNS": 3063363
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1517530,
+          "P95NS": 2507460,
+          "MaxNS": 3106060
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 18547.06554356766,
+        "GoBytesPerRow": 4074.01125,
+        "GoAllocsPerRow": 108.410625,
+        "Pair": 2,
+        "Order": 3,
+        "MaxRSSKiB": 38432,
+        "ProcessCPUSeconds": 0.535798,
+        "arm": 1
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 52919104,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20596,
+          "P95NS": 39150,
+          "MaxNS": 185876
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 3954450,
+          "P95NS": 6417071,
+          "MaxNS": 9707047
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1532604,
+          "P95NS": 2308693,
+          "MaxNS": 4235702
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 10776.652445116946,
+        "GoBytesPerRow": 4393.28375,
+        "GoAllocsPerRow": 131.81609375,
+        "Pair": 2,
+        "Order": 3,
+        "MaxRSSKiB": 36524,
+        "ProcessCPUSeconds": 0.791332,
+        "arm": 0
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 54838169,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20627,
+          "P95NS": 45772,
+          "MaxNS": 258000
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 3926659,
+          "P95NS": 6286226,
+          "MaxNS": 7802966
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1540948,
+          "P95NS": 2968433,
+          "MaxNS": 10681647
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 10685.86972666876,
+        "GoBytesPerRow": 4394.57,
+        "GoAllocsPerRow": 131.81953125,
+        "Pair": 3,
+        "Order": 1,
+        "MaxRSSKiB": 38880,
+        "ProcessCPUSeconds": 0.804876,
+        "arm": 0
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 54531124,
+        "Read": {
+          "N": 1000,
+          "P50NS": 21010,
+          "P95NS": 42057,
+          "MaxNS": 331950
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1795517,
+          "P95NS": 2543255,
+          "MaxNS": 2826178
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1548864,
+          "P95NS": 2212832,
+          "MaxNS": 2523697
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 18650.41483505751,
+        "GoBytesPerRow": 4072.68125,
+        "GoAllocsPerRow": 108.4078125,
+        "Pair": 3,
+        "Order": 1,
+        "MaxRSSKiB": 38616,
+        "ProcessCPUSeconds": 0.520613,
+        "arm": 1
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 20862143,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7676,
+          "P95NS": 13773,
+          "MaxNS": 633009
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1516913,
+          "P95NS": 2490947,
+          "MaxNS": 3555802
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1084975,
+          "P95NS": 1763332,
+          "MaxNS": 3012575
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 23471.917991935166,
+        "GoBytesPerRow": 2113.61375,
+        "GoAllocsPerRow": 37.7346875,
+        "Pair": 3,
+        "Order": 2,
+        "MaxRSSKiB": 26984,
+        "ProcessCPUSeconds": 0.389527,
+        "arm": 0
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 22887813,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7517,
+          "P95NS": 13524,
+          "MaxNS": 441700
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 879582,
+          "P95NS": 1329804,
+          "MaxNS": 1679367
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 701380,
+          "P95NS": 1245419,
+          "MaxNS": 2074906
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 37374.88479921739,
+        "GoBytesPerRow": 2113.875,
+        "GoAllocsPerRow": 31.0890625,
+        "Pair": 3,
+        "Order": 2,
+        "MaxRSSKiB": 26004,
+        "ProcessCPUSeconds": 0.26489,
+        "arm": 1
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 61071703,
+        "Read": {
+          "N": 1000,
+          "P50NS": 36942,
+          "P95NS": 123125,
+          "MaxNS": 443750
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 90199966,
+          "P95NS": 148861140,
+          "MaxNS": 192698171
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2934311,
+          "P95NS": 4722470,
+          "MaxNS": 11966679
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 705.7703244347852,
+        "GoBytesPerRow": 4392.4925,
+        "GoAllocsPerRow": 131.82203125,
+        "Pair": 3,
+        "Order": 3,
+        "MaxRSSKiB": 57096,
+        "ProcessCPUSeconds": 9.68669,
+        "arm": 0
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 59038514,
+        "Read": {
+          "N": 1000,
+          "P50NS": 36364,
+          "P95NS": 72527,
+          "MaxNS": 1259677
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 69364458,
+          "P95NS": 130988600,
+          "MaxNS": 216891404
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2782540,
+          "P95NS": 4314627,
+          "MaxNS": 5547778
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 851.5246335882816,
+        "GoBytesPerRow": 4074.5275,
+        "GoAllocsPerRow": 108.41953125,
+        "Pair": 3,
+        "Order": 3,
+        "MaxRSSKiB": 57340,
+        "ProcessCPUSeconds": 7.929758,
+        "arm": 1
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 65679022,
+        "Read": {
+          "N": 1000,
+          "P50NS": 21025,
+          "P95NS": 59356,
+          "MaxNS": 908844
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1786022,
+          "P95NS": 2891882,
+          "MaxNS": 10075417
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1575290,
+          "P95NS": 2333792,
+          "MaxNS": 7898665
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 17008.16167465251,
+        "GoBytesPerRow": 4073.24875,
+        "GoAllocsPerRow": 108.41109375,
+        "Pair": 4,
+        "Order": 1,
+        "MaxRSSKiB": 38304,
+        "ProcessCPUSeconds": 0.573802,
+        "arm": 1
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 54720943,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20951,
+          "P95NS": 63186,
+          "MaxNS": 3396090
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 3901834,
+          "P95NS": 5630389,
+          "MaxNS": 7244630
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1458677,
+          "P95NS": 2264740,
+          "MaxNS": 3936750
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 11296.402191568392,
+        "GoBytesPerRow": 4394.0125,
+        "GoAllocsPerRow": 131.8215625,
+        "Pair": 4,
+        "Order": 1,
+        "MaxRSSKiB": 37648,
+        "ProcessCPUSeconds": 0.775713,
+        "arm": 0
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 57804250,
+        "Read": {
+          "N": 1000,
+          "P50NS": 35921,
+          "P95NS": 83262,
+          "MaxNS": 433172
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 64296248,
+          "P95NS": 131320788,
+          "MaxNS": 181877917
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2966081,
+          "P95NS": 5339994,
+          "MaxNS": 41559165
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 835.5794480284135,
+        "GoBytesPerRow": 4072.18125,
+        "GoAllocsPerRow": 108.41171875,
+        "Pair": 4,
+        "Order": 2,
+        "MaxRSSKiB": 55068,
+        "ProcessCPUSeconds": 8.11091,
+        "arm": 1
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 80843400,
+        "Read": {
+          "N": 1000,
+          "P50NS": 35608,
+          "P95NS": 116720,
+          "MaxNS": 1168954
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 78817946,
+          "P95NS": 146805920,
+          "MaxNS": 272240684
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2969587,
+          "P95NS": 5633863,
+          "MaxNS": 18016738
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 717.2078636613356,
+        "GoBytesPerRow": 4392.5675,
+        "GoAllocsPerRow": 131.81796875,
+        "Pair": 4,
+        "Order": 2,
+        "MaxRSSKiB": 57768,
+        "ProcessCPUSeconds": 9.628672,
+        "arm": 0
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 23110542,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7614,
+          "P95NS": 20830,
+          "MaxNS": 1752219
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 828886,
+          "P95NS": 1959373,
+          "MaxNS": 3884183
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 671306,
+          "P95NS": 2478513,
+          "MaxNS": 5972573
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 33221.3350424326,
+        "GoBytesPerRow": 2114.80125,
+        "GoAllocsPerRow": 31.09390625,
+        "Pair": 4,
+        "Order": 3,
+        "MaxRSSKiB": 26060,
+        "ProcessCPUSeconds": 0.306635,
+        "arm": 1
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 21446592,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7706,
+          "P95NS": 13861,
+          "MaxNS": 1073834
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1326858,
+          "P95NS": 2457089,
+          "MaxNS": 3203106
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 786753,
+          "P95NS": 1282192,
+          "MaxNS": 2317179
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 27507.462989611136,
+        "GoBytesPerRow": 2112.3475,
+        "GoAllocsPerRow": 37.73359375,
+        "Pair": 4,
+        "Order": 3,
+        "MaxRSSKiB": 27368,
+        "ProcessCPUSeconds": 0.339596,
+        "arm": 0
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 65080794,
+        "Read": {
+          "N": 1000,
+          "P50NS": 35457,
+          "P95NS": 61039,
+          "MaxNS": 378254
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 85542111,
+          "P95NS": 134466379,
+          "MaxNS": 148764444
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 3072235,
+          "P95NS": 4999819,
+          "MaxNS": 10191274
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 762.4972392342879,
+        "GoBytesPerRow": 4392.14,
+        "GoAllocsPerRow": 131.82140625,
+        "Pair": 5,
+        "Order": 1,
+        "MaxRSSKiB": 55280,
+        "ProcessCPUSeconds": 8.979948,
+        "arm": 0
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 59107423,
+        "Read": {
+          "N": 1000,
+          "P50NS": 35425,
+          "P95NS": 62140,
+          "MaxNS": 493434
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 66401051,
+          "P95NS": 125182611,
+          "MaxNS": 132390221
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2726576,
+          "P95NS": 4411729,
+          "MaxNS": 12536126
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 891.9954762226424,
+        "GoBytesPerRow": 4074.325,
+        "GoAllocsPerRow": 108.420625,
+        "Pair": 5,
+        "Order": 1,
+        "MaxRSSKiB": 58328,
+        "ProcessCPUSeconds": 7.603199,
+        "arm": 1
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 24717750,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7728,
+          "P95NS": 15323,
+          "MaxNS": 705690
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1360997,
+          "P95NS": 1883324,
+          "MaxNS": 3146242
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 851226,
+          "P95NS": 1481160,
+          "MaxNS": 10578873
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 26120.314256929116,
+        "GoBytesPerRow": 2112.01125,
+        "GoAllocsPerRow": 37.73953125,
+        "Pair": 5,
+        "Order": 2,
+        "MaxRSSKiB": 26924,
+        "ProcessCPUSeconds": 0.356373,
+        "arm": 0
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 17510744,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7570,
+          "P95NS": 13741,
+          "MaxNS": 777800
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 904437,
+          "P95NS": 1436416,
+          "MaxNS": 2063385
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 730668,
+          "P95NS": 1265588,
+          "MaxNS": 1456992
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 35901.218873306665,
+        "GoBytesPerRow": 2112.4225,
+        "GoAllocsPerRow": 31.08359375,
+        "Pair": 5,
+        "Order": 2,
+        "MaxRSSKiB": 26304,
+        "ProcessCPUSeconds": 0.268135,
+        "arm": 1
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 56365439,
+        "Read": {
+          "N": 1000,
+          "P50NS": 21252,
+          "P95NS": 69818,
+          "MaxNS": 289477
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 4009318,
+          "P95NS": 6481448,
+          "MaxNS": 10113599
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1648438,
+          "P95NS": 2429264,
+          "MaxNS": 3438751
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 10378.445591436017,
+        "GoBytesPerRow": 4394.19,
+        "GoAllocsPerRow": 131.8246875,
+        "Pair": 5,
+        "Order": 3,
+        "MaxRSSKiB": 35856,
+        "ProcessCPUSeconds": 0.821472,
+        "arm": 0
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 53608208,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20932,
+          "P95NS": 32695,
+          "MaxNS": 206998
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1833905,
+          "P95NS": 2680636,
+          "MaxNS": 3163359
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1557655,
+          "P95NS": 2189822,
+          "MaxNS": 2369607
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 17937.809044275833,
+        "GoBytesPerRow": 4072.80125,
+        "GoAllocsPerRow": 108.40890625,
+        "Pair": 5,
+        "Order": 3,
+        "MaxRSSKiB": 38900,
+        "ProcessCPUSeconds": 0.534477,
+        "arm": 1
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 62178761,
+        "Read": {
+          "N": 1000,
+          "P50NS": 35534,
+          "P95NS": 72483,
+          "MaxNS": 687059
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 70409263,
+          "P95NS": 133567761,
+          "MaxNS": 164088243
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 3467362,
+          "P95NS": 5095058,
+          "MaxNS": 12555458
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 813.533969523194,
+        "GoBytesPerRow": 4072.4175,
+        "GoAllocsPerRow": 108.409375,
+        "Pair": 6,
+        "Order": 1,
+        "MaxRSSKiB": 56444,
+        "ProcessCPUSeconds": 8.360937,
+        "arm": 1
+      },
+      {
+        "Engine": "turso-mvcc",
+        "OpenNS": 66426588,
+        "Read": {
+          "N": 1000,
+          "P50NS": 35677,
+          "P95NS": 88335,
+          "MaxNS": 463645
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 83843428,
+          "P95NS": 143947300,
+          "MaxNS": 154230277
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 2972317,
+          "P95NS": 4196140,
+          "MaxNS": 7215149
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 747.1222616724101,
+        "GoBytesPerRow": 4392.64,
+        "GoAllocsPerRow": 131.8228125,
+        "Pair": 6,
+        "Order": 1,
+        "MaxRSSKiB": 57856,
+        "ProcessCPUSeconds": 9.171951,
+        "arm": 0
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 52029301,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20981,
+          "P95NS": 43148,
+          "MaxNS": 369067
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1788269,
+          "P95NS": 2411215,
+          "MaxNS": 2967920
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1632595,
+          "P95NS": 2161633,
+          "MaxNS": 2503605
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 18380.45946243371,
+        "GoBytesPerRow": 4073.39875,
+        "GoAllocsPerRow": 108.41125,
+        "Pair": 6,
+        "Order": 2,
+        "MaxRSSKiB": 35044,
+        "ProcessCPUSeconds": 0.523102,
+        "arm": 1
+      },
+      {
+        "Engine": "turso",
+        "OpenNS": 52438504,
+        "Read": {
+          "N": 1000,
+          "P50NS": 20893,
+          "P95NS": 63333,
+          "MaxNS": 482303
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 3896244,
+          "P95NS": 5490985,
+          "MaxNS": 6031453
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 1564030,
+          "P95NS": 2485470,
+          "MaxNS": 4553480
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 11104.610422045069,
+        "GoBytesPerRow": 4394.7775,
+        "GoAllocsPerRow": 131.8228125,
+        "Pair": 6,
+        "Order": 2,
+        "MaxRSSKiB": 36340,
+        "ProcessCPUSeconds": 0.77585,
+        "arm": 0
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 22416768,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7469,
+          "P95NS": 13288,
+          "MaxNS": 1239242
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 845759,
+          "P95NS": 1632299,
+          "MaxNS": 4199635
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 720816,
+          "P95NS": 1559024,
+          "MaxNS": 3668574
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 35437.83422030541,
+        "GoBytesPerRow": 2114.73,
+        "GoAllocsPerRow": 31.09328125,
+        "Pair": 6,
+        "Order": 3,
+        "MaxRSSKiB": 25980,
+        "ProcessCPUSeconds": 0.283329,
+        "arm": 1
+      },
+      {
+        "Engine": "sqlite",
+        "OpenNS": 20519755,
+        "Read": {
+          "N": 1000,
+          "P50NS": 7698,
+          "P95NS": 11795,
+          "MaxNS": 1157064
+        },
+        "Accept": {
+          "N": 100,
+          "P50NS": 1283319,
+          "P95NS": 1743383,
+          "MaxNS": 3438618
+        },
+        "Flush": {
+          "N": 100,
+          "P50NS": 763121,
+          "P95NS": 1382777,
+          "MaxNS": 2263151
+        },
+        "Rows": 6400,
+        "RowsPerSecond": 29233.63487188218,
+        "GoBytesPerRow": 2111.96125,
+        "GoAllocsPerRow": 37.73546875,
+        "Pair": 6,
+        "Order": 3,
+        "MaxRSSKiB": 26412,
+        "ProcessCPUSeconds": 0.313792,
+        "arm": 0
+      }
+    ]
+  },
+  "memory": {
+    "results": {
+      "one": {
+        "before": [
+          124473,
+          3205.5,
+          64
+        ],
+        "after": [
+          123319,
+          3075,
+          61
+        ],
+        "faster": 4,
+        "change": -0.9
+      },
+      "two": {
+        "before": [
+          163624,
+          3831.5,
+          78
+        ],
+        "after": [
+          147240,
+          3832.5,
+          71
+        ],
+        "faster": 5,
+        "change": -10
+      },
+      "eight": {
+        "before": [
+          311916.5,
+          8855,
+          169
+        ],
+        "after": [
+          202341.5,
+          9310,
+          121
+        ],
+        "faster": 6,
+        "change": -35.1
+      },
+      "full": {
+        "before": [
+          672855,
+          29142,
+          529
+        ],
+        "after": [
+          528159,
+          30741.5,
+          315
+        ],
+        "faster": 5,
+        "change": -21.5
+      },
+      "two_groups": {
+        "before": [
+          1340639.5,
+          56158,
+          1008
+        ],
+        "after": [
+          1344907,
+          56291.5,
+          583
+        ],
+        "faster": 4,
+        "change": 0.3
+      },
+      "wide": {
+        "before": [
+          4330315,
+          217675,
+          3892
+        ],
+        "after": [
+          2870144,
+          209069,
+          2201
+        ],
+        "faster": 6,
+        "change": -33.7
+      },
+      "max": {
+        "before": [
+          17419190,
+          855050,
+          16542
+        ],
+        "after": [
+          9490809.5,
+          812662.5,
+          9953
+        ],
+        "faster": 6,
+        "change": -45.5
+      },
+      "sparse": {
+        "before": [
+          161747,
+          9472.5,
+          63
+        ],
+        "after": [
+          155456,
+          9336,
+          59.5
+        ],
+        "faster": 4,
+        "change": -3.9
+      },
+      "filtered": {
+        "before": [
+          54441.5,
+          8397.5,
+          40.5
+        ],
+        "after": [
+          49867,
+          8149,
+          35.5
+        ],
+        "faster": 3,
+        "change": -8.4
+      }
+    },
+    "samples": {
+      "one": {
+        "prev": [
+          [
+            165155,
+            3197,
+            63
+          ],
+          [
+            128681,
+            3212,
+            64
+          ],
+          [
+            120265,
+            3220,
+            64
+          ],
+          [
+            367557,
+            3195,
+            63
+          ],
+          [
+            103414,
+            3208,
+            65
+          ],
+          [
+            115798,
+            3203,
+            64
+          ]
+        ],
+        "next": [
+          [
+            123182,
+            3062,
+            61
+          ],
+          [
+            128497,
+            3073,
+            61
+          ],
+          [
+            102373,
+            3069,
+            61
+          ],
+          [
+            123456,
+            3077,
+            61
+          ],
+          [
+            128277,
+            3080,
+            61
+          ],
+          [
+            117180,
+            3078,
+            61
+          ]
+        ]
+      },
+      "two": {
+        "prev": [
+          [
+            180333,
+            3805,
+            77
+          ],
+          [
+            126036,
+            3828,
+            79
+          ],
+          [
+            203718,
+            3817,
+            77
+          ],
+          [
+            231144,
+            3835,
+            77
+          ],
+          [
+            146915,
+            3851,
+            79
+          ],
+          [
+            134070,
+            3842,
+            79
+          ]
+        ],
+        "next": [
+          [
+            160071,
+            3833,
+            70
+          ],
+          [
+            150204,
+            3813,
+            71
+          ],
+          [
+            144276,
+            3839,
+            71
+          ],
+          [
+            163802,
+            3885,
+            70
+          ],
+          [
+            130744,
+            3827,
+            71
+          ],
+          [
+            129394,
+            3832,
+            71
+          ]
+        ]
+      },
+      "eight": {
+        "prev": [
+          [
+            367407,
+            8850,
+            169
+          ],
+          [
+            254053,
+            8857,
+            169
+          ],
+          [
+            557510,
+            8854,
+            169
+          ],
+          [
+            344503,
+            8851,
+            168
+          ],
+          [
+            279330,
+            8856,
+            169
+          ],
+          [
+            221426,
+            8867,
+            169
+          ]
+        ],
+        "next": [
+          [
+            206481,
+            9306,
+            121
+          ],
+          [
+            183332,
+            9311,
+            122
+          ],
+          [
+            167554,
+            9310,
+            122
+          ],
+          [
+            241936,
+            9282,
+            121
+          ],
+          [
+            215290,
+            9313,
+            121
+          ],
+          [
+            198202,
+            9310,
+            121
+          ]
+        ]
+      },
+      "full": {
+        "prev": [
+          [
+            638056,
+            29143,
+            529
+          ],
+          [
+            679287,
+            29144,
+            529
+          ],
+          [
+            720009,
+            29139,
+            528
+          ],
+          [
+            666423,
+            29139,
+            529
+          ],
+          [
+            682266,
+            29148,
+            528
+          ],
+          [
+            652308,
+            29141,
+            529
+          ]
+        ],
+        "next": [
+          [
+            489913,
+            30752,
+            315
+          ],
+          [
+            485382,
+            30737,
+            315
+          ],
+          [
+            566405,
+            30742,
+            315
+          ],
+          [
+            700454,
+            30741,
+            314
+          ],
+          [
+            460272,
+            30743,
+            315
+          ],
+          [
+            592026,
+            30727,
+            314
+          ]
+        ]
+      },
+      "two_groups": {
+        "prev": [
+          [
+            1193298,
+            56160,
+            1008
+          ],
+          [
+            1155753,
+            56156,
+            1008
+          ],
+          [
+            1403240,
+            56161,
+            1008
+          ],
+          [
+            1291605,
+            56153,
+            1008
+          ],
+          [
+            1389674,
+            56156,
+            1008
+          ],
+          [
+            1450700,
+            56166,
+            1009
+          ]
+        ],
+        "next": [
+          [
+            1433123,
+            56295,
+            583
+          ],
+          [
+            1471256,
+            56292,
+            583
+          ],
+          [
+            1392588,
+            56291,
+            583
+          ],
+          [
+            1027735,
+            56299,
+            584
+          ],
+          [
+            789558,
+            56290,
+            583
+          ],
+          [
+            1297226,
+            56288,
+            583
+          ]
+        ]
+      },
+      "wide": {
+        "prev": [
+          [
+            4096310,
+            217677,
+            3892
+          ],
+          [
+            4473962,
+            217679,
+            3892
+          ],
+          [
+            4277567,
+            217665,
+            3892
+          ],
+          [
+            4590212,
+            217676,
+            3892
+          ],
+          [
+            4202201,
+            217674,
+            3892
+          ],
+          [
+            4383063,
+            217674,
+            3892
+          ]
+        ],
+        "next": [
+          [
+            2971237,
+            209073,
+            2201
+          ],
+          [
+            3812242,
+            209084,
+            2201
+          ],
+          [
+            2946288,
+            209065,
+            2201
+          ],
+          [
+            2740250,
+            209060,
+            2201
+          ],
+          [
+            2794000,
+            209057,
+            2201
+          ],
+          [
+            2591430,
+            209073,
+            2201
+          ]
+        ]
+      },
+      "max": {
+        "prev": [
+          [
+            17367570,
+            855050,
+            16542
+          ],
+          [
+            18725419,
+            855028,
+            16542
+          ],
+          [
+            17470810,
+            855057,
+            16542
+          ],
+          [
+            18388158,
+            855050,
+            16542
+          ],
+          [
+            17253751,
+            855032,
+            16542
+          ],
+          [
+            16967343,
+            855055,
+            16542
+          ]
+        ],
+        "next": [
+          [
+            9501536,
+            812666,
+            9953
+          ],
+          [
+            10049758,
+            812665,
+            9953
+          ],
+          [
+            9480083,
+            812653,
+            9953
+          ],
+          [
+            9298107,
+            812657,
+            9953
+          ],
+          [
+            9670545,
+            812680,
+            9953
+          ],
+          [
+            9158145,
+            812660,
+            9953
+          ]
+        ]
+      },
+      "sparse": {
+        "prev": [
+          [
+            133400,
+            9483,
+            64
+          ],
+          [
+            119537,
+            9481,
+            64
+          ],
+          [
+            186777,
+            9458,
+            62
+          ],
+          [
+            169109,
+            9472,
+            63
+          ],
+          [
+            154385,
+            9473,
+            63
+          ],
+          [
+            182704,
+            9458,
+            62
+          ]
+        ],
+        "next": [
+          [
+            130982,
+            9341,
+            60
+          ],
+          [
+            207103,
+            9331,
+            59
+          ],
+          [
+            141900,
+            9344,
+            61
+          ],
+          [
+            113443,
+            9352,
+            61
+          ],
+          [
+            169614,
+            9329,
+            59
+          ],
+          [
+            169012,
+            9324,
+            59
+          ]
+        ]
+      },
+      "filtered": {
+        "prev": [
+          [
+            49898,
+            8414,
+            41
+          ],
+          [
+            53810,
+            8410,
+            41
+          ],
+          [
+            55073,
+            8388,
+            40
+          ],
+          [
+            45703,
+            8407,
+            41
+          ],
+          [
+            84224,
+            8384,
+            40
+          ],
+          [
+            60459,
+            8384,
+            40
+          ]
+        ],
+        "next": [
+          [
+            59349,
+            8133,
+            34
+          ],
+          [
+            59077,
+            8136,
+            35
+          ],
+          [
+            71433,
+            8132,
+            34
+          ],
+          [
+            36056,
+            8180,
+            37
+          ],
+          [
+            40354,
+            8174,
+            37
+          ],
+          [
+            40657,
+            8162,
+            36
+          ]
+        ]
+      }
+    }
+  }
+}
