@@ -9,6 +9,7 @@ on:
       - 'internal/historian/iotdb_fault_test.go'
       - 'internal/historian/outbox.go'
       - 'internal/historian/events.go'
+      - 'internal/transport/sample_contract*_test.go'
 
 permissions:
   contents: read
