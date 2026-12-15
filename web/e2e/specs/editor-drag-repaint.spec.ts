@@ -97,6 +97,17 @@ test('多选组合与普通图元整体移动，含锁定对象时不发生部�
   await page.goto(base+'/#'+endpoint+'/edit')
   const canvas=page.locator('.editor-center canvas').first();await expect(canvas).toBeVisible()
   async function pt(x:number,y:number){const box=await page.locator('.canvas-sizer').boundingBox();if(!box)throw Error('画布不可见');return {x:box.x+x*box.width/500,y:box.y+y*box.height/300}}
+  // A successful polling GET from the test runner does not imply that
+  // the editor finished its own version readback and re-enabled input.
+  const save=async()=>{
+    const button=page.getByRole('button',{name:'保存草稿',exact:true})
+    const response=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url()===base+'/api/v1'+endpoint+'/draft')
+    await button.click()
+    expect((await response).ok()).toBe(true)
+    await expect(button).toBeEnabled()
+    await expect(page.locator('.scada-editor-bar .editor-state')).toHaveText('有草稿')
+  }
+  await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
   let first=await pt(60,60),other=await pt(190,60),end=await pt(80,75)
   await page.mouse.click(first.x,first.y)
   await page.keyboard.down('Shift');await page.mouse.click(other.x,other.y);await page.keyboard.up('Shift')
@@ -105,17 +116,17 @@ test('多选组合与普通图元整体移动，含锁定对象时不发生部�
   await canvas.dispatchEvent('pointercancel',{pointerId:1,pointerType:'mouse',bubbles:true})
   await page.mouse.up()
   await expect(page.getByRole('button',{name:'撤销',exact:true})).toBeDisabled()
-  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await save()
   const cancelled=(await api(endpoint+'/draft')).scene.objects
   for(const [id,x] of [['child-one',50],['child-two',95],['standalone',180]] as const)expect(cancelled.find((o:any)=>o.id===id).transform[4]).toBe(x)
   first=await pt(60,60);other=await pt(190,60);end=await pt(80,75)
   await page.mouse.move(first.x,first.y);await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:6});await page.mouse.up()
-  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await save()
   await expect.poll(async()=>(await api(endpoint+'/draft')).scene.objects.find((o:any)=>o.id==='standalone').transform[4]).toBeCloseTo(200,0)
   const moved=(await api(endpoint+'/draft')).scene.objects
   for(const [id,x] of [['child-one',70],['child-two',115],['standalone',200]] as const)expect(moved.find((o:any)=>o.id===id).transform[4]).toBeCloseTo(x,0)
   await page.getByRole('button',{name:'撤销',exact:true}).click()
-  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await save()
   await expect.poll(async()=>(await api(endpoint+'/draft')).scene.objects.find((o:any)=>o.id==='standalone').transform[4]).toBe(180)
   const firstAgain=await pt(60,60),locked=await pt(310,60),endAgain=await pt(80,75)
   await page.mouse.click(firstAgain.x,firstAgain.y)
@@ -128,20 +139,20 @@ test('多选组合与普通图元整体移动，含锁定对象时不发生部�
   await expect(blockedDrag).toHaveCount(0)
   await page.mouse.move(endAgain.x,endAgain.y,{steps:6});await page.mouse.up()
   await expect(page.getByText('选中对象包含无法安全移动的图元，未执行拖动')).toBeVisible()
-  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await save()
   const unchanged=(await api(endpoint+'/draft')).scene.objects
   for(const [id,x] of [['child-one',50],['child-two',95],['locked',300]] as const)expect(unchanged.find((o:any)=>o.id===id).transform[4]).toBe(x)
   await page.keyboard.press('Delete')
   await expect(page.getByText('选中对象包含无法安全删除的图元，未执行删除')).toBeVisible()
-  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await save()
   expect((await api(endpoint+'/draft')).scene.objects).toHaveLength(objects.length)
   await page.getByRole('tab',{name:'列表',exact:true}).click()
   await page.getByTitle('group-one',{exact:true}).click()
   await page.getByRole('button',{name:'删除组合',exact:true}).click()
-  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await save()
   const deleted=(await api(endpoint+'/draft')).scene.objects
   expect(deleted.map((o:any)=>o.id)).toEqual(['standalone','locked'])
   await page.getByRole('button',{name:'撤销',exact:true}).click()
-  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await save()
   await expect.poll(async()=>(await api(endpoint+'/draft')).scene.objects.map((o:any)=>o.id)).toEqual(objects.map(o=>o.id))
 })
