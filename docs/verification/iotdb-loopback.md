@@ -43,3 +43,13 @@
 SCADA_CONTRACT_PIXELS=1 go test -race -count=10 -v ./internal/transport \
   -run '^Test(SampleContract(ContinuesWhileHistoryUnavailable|AcrossRuntimeAlarmsAndOutbox)|AlarmAcknowledgementAcrossTwoHTTPSessions)$'
 ```
+
+## 独立进程：远端写成功、本地尚未确认
+
+另跑一条独立序列，和上面的“停掉数据库、有序重建服务”互补，不混作同一轮。测试进程自行在临时目录创建 SQLite 和合成点。先让模拟写入失败，分别验证新采样、两会话确认、停采、恢复、同毫秒 13/14 两行。第一批只到 13。真实回环库接收第一批后，子进程在写入函数返回前直接退出，不运行服务清理、关库或本地确认事务。
+
+父进程必须拿到约定的退出码。另存的预期值仅用来逐字段对比，打开数据库前从目录中移除，不用于恢复。新 IoTDB 会话先按原键读到 13，再检查 SQLite 水位以内的行及字节、三条报警事件、原确认的幂等返回和冷启动空值。重新采集后按原顺序重放，核对最终 14、未确认前缀清零、历史查询、CSV、聚合和绿色画布像素。脚本还要求子进程退出前出现红色像素。
+
+- 仅本机合成接收端：`go test -race -count=3 -v ./internal/transport -run '^TestSampleContractProcessExit$'`。默认不启真实 IoTDB 或浏览器。未发生实际远端落库，不能用此结果代替回环库读回。
+- 托管真库：`process-exit.log` 中的 `TestSampleContractProcessExitWithIoTDB`，按上文受控工作流运行。用例不自行停止数据库。
+- 仅对已经入队并提交的水位前缀作断言；不涵盖内存中尚未提交的样本、主机掉电、磁盘失效、现场吞吐或任意时长的积压。

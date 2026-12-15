@@ -12,7 +12,10 @@ import (
 	"mini-scada/internal/historian"
 )
 
-type contractInterruption struct{ pause, resume func() }
+type contractInterruption struct {
+	pause, resume func()
+	exitBeforeAck bool
+}
 
 func TestSampleContractContinuesWhileHistoryUnavailable(t *testing.T) {
 	paused := false
