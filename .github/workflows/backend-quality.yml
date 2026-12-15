@@ -54,3 +54,5 @@ jobs:
           done
       - name: Compile server
         run: go build -trimpath -o verification/mini-scada ./cmd/server
+      - name: Verify offline backup and restore on synthetic data
+        run: python3 scripts/backup_restore_drill.py
