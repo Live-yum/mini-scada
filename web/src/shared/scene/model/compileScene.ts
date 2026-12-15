@@ -727,6 +727,7 @@ export function compileScene(value: unknown): CompiledScene | null {
  }
 
  const objectsLength = objects.length
+ const fixedObjectList = fixedObjectLists.has(objects)
  const count = Math.min(objectsLength, SCENE_OBJECT_LIMIT)
  const byID = new Map<string, SceneRecord>()
  const raws: Array<{ raw: unknown; o: SceneRecord }> = new Array(count)
@@ -743,13 +744,13 @@ export function compileScene(value: unknown): CompiledScene | null {
   const {raw, o} = raws[order]
   const type = text(o.type), id = text(o.id), layer = lookup.get(text(o.layerId))
   if (!id || !layer || !layer.visible || type === 'group') {
-   entries[order] = {raw, o, order, included:false, warnings:EMPTY, slot:-1, guard:guardOf(o)}
+   entries[order] = {raw, o, order, included:false, warnings:EMPTY, slot:-1, guard:fixedObjectList ? null : guardOf(o)}
    continue
   }
   const warnings: string[] = []
   const world = resolveWorld(o, byID, lookup, warnings)
   if (!world) {
-   entries[order] = {raw, o, order, included:false, warnings, slot:-1, guard:guardOf(o)}
+   entries[order] = {raw, o, order, included:false, warnings, slot:-1, guard:fixedObjectList ? null : guardOf(o)}
    continue
   }
   const pivot = rotationPivot(o.pivot)
@@ -833,7 +834,7 @@ export function compileScene(value: unknown): CompiledScene | null {
    ownPointId:ownPointID(o), navigateId, back, history, popup, dbl:dbl && Object.freeze(dbl),
    safeAncestors, parentUnsupported, actionUnsupported, staticFlag,
    dynamic:freezeCompiledPlan(dynamic),
-   guard:guardOf(o),
+   guard:fixedObjectList ? null : guardOf(o),
   }
   entries[order] = entry
   included.push(entry)
@@ -880,7 +881,7 @@ export function compileScene(value: unknown): CompiledScene | null {
   canvas,
   width, height, background,
   layersRef:layers, layers:layerEntries, lookup,
-  objectsRef:objects, objectsLength, fixedObjectList: fixedObjectLists.has(objects),
+  objectsRef:objects, objectsLength, fixedObjectList,
   truncated:objectsLength > SCENE_OBJECT_LIMIT,
   entries, includedEntries:included, includedCount:included.length,
   duplicateIds,

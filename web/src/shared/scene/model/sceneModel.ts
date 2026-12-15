@@ -171,7 +171,12 @@ function materializeInto(entry: IncludedEntry, samples: SceneSamples, dynamic: b
   if (opacity < 0 || opacity > 1) { issues = addIssue(issues, '图元透明度无效'); visibilityTrusted = false }
   effectiveOpacity *= Math.max(0, Math.min(1, opacity))
  }
- const geometry = {...entry.geometryBase}
+ // A locked, ordinary runtime rectangle without a layout/text writer can
+ // share the compiler's deeply frozen geometry. Mutable/editor callers keep
+ // their historical per-shape copy, including nonstandard prototypes.
+ const sharedGeometry = entry.guard===null && type==='rect' && !entry.layout && !entry.dynamic?.text &&
+  Object.getPrototypeOf(entry.geometryBase)===Object.prototype
+ const geometry: SceneRecord = sharedGeometry ? entry.geometryBase : {...entry.geometryBase}
  const style = {...entry.styleBase}
  style.opacity = effectiveOpacity
  const postIssues = entry.postIssues
