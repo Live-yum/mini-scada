@@ -20,12 +20,24 @@ func validDeviceLabelText(s string) bool {
 // deviceLabels 返回设备标签聚合视图（GET /api/v1/points/device-labels）。
 // 只统计未归档且 device_label 非空的测点：每个标签给出测点数、涉及连接数与
 // 最近更新时间（max(updated_ms)）。列表按标签字典序稳定排序，支持 q 子串过滤
-// 与分页（默认 1/50，pageSize 上限 200），所有 SQL 均使用占位符参数化。
+// 与分页（默认 1/50，pageSize 上限 200）；sort=points 按测点数降序。
 func (s *server) deviceLabels(c *gin.Context) {
 	page, size, valid := paginationWith(c, 50)
 	if !valid {
 		return
 	}
+	order := "device_label"
+	sorts, hasSort := c.GetQueryArray("sort")
+	if hasSort {
+		if len(sorts) != 1 || (sorts[0] != "label" && sorts[0] != "points") {
+			failFields(c, 400, "VALIDATION_ERROR", "设备排序无效", [2]string{"sort", "invalid"})
+			return
+		}
+		if sorts[0] == "points" {
+			order = "count(*) DESC, device_label"
+		}
+	}
+	ctx := c.Request.Context()
 	terms, supplied := c.GetQueryArray("q")
 	if supplied && (len(terms) != 1 || !validDeviceLabelText(terms[0])) {
 		failFields(c, 400, "VALIDATION_ERROR", "设备标签搜索条件无效", [2]string{"q", "invalid"})
@@ -44,12 +56,12 @@ func (s *server) deviceLabels(c *gin.Context) {
 		args = append(args, term)
 	}
 	var total int
-	if e := s.db.QueryRow("SELECT count(DISTINCT device_label) FROM points WHERE "+where, args...).Scan(&total); e != nil {
+	if e := s.db.QueryRowContext(ctx, "SELECT count(DISTINCT device_label) FROM points WHERE "+where, args...).Scan(&total); e != nil {
 		fail(c, 500, "INTERNAL_ERROR", "读取设备标签失败")
 		return
 	}
 	pageArgs := append(append([]any{}, args...), size, (page-1)*size)
-	rows, e := s.db.Query("SELECT device_label,count(*),count(DISTINCT connection_id),max(updated_ms) FROM points WHERE "+where+" GROUP BY device_label ORDER BY device_label LIMIT ? OFFSET ?", pageArgs...)
+	rows, e := s.db.QueryContext(ctx, "SELECT device_label,count(*),count(DISTINCT connection_id),max(updated_ms) FROM points WHERE "+where+" GROUP BY device_label ORDER BY "+order+" LIMIT ? OFFSET ?", pageArgs...)
 	if e != nil {
 		fail(c, 500, "INTERNAL_ERROR", "读取设备标签失败")
 		return

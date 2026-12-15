@@ -9,9 +9,9 @@ import {parse,compileScript} from '@vue/compiler-sfc'
 import {createRenderer,h,nextTick} from 'vue'
 import {NAV_SECTIONS,resolveNav} from '../src/app/navigation.ts'
 import {
-  DEVICES_PAGE_SIZE, DEVICE_POINTS_PAGE_SIZE, DEVICE_LABEL_FETCH_LIMIT,
+  DEVICES_PAGE_SIZE, DEVICE_POINTS_PAGE_SIZE,
   devicesQuery, devicePointsQuery, validateSearchTerm,
-  filterDevices, sortDevices, pageInfo, paginateDevices, findDevice, deviceSummary,
+  pageInfo, findDevice, deviceSummary,
 } from '../src/features/devices/devicesView.ts'
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
@@ -47,12 +47,13 @@ test('物联网按设备互联和数据管理分组，旧直链仍解析到正�
 // ---------------------------------------------------------------------------
 test('device label and device point queries carry exact server parameters', () => {
   assert.equal(devicesQuery(), '/points/device-labels?page=1&pageSize='+DEVICES_PAGE_SIZE)
-  const search=new URL(devicesQuery({q:' 泵站 ',page:2,pageSize:DEVICE_LABEL_FETCH_LIMIT}),'http://local')
+  const search=new URL(devicesQuery({q:' 泵站 ',page:2,pageSize:DEVICES_PAGE_SIZE}),'http://local')
   assert.equal(search.pathname,'/points/device-labels')
   assert.equal(search.searchParams.get('q'),'泵站')
   assert.equal(search.searchParams.get('page'),'2')
-  assert.equal(search.searchParams.get('pageSize'),String(DEVICE_LABEL_FETCH_LIMIT))
+  assert.equal(search.searchParams.get('pageSize'),String(DEVICES_PAGE_SIZE))
   assert.equal(search.searchParams.getAll('q').length,1)
+  assert.equal(new URL(devicesQuery({sort:'points'}),'http://local').searchParams.get('sort'),'points')
 
   const points=new URL(devicePointsQuery('泵站 A',{page:3,pageSize:DEVICE_POINTS_PAGE_SIZE}),'http://local')
   assert.equal(points.pathname,'/points')
@@ -72,28 +73,6 @@ test('search terms are trimmed and limited to 120 bytes like the server', () => 
   assert.match(tooLong.error,/120 字节/)
 })
 
-test('device filters match labels case-insensitively without mutating input', () => {
-  const items=[{label:'Pump-A',count:2},{label:'泵站 A',count:1},{label:'VALVE-2',count:3}]
-  assert.deepEqual(filterDevices(items,'pump').map(item=>item.label),['Pump-A'])
-  assert.deepEqual(filterDevices(items,'泵站').map(item=>item.label),['泵站 A'])
-  assert.deepEqual(filterDevices(items,'  ').map(item=>item.label),['Pump-A','泵站 A','VALVE-2'])
-  assert.notEqual(filterDevices(items,''),items,'empty filter returns a copy')
-  items[0].label='CHANGED'
-  assert.equal(filterDevices(items,'').length,3)
-  assert.deepEqual(filterDevices(null,'x'),[])
-})
-
-test('device sorting keeps a stable natural order or sorts by point count', () => {
-  const items=[{label:'设备10',count:1},{label:'设备2',count:5},{label:'设备1',count:5}]
-  const byLabel=sortDevices(items,'label')
-  assert.deepEqual(byLabel.map(item=>item.label),['设备1','设备2','设备10'])
-  const byPoints=sortDevices(items,'points')
-  assert.deepEqual(byPoints.map(item=>item.label),['设备1','设备2','设备10'],'tie on count falls back to label')
-  assert.deepEqual(byPoints.map(item=>item.count),[5,5,1])
-  assert.deepEqual(items.map(item=>item.label),['设备10','设备2','设备1'],'input order is untouched')
-  assert.deepEqual(sortDevices(null).length,0)
-})
-
 test('pagination clamps deep pages and reports boundaries for the device list', () => {
   assert.deepEqual(pageInfo(120,1,50),{page:1,pageSize:50,total:120,pageCount:3,hasPrev:false,hasNext:true,from:1,to:50})
   const last=pageInfo(120,3,50)
@@ -103,12 +82,7 @@ test('pagination clamps deep pages and reports boundaries for the device list', 
   assert.equal(pageInfo(0,1,50).pageCount,1)
   assert.equal(pageInfo(0,1,50).from,0)
   assert.equal(pageInfo(120,99,50).page,3)
-  const items=Array.from({length:120},(_,index)=>({label:'设备'+String(index+1).padStart(3,'0'),count:index}))
-  const third=paginateDevices(items,3)
-  assert.equal(third.info.page,3)
-  assert.equal(third.items.length,20)
-  assert.equal(third.items[0].label,'设备101')
-  assert.equal(paginateDevices(items,99).info.page,3)
+  const items=Array.from({length:251},(_,index)=>({label:'设备'+String(index+1).padStart(3,'0'),count:index}))
   assert.equal(findDevice(items,'设备050').label,'设备050')
   assert.equal(findDevice(items,''),null)
   assert.equal(deviceSummary({label:'泵站 A',count:2,connectionCount:1,lastUpdatedMs:1}),'2 个测点 · 1 个连接')
@@ -175,7 +149,7 @@ test('device page renders the aggregated list and the selected device points fro
   globalThis.__devicesRequest=path=>{
     calls.push(path)
     if(path.startsWith('/connections?'))return Promise.resolve(page([conn('c1','连接A')],{total:1}))
-    if(path.startsWith('/points/device-labels?'))return Promise.resolve(page(labels,{total:2,pageSize:DEVICE_LABEL_FETCH_LIMIT}))
+    if(path.startsWith('/points/device-labels?'))return Promise.resolve(page(labels,{total:2,pageSize:DEVICES_PAGE_SIZE}))
     if(path.startsWith('/points?')){
       const label=new URL(path,'http://local').searchParams.get('deviceLabel')
       return Promise.resolve(page(label==='泵站A'?[pointA1,pointA2]:[],{total:label==='泵站A'?2:0}))
@@ -192,7 +166,7 @@ test('device page renders the aggregated list and the selected device points fro
     assert.match(rendered,/2 个测点 · 1 个连接/)
     const labelsCall=calls.find(path=>path.startsWith('/points/device-labels?'))
     assert.ok(labelsCall,'expected device label request')
-    assert.equal(new URL(labelsCall,'http://local').searchParams.get('pageSize'),String(DEVICE_LABEL_FETCH_LIMIT))
+    assert.equal(new URL(labelsCall,'http://local').searchParams.get('pageSize'),String(DEVICES_PAGE_SIZE))
     assert.ok(linkIncluding(view.host,'批量设置标签'),'expected batch label entry to the points page')
 
     click(buttonIncluding(view.host,'泵站A'))
@@ -226,28 +200,31 @@ test('device page renders the aggregated list and the selected device points fro
   }finally{view.close()}
 })
 
-test('device list paginates locally and searches through the server query', async () => {
-  const many=Array.from({length:120},(_,index)=>({label:'设备'+String(index+1).padStart(3,'0'),count:index+1,connectionCount:1,lastUpdatedMs:1700000000000}))
+test('device list requests server pages and restarts from page one for search', async () => {
+  const many=Array.from({length:251},(_,index)=>({label:'设备'+String(index+1).padStart(3,'0'),count:index+1,connectionCount:1,lastUpdatedMs:1700000000000}))
   const calls=[]
   globalThis.__devicesRequest=path=>{
     calls.push(path)
     if(path.startsWith('/connections?'))return Promise.resolve(page([],{total:0}))
     if(path.startsWith('/points/device-labels?')){
-      const term=new URL(path,'http://local').searchParams.get('q')||''
+      const params=new URL(path,'http://local').searchParams
+      const term=params.get('q')||''
+      const current=Number(params.get('page'))
+      const size=Number(params.get('pageSize'))
       const matched=term?many.filter(item=>item.label.includes(term)):many
-      return Promise.resolve(page(matched,{total:matched.length,pageSize:DEVICE_LABEL_FETCH_LIMIT}))
+      return Promise.resolve(page(matched.slice((current-1)*size,current*size),{total:matched.length,page:current,pageSize:size}))
     }
     throw Error('unexpected '+path)
   }
   const view=await mountDevicesView()
   try{
     await settle()
-    assert.match(text(view.host),/1 \/ 3/)
+    assert.match(text(view.host),/1 \/ 6/)
     assert.match(text(view.host),/设备001/)
     assert.doesNotMatch(text(view.host),/设备051/)
     click(ariaField(view.host,'下一页'))
     await settle()
-    assert.match(text(view.host),/2 \/ 3/)
+    assert.match(text(view.host),/2 \/ 6/)
     assert.match(text(view.host),/设备051/)
     assert.doesNotMatch(text(view.host),/设备001/)
 
@@ -282,7 +259,7 @@ test('device and point read failures surface an error with retry', async () => {
   let devicesFail=true,pointsFail=true
   globalThis.__devicesRequest=path=>{
     if(path.startsWith('/connections?'))return Promise.resolve(page([conn('c1','连接A')],{total:1}))
-    if(path.startsWith('/points/device-labels?'))return devicesFail?Promise.reject(new Error('聚合查询失败')):Promise.resolve(page(labels,{total:2,pageSize:DEVICE_LABEL_FETCH_LIMIT}))
+    if(path.startsWith('/points/device-labels?'))return devicesFail?Promise.reject(new Error('聚合查询失败')):Promise.resolve(page(labels,{total:2,pageSize:DEVICES_PAGE_SIZE}))
     if(path.startsWith('/points?'))return pointsFail?Promise.reject(new Error('测点查询失败')):Promise.resolve(page([pointA1],{total:1}))
     throw Error('unexpected '+path)
   }
