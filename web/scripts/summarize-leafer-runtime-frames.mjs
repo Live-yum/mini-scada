@@ -8,7 +8,8 @@ const smoke=read(process.argv[2]),pairs=read(process.argv[3])
 const release=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).dependencies['leafer-ui']
 const lock=createHash('sha256').update(readFileSync(new URL('../package-lock.json',import.meta.url))).digest('hex')
 const arms=['before','after'],sizes=[1,50,500],bundles=new Map()
-const {browser,fixture}=pairs[0]
+const {browser,fixture,interval}=pairs[0]
+assert.ok(interval===0||interval===100)
 assert.match(fixture,/^[a-f0-9]{64}$/)
 assert.match(browser,/^\d+\./)
 for(const [pages,isSmoke] of [[smoke,true],[pairs,false]]){
@@ -19,6 +20,7 @@ for(const [pages,isSmoke] of [[smoke,true],[pairs,false]]){
     const p=pages[cursor++]
     assert.deepEqual([p.smoke,p.dpr,p.pair,p.arm,p.changed,p.objects,p.points,p.warm,p.rows.length],
      [isSmoke,dpr,pair,arm,changed,5000,500,6,isSmoke?3:60])
+    assert.equal(p.interval,interval)
     assert.deepEqual([p.browser,p.release,p.lock,p.fixture],[browser,release,lock,fixture])
     assert.ok(Number.isSafeInteger(p.retained)&&p.retained>0)
     assert.match(p.bundle,/^[a-f0-9]{64}$/)
@@ -27,6 +29,7 @@ for(const [pages,isSmoke] of [[smoke,true],[pairs,false]]){
     for(const [i,row] of p.rows.entries()){
      assert.ok(Number.isInteger(row.frames)&&row.frames>0&&row.frames<=12)
      assert.ok(Number.isFinite(row.ms)&&row.ms>0)
+     assert.ok(Number.isFinite(row.spacingMs)&&row.spacingMs>0&&row.spacingMs>=interval-3)
      assert.ok(Number.isSafeInteger(row.heap)&&row.heap>0)
      assert.equal(row.phase,i%3)
     }
@@ -36,7 +39,7 @@ for(const [pages,isSmoke] of [[smoke,true],[pairs,false]]){
  assert.equal(cursor,pages.length)
 }
 assert.notEqual(bundles.get('before'),bundles.get('after'))
-console.log('environment',JSON.stringify({browser,release,lock,fixture,bundles:Object.fromEntries(bundles),quantiles:['median','p95','p99','max']}))
+console.log('environment',JSON.stringify({browser,release,lock,fixture,interval,bundles:Object.fromEntries(bundles),quantiles:['median','p95','p99','max']}))
 function stats(values){
  const sorted=values.slice().sort((a,b)=>a-b)
  return [.5,.95,.99,1].map(q=>Number(sorted[Math.ceil(q*sorted.length)-1].toFixed(3)))
@@ -44,7 +47,7 @@ function stats(values){
 function summarize(changed,arm){
  const group=pairs.filter(p=>p.changed===changed&&p.arm===arm),rows=group.flatMap(p=>p.rows)
  return {samples:rows.length,peakHeapBytes:Math.max(...rows.map(row=>row.heap)),
-  retainedBytes:stats(group.map(page=>page.retained)),ms:stats(rows.map(r=>r.ms)),frames:stats(rows.map(r=>r.frames)),
+  retainedBytes:stats(group.map(page=>page.retained)),spacingMs:stats(rows.map(r=>r.spacingMs)),ms:stats(rows.map(r=>r.ms)),frames:stats(rows.map(r=>r.frames)),
   badMs:stats(rows.filter(r=>r.phase===1).map(r=>r.ms)),recoveryMs:stats(rows.filter(r=>r.phase===2).map(r=>r.ms)),
   pairP95:group.map(page=>stats(page.rows.map(r=>r.ms))[1])}
 }

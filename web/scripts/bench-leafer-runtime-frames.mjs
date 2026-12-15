@@ -53,7 +53,7 @@ async function bundle(root){
 }
 const bundles={before:await bundle(old),after:await bundle(web)}
 if(bundles.before.sha===bundles.after.sha)throw Error('identical arms')
-async function measure({changed,count}){
+async function measure({changed,count,interval}){
  const points=500,objects=5000
  const ids=Array.from({length:points},(_,i)=>(i+1).toString(16).padStart(32,'0'))
  const colors=[[24,180,117],[222,85,51],[121,134,147]]
@@ -96,10 +96,13 @@ async function measure({changed,count}){
   return true
  }
  const warm=6,rows=[]
- let retained
+ let retained,previousStart=0
  try{
   for(let i=0;!verify();i++){if(i>90)throw Error('initial pixels not ready');await frame()}
   for(let i=0;i<warm+count;i++){
+   // With unthrottled replay, a faster arm receives more changes per
+   // second. Also compare the same 100 ms input interval in both arms.
+   if(interval&&previousStart)while(performance.now()-previousStart<interval-3)await frame()
    const delta={}
    const offset=Math.floor(i/3)*17
    for(let j=0;j<changed;j++){
@@ -108,21 +111,24 @@ async function measure({changed,count}){
     delta[ids[point]]=sample(phases[point])
    }
    const begin=performance.now()
+   const spacingMs=begin-previousStart
+   previousStart=begin
    scene.push(delta)
    let frames=0
    do{if(++frames>12)throw Error('pixel mismatch on frame '+i);await frame()}while(!verify(offset%points))
-   if(i>=warm)rows.push({frames,ms:performance.now()-begin,phase:i%3,heap:performance.memory?.usedJSHeapSize})
+   if(i>=warm)rows.push({frames,ms:performance.now()-begin,phase:i%3,spacingMs,heap:performance.memory?.usedJSHeapSize})
   }
   // Never force a collection in the timed window.
   retained=await window.sampleRetained()
  }finally{scene.destroy()}
  await frame();await frame()
  if(host.querySelector('canvas'))throw Error('orphan canvas')
- return {release:scene.version,dpr:ratio,points,objects,warm,rows,retained}
+ return {release:scene.version,dpr:ratio,points,objects,warm,rows,retained,interval}
 }
 const browser=await chromium.launch({headless:true,args:['--enable-precise-memory-info'],executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined})
 try{
  const smoke=process.env.SCADA_PIXEL_CHECK==='1'
+ const interval=process.env.SCADA_LEAFER_10HZ==='1'?100:0
  for(const ratio of smoke?[1,2]:[1]){
   for(let pair=1;pair<=(smoke?1:8);pair++)for(const changed of [1,50,500]){
    for(const arm of pair%2?['before','after']:['after','before']){
@@ -141,7 +147,7 @@ try{
      await page.addStyleTag({content:bundles[arm].css})
      await page.addScriptTag({content:bundles[arm].js})
      if(errors.length)throw Error(errors.join(','))
-     const result=await page.evaluate(measure,{changed,count:smoke?3:60})
+     const result=await page.evaluate(measure,{changed,count:smoke?3:60,interval})
      if(errors.length)throw Error(errors.join(','))
      console.log(JSON.stringify({pair,arm,changed,smoke,browser:browser.version(),fixture:hash(measure.toString()),lock:hash(lock),bundle:bundles[arm].sha,...result}))
     }finally{await page.close()}
