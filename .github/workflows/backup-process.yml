@@ -59,5 +59,13 @@ jobs:
           npm install --global npm@11.21.3
           npm ci
           npm run build:prod
+      - name: Validate the Windows offline tool-version and output guards
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/tests/build-offline-safety.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File scripts/tests/build-offline-integration.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Restore into a new directory and verify a second clean process exit
         run: python scripts/verify_backup_process.py
