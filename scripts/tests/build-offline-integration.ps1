@@ -41,9 +41,9 @@ if ($Tool -eq 'go') {
         exit 0
     }
 }
-if ($Tool -eq 'node') { if ($Arguments[0] -eq '--version') { 'v20.19.5' }; exit 0 }
+if ($Tool -eq 'node') { if ($Arguments[0] -eq '--version') { 'v24.24.0' }; exit 0 }
 if ($Tool -eq 'npm') {
-    if ($Arguments[0] -eq '--version') { '10.8.2'; exit 0 }
+    if ($Arguments[0] -eq '--version') { '11.21.3'; exit 0 }
     if ($env:MINISCADA_OFFLINE_STUB_FAIL -eq '1') { exit 7 }
     if ($env:npm_config_offline -ne 'true' -or $env:npm_config_ignore_scripts -ne 'true' -or $Arguments -notcontains '--offline' -or $Arguments -notcontains '--ignore-scripts') { exit 10 }
     foreach ($file in @('node_modules/vue-tsc/bin/vue-tsc.js','node_modules/vite/bin/vite.js')) {
@@ -68,7 +68,15 @@ exit 11
     if ($LASTEXITCODE -ne 0) { throw "模拟离线构建未成功：$(Get-Content -LiteralPath (Join-Path $root 'success.log') -Raw)" }
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $out 'BUILD_INCOMPLETE.txt'))) '成功输出仍有不完整标记。'
     $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
-    Assert-True ($manifest.files.Count -eq 12) '结果清单数量不正确。'
+    $expectedPaths = @(
+        'windows-amd64/mini-scada.exe', 'windows-amd64/mini-scada-scadactl.exe',
+        'linux-amd64/mini-scada', 'linux-amd64/mini-scada-scadactl',
+        'linux-arm64/mini-scada', 'linux-arm64/mini-scada-scadactl'
+    )
+    Assert-True ($manifest.files.Count -eq $expectedPaths.Count) '三个目标各两个程序，清单数量不正确。'
+    $actualPaths = @($manifest.files | ForEach-Object { $_.path } | Sort-Object)
+    Assert-True (($actualPaths -join '|') -ceq (($expectedPaths | Sort-Object) -join '|')) '编译清单路径、架构或重复项错误。'
+    Assert-True (@($manifest.files | Where-Object { $_.status -cne 'compiled_not_runtime_tested' }).Count -eq 0) '模拟编译不得标成原生运行。'
     foreach ($entry in $manifest.files) {
         $file = Join-Path $out $entry.path
         Assert-True (Test-Path -LiteralPath $file -PathType Leaf) '结果清单中的文件缺失。'

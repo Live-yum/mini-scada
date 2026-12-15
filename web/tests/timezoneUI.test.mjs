@@ -1,6 +1,7 @@
 import {elementPlusStub} from './helpers/elementPlusStub.mjs'
 import {vueModuleURL} from './helpers/vueModuleURL.mjs'
-import { test } from 'vitest'
+import {afterAll, beforeAll, test} from 'vitest'
+import {installMockRendererRoot, mockRendererRoot} from './helpers/mockRendererRoot.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {dirname,resolve} from 'node:path'
@@ -32,12 +33,18 @@ const bundle=await build({entryPoints:[resolve(root,'src/features/history/compon
  b.onLoad({filter:/\.vue$/},async args=>{const d=parse(await readFile(args.path,'utf8'),{filename:args.path}).descriptor;return {contents:compileScript(d,{id:args.path,inlineTemplate:true}).content,loader:'ts',resolveDir:dirname(args.path)}})
 }}]})
 const code=bundle.outputFiles[0].text.replaceAll('from "vue"',`from ${JSON.stringify(vueModuleURL())}`)
-class Node{constructor(type){this.type=type;this.tagName=type.toUpperCase();this.children=[];this.parent=null;this.text='';this.props={};this.style={};this.value='';this.listeners={}}get options(){return this.children.filter(c=>c.type==='option')}addEventListener(k,fn){this.listeners[k]=fn}removeEventListener(){}setAttribute(){}removeAttribute(){}}
+let restoreRoot
+beforeAll(() => { restoreRoot = installMockRendererRoot() })
+afterAll(() => { restoreRoot?.() })
+
+class Node {
+  getRootNode(){return mockRendererRoot()}
+constructor(type){this.type=type;this.tagName=type.toUpperCase();this.children=[];this.parent=null;this.text='';this.props={};this.style={};this.value='';this.listeners={}}get options(){return this.children.filter(c=>c.type==='option')}addEventListener(k,fn){this.listeners[k]=fn}removeEventListener(){}setAttribute(){}removeAttribute(){}}
 const renderer=createRenderer({createElement:type=>new Node(type),createText(text){const n=new Node('#text');n.text=text;return n},createComment(text){const n=new Node('#comment');n.text=text;return n},setText(n,t){n.text=t},setElementText(n,t){n.text=t;n.children=[]},parentNode:n=>n.parent,nextSibling(n){if(!n.parent)return null;const a=n.parent.children;return a[a.indexOf(n)+1]||null},insert(n,p,a){if(n.parent){const i=n.parent.children.indexOf(n);if(i>=0)n.parent.children.splice(i,1)}n.parent=p;const i=a?p.children.indexOf(a):-1;if(i<0)p.children.push(n);else p.children.splice(i,0,n)},remove(n){if(n.parent){const i=n.parent.children.indexOf(n);if(i>=0)n.parent.children.splice(i,1);n.parent=null}},patchProp(n,k,_o,v){n.props[k]=v}})
 const settle=async()=>{for(let i=0;i<20;i++){await Promise.resolve();await nextTick()}}
 const nodes=(n,p)=>[n,...n.children.flatMap(c=>nodes(c,p))].filter(p)
 const text=n=>[n.text,...n.children.map(text)].join(' ')
-// 轻量渲染器没有 DOM；v-model 指令的 beforeUpdate 只读取 document.activeElement。
+// 轻量渲染器没有 DOM；给 v-model 的根节点提供 activeElement。
 const inputValue=el=>el.value
 
 // 首次导入时 timeZone stub 需要已存在的 ref；后续用例复用同一个 ref。

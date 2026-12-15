@@ -24,11 +24,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20.19.5
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Pin npm
-        run: npm install --global npm@10.8.2
+        run: npm install --global npm@11.21.3
       - name: Install dependencies
         working-directory: web
         run: npm ci
@@ -66,11 +66,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20.19.5
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Pin npm
-        run: npm install --global npm@10.8.2
+        run: npm install --global npm@11.21.3
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
@@ -126,6 +126,8 @@ jobs:
           e2e/specs/editor-drag-repaint.spec.ts
           e2e/specs/inline-canvas-text.spec.ts
           e2e/specs/editor-canvas-settings-field-history.spec.ts
+          e2e/specs/history-result-snapshot.spec.ts
+          e2e/specs/trend-groups.spec.ts
           e2e/specs/editor-lazy-draft-open.spec.ts
           e2e/specs/editor-surface-loading.spec.ts
           e2e/specs/editor-panel-baseline.spec.ts

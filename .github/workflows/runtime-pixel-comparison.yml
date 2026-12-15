@@ -28,15 +28,24 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.19.5
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Require identical dependencies and install one browser
+      - name: Build both pinned sources with the candidate lock and one browser
         shell: bash
         run: |
           set -euo pipefail
+          # Both bundles use one candidate dependency graph. Do not compare
+          # today's compiled dependencies against the historical installation.
+          git rev-parse HEAD
+          git -C prior rev-parse HEAD
+          sha256sum prior/web/package.json prior/web/package-lock.json
+          install -m 0644 web/package.json prior/web/package.json
+          install -m 0644 web/package-lock.json prior/web/package-lock.json
+          cmp web/package.json prior/web/package.json
           cmp web/package-lock.json prior/web/package-lock.json
-          npm install --global npm@10.8.2
+          sha256sum web/package.json web/package-lock.json
+          npm install --global npm@11.21.3
           (cd web && npm ci && npx playwright install --with-deps chromium)
           ln -s "$PWD/web/node_modules" prior/web/node_modules
       - name: Verify every center at DPR 1 and 2, then alternate 40 pairs at DPR 1

@@ -111,8 +111,9 @@ try {
     $major=[int]$Matches[1]; $minor=[int]$Matches[2]; $patch=if ($Matches.ContainsKey(3)) {[int]$Matches[3]} else {0}
     if ([version]::new($major,$minor,$patch) -lt [version]'1.23.4') { throw '需要本机 Go 1.23.4 或更新版本；不会自动下载工具链。' }
     $nodeVersion = (& $node --version).Trim()
-    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.') { throw '无法识别 Node.js 版本。' }
-    if ([int]$Matches[1] -lt 18) { throw '需要 Node.js 18 或更新版本。' }
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.(\d+)\.(\d+)$') { throw '无法识别本机稳定版 Node.js。' }
+    $nodeMajor = [int]$Matches[1]; $nodeMinor = [int]$Matches[2]
+    if (-not (($nodeMajor -eq 22 -and $nodeMinor -ge 12) -or $nodeMajor -eq 24 -or $nodeMajor -ge 26)) { throw '需要受前端工具支持的 Node.js：22.12+、24.x 或 26+；不会自动下载。' }
     $npmVersion = (& $npm --version).Trim()
     if ($LASTEXITCODE -ne 0 -or $npmVersion -notmatch '^\d+\.\d+\.\d+') { throw '无法识别 npm 版本。' }
 

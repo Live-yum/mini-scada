@@ -1,6 +1,7 @@
 import {vueModuleURL} from './helpers/vueModuleURL.mjs'
 import {elementPlusStub} from './helpers/elementPlusStub.mjs'
-import { test } from 'vitest'
+import {afterAll, beforeAll, test} from 'vitest'
+import {installMockRendererRoot, mockRendererRoot} from './helpers/mockRendererRoot.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {dirname, resolve} from 'node:path'
@@ -36,7 +37,13 @@ const result = await build({
 const code = result.outputFiles[0].text.replaceAll('from "vue"', 'from ' + JSON.stringify(vueModuleURL()))
 const {default: ScreensListPanel, screensContextKey} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 
+let restoreRoot
+beforeAll(() => { restoreRoot = installMockRendererRoot() })
+afterAll(() => { restoreRoot?.() })
+
 class Node {
+  getRootNode(){return mockRendererRoot()}
+
   constructor(type){this.type=type;this.children=[];this.props={};this.parent=null;this.text='';this.style={};this.dataset={};this.value='';this.listeners={};this.tagName=type.toUpperCase()}
   get options(){return this.children.filter(child => child.type === 'option')}
   addEventListener(){} removeEventListener(){} setAttribute(){} removeAttribute(){}
