@@ -435,14 +435,29 @@ if(process.env.MINISCADA_RUNTIME_SWITCH_SMOKE==='1')test('50 published scene swi
   shape('live','text',120,50,100,50,{geometry:{width:100,height:50,text:'PV'},style:{fill:'#123456',fontSize:24},bindings:[{property:'text',op:'identity',pointIds:[pointId]}]}),
  ])))
  const errors:string[]=[]
- const sockets=new Set<object>()
+ // An offline transition can sever Playwright's network event stream before
+ // it forwards a socket-close notification. Observe the browser's native
+ // close event in the current document as well as the network open.
+ await page.addInitScript(()=>{
+  const counts={created:0,closed:0}
+  Object.defineProperty(window,'__sceneSocketCounts',{value:counts})
+  const Native=window.WebSocket
+  window.WebSocket=class extends Native{
+   constructor(url:string|URL,protocols?:string|string[]){
+    super(url,protocols)
+    if(!new URL(this.url).pathname.endsWith('/stream'))return
+    counts.created++
+    this.addEventListener('close',()=>{counts.closed++},{once:true})
+   }
+  }
+ })
+ const counters=()=>page.evaluate(()=>(window as any).__sceneSocketCounts as {created:number;closed:number})
+ const live=async()=>{const {created,closed}=await counters();return created-closed}
  let opened=0,closed=0
  page.on('pageerror',err=>errors.push(err.message))
  page.on('websocket',ws=>{
   if(!new URL(ws.url()).pathname.endsWith('/stream'))return
   opened++
-  sockets.add(ws)
-  ws.on('close',()=>{closed++;sockets.delete(ws)})
  })
  const cdp=await context.newCDPSession(page)
  await cdp.send('Performance.enable')
@@ -456,7 +471,7 @@ if(process.env.MINISCADA_RUNTIME_SWITCH_SMOKE==='1')test('50 published scene swi
   const viewport=page.locator('.scene-viewport')
   await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live')
   await expect(raster).toBeVisible()
-  await expect.poll(()=>sockets.size).toBe(1)
+  await expect.poll(counters).toEqual({created:1,closed:0})
   expect(opened).toBe(before+1)
   await expect.poll(()=>raster.evaluate((node:HTMLCanvasElement)=>{
    const rect=node.getBoundingClientRect()
@@ -490,7 +505,7 @@ if(process.env.MINISCADA_RUNTIME_SWITCH_SMOKE==='1')test('50 published scene swi
   })
   await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live')
   await expect(page.locator('.viewer .canvas canvas')).toHaveCount(1)
-  expect(sockets.size).toBe(1)
+  expect(await counters()).toEqual({created:1,closed:0})
   expect(opened).toBe(before+1)
   if(round%5===0){
    const sample=async()=>{
@@ -499,7 +514,7 @@ if(process.env.MINISCADA_RUNTIME_SWITCH_SMOKE==='1')test('50 published scene swi
    }
    const beforeGC=await sample()
    await cdp.send('HeapProfiler.collectGarbage')
-   observations.push({round,opened,closed,live:sockets.size,beforeGC,afterGC:await sample()})
+   observations.push({round,opened,closed,live:await live(),beforeGC,afterGC:await sample()})
   }
   // CDP does not consistently emit the previous document's WebSocket close
   // on navigation. Require the actual offline handler to close it first,
@@ -507,13 +522,14 @@ if(process.env.MINISCADA_RUNTIME_SWITCH_SMOKE==='1')test('50 published scene swi
   await context.setOffline(true)
   try{
    await expect(page.locator('.runtime')).toHaveAttribute('data-connection','retrying')
-   await expect.poll(()=>sockets.size).toBe(0)
+   await expect.poll(counters).toEqual({created:1,closed:1})
+   closed++
    await page.goto('about:blank')
   }finally{
    await context.setOffline(false)
   }
  }
- await expect.poll(()=>sockets.size).toBe(0)
+ expect(closed).toBe(50)
  expect([opened,closed]).toEqual([50,50])
  expect(errors).toEqual([])
  console.log('runtime-switch '+JSON.stringify({opened,closed,observations}))
