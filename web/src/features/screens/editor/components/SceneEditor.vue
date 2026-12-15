@@ -83,6 +83,9 @@ const drawRegistry=createEditorCanvasRegistry<Obj,EditorNodeSpec['kind'],DrawnPo
 const drawnPositions=drawRegistry.positions, drawnSignatures=drawRegistry.signatures
 let groupDrag:{selection:string[];leaderId:string;collapseTo?:string;items:DrawnPosition[]}|null=null
 let cancelledDragLeader=''
+// Leafer does not emit drag events when a mixed selection cannot move.
+// Reuse its eligibility result, and notify only after an actual drag gesture.
+let selectionPress:{pointerId:number;x:number;y:number;blocked:boolean}|null=null
 // The index reads only structural reactive fields (arrays, entries, IDs and
 // parent edges). Property edits keep it; insertion, replacement and regrouping don't.
 const sceneLookup=computed(()=>createEditorSceneLookup(scene.value))
@@ -972,6 +975,7 @@ function bindNode(id:string,position:DrawnPosition){
      const items=selectionDragItems(activeDrawing,selectedIds.value,true)
      const ready=!additive&&!faint&&!!items&&items.some(item=>item.object===o)
      shape.draggable=ready
+     if(!items&&!additive&&selectionPress)selectionPress.blocked=true
      if(ready)groupDrag={selection:[...selectedIds.value],leaderId:id,collapseTo:selectedIds.value.length>1?targetID:undefined,items:items!}
     }else shape.draggable=objectLayer(activeDrawing,o)?.movable!==false&&!faint&&o.locked!==true&&(objectEditable(activeDrawing,o)||canTranslateNestedLeaf(activeDrawing,o))
    })
@@ -1434,6 +1438,7 @@ function onCanvasMove(event:MouseEvent){
  else showPointer()
 }
 function onCanvasLeave(){
+ selectionPress=null
  if(pointerFrame)cancelAnimationFrame(pointerFrame)
  pointerFrame=0;pendingPointer=null;pointer.value=null
 }
@@ -1520,6 +1525,9 @@ function setSelectionMode(mode:'rect'|'lasso'){cancelPlacement();pipeArmed.value
 function lassoSVGPoints():string{return (lasso.value||[]).map(point=>point.x+','+point.y).join(' ')}
 function cancelLasso(){lassoState=null;lasso.value=null}
 function onTemporaryPanDown(event:PointerEvent){
+ selectionPress=event.button===0&&usable.value&&!spacePan.value&&toolMode.value==='select'&&selectedIds.value.length>1
+  &&!event.shiftKey&&!event.ctrlKey&&!event.metaKey
+  ?{pointerId:event.pointerId,x:event.clientX,y:event.clientY,blocked:false}:null
  wheel.cancel()
  if(!spacePan.value||event.button!==0)return
  event.stopPropagation() // Leafer must not start a node drag beneath the temporary tool.
@@ -1549,6 +1557,13 @@ function onCanvasPointerDown(event:PointerEvent){
  event.preventDefault()
 }
 function onCanvasPointerMove(event:PointerEvent){
+ const press=selectionPress
+ if(press?.blocked&&event.pointerId===press.pointerId&&(event.buttons&1)&&
+   Math.max(Math.abs(event.clientX-press.x),Math.abs(event.clientY-press.y))>=MARQUEE_THRESHOLD){
+  selectionPress=null
+  error.value='选中对象包含无法安全移动的图元，未执行拖动'
+  return
+ }
  if(panState.value){panMove(event);return}
  if(lassoState){
   const point=scenePointFromClient(event.clientX,event.clientY)
@@ -1568,6 +1583,7 @@ function onCanvasPointerMove(event:PointerEvent){
  marquee.value=width>=MARQUEE_THRESHOLD||height>=MARQUEE_THRESHOLD?{x,y,width,height}:null
 }
 function onCanvasPointerCancel(){
+ selectionPress=null
  cancelGroupDrag()
  if(overlayDrag){
   const {leader}=overlayDrag
@@ -1578,6 +1594,7 @@ function onCanvasPointerCancel(){
  overlayPointerActive=false;cancelMarquee();cancelLasso();panUp()
 }
 function onCanvasPointerUp(event:PointerEvent){
+ selectionPress=null
  // A group click can arm a drag without ever moving a node or emitting END.
  if(groupDrag?.items.every(item=>item.shape.x===item.x&&item.shape.y===item.y)){
   const click=groupDrag.collapseTo

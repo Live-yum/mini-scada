@@ -1,0 +1,355 @@
+{
+  "codeBase": "d805ffb792fca758bae5f6a7b8d629ca55d65ec9",
+  "method": "Alternating five process pairs (AB/BA/AB/BA/AB). Both scenarios serial per process, three warm-up samples then twenty new observations. Pooled nearest-rank over 100 observations per arm and scenario. All quantile arrays [P50,P95,max] except per-pair paint P95 in chronological pair order. Dist gzip level 9 per JS file; SHA-256 for generated fixtures under stable point aliases.",
+  "dependencyAndBuild": {
+    "2.3.4": {
+      "packageSHA256": "bd913b8f285f7059cc8ace5fed34fcbae9f6492fffefebda9ed1c3dd115d5b5f",
+      "lockSHA256": "425e01f9b777ad70b5b1c2b84241104de75dcf2454f58131e7efaeb3c4f63679",
+      "specSHA256": "2c78f2916ed202cc8d1a50114d65e8d0e81219cc4cf0a7ce24b033b515891993",
+      "integrity": "sha512-q+hNzBcHIakjlWEaq5jBEOrydExWpsN0KYLj/y9X7an60URXfU7oK9dfaL2eK4qcE1LAaFEc1PtXdVBm7K/sBQ==",
+      "integrityCount": 49,
+      "license": "MIT",
+      "jsCount": 28,
+      "jsBytes": 2588725,
+      "jsGzip9Bytes": 869205,
+      "binarySHA256": "adcbba5522b15ff7718c4b16872a433824d3c85d0ebbcef554f6f77b7ad85d9e",
+      "binaryBytes": 52277624,
+      "distFileBytes": 3993462
+    },
+    "2.3.5": {
+      "packageSHA256": "00f7632f23e457ab9f031b3198f0364fb662bde71ca71de43513b25e08b9efbc",
+      "lockSHA256": "212b3afdb3f07491f5d78f37e44a8b5c5e46d2962a78827836824454c2061b21",
+      "specSHA256": "2c78f2916ed202cc8d1a50114d65e8d0e81219cc4cf0a7ce24b033b515891993",
+      "integrity": "sha512-DEjgq2jfOwcr1+z8nWxmiIP8IN4RQcTgoo5PWu17dQ5RS3bSuGHtLcN6fyQR8ImtBaopqEAkO7G0aH4xPzVrfQ==",
+      "integrityCount": 49,
+      "license": "MIT",
+      "jsCount": 28,
+      "jsBytes": 2588821,
+      "jsGzip9Bytes": 869254,
+      "binarySHA256": "70f137085342aafbb588c1a6415c6973e909b2c2bc9735c90d58cf40ef82957a",
+      "binaryBytes": 52277624,
+      "distFileBytes": 3993558
+    },
+    "packageNames": [
+      "@leafer-in/interface",
+      "@leafer-ui/app",
+      "@leafer-ui/bounds",
+      "@leafer-ui/color",
+      "@leafer-ui/core",
+      "@leafer-ui/data",
+      "@leafer-ui/decorator",
+      "@leafer-ui/display",
+      "@leafer-ui/display-module",
+      "@leafer-ui/draw",
+      "@leafer-ui/effect",
+      "@leafer-ui/event",
+      "@leafer-ui/external",
+      "@leafer-ui/hit",
+      "@leafer-ui/interaction",
+      "@leafer-ui/interaction-web",
+      "@leafer-ui/interface",
+      "@leafer-ui/paint",
+      "@leafer-ui/partner",
+      "@leafer-ui/render",
+      "@leafer-ui/text",
+      "@leafer-ui/web",
+      "@leafer/canvas",
+      "@leafer/canvas-web",
+      "@leafer/core",
+      "@leafer/data",
+      "@leafer/debug",
+      "@leafer/decorator",
+      "@leafer/display",
+      "@leafer/display-module",
+      "@leafer/event",
+      "@leafer/file",
+      "@leafer/helper",
+      "@leafer/image",
+      "@leafer/image-web",
+      "@leafer/interface",
+      "@leafer/layout",
+      "@leafer/layouter",
+      "@leafer/list",
+      "@leafer/math",
+      "@leafer/partner",
+      "@leafer/path",
+      "@leafer/platform",
+      "@leafer/renderer",
+      "@leafer/selector",
+      "@leafer/task",
+      "@leafer/watcher",
+      "@leafer/web-core",
+      "leafer-ui"
+    ]
+  },
+  "byScenario": {
+    "1000x200x1000/2.3.4": {
+      "sampleAgeMs": [
+        140.4,
+        164.3,
+        167.9
+      ],
+      "deliveryMs": [
+        88.7,
+        100.8,
+        105.5
+      ],
+      "paintMs": [
+        57.4,
+        65.8,
+        67.9
+      ],
+      "startupMs": [
+        378,
+        532,
+        532
+      ],
+      "rendererTaskMs": [
+        723,
+        859,
+        859
+      ],
+      "heapAfterBytes": [
+        9636720,
+        9744968,
+        9744968
+      ],
+      "domNodesAfter": [
+        95,
+        95,
+        95
+      ],
+      "visibleMs": [
+        346,
+        528,
+        528
+      ],
+      "firstPixelAfterStartMs": [
+        92.1,
+        161,
+        161
+      ],
+      "heapSampleMaxBytes": [
+        11408704,
+        11586120,
+        11586120
+      ],
+      "frame95Ms": [
+        16.8,
+        16.8,
+        16.8
+      ],
+      "paintP95ByPair": [
+        57.8,
+        65.5,
+        65.8,
+        61.8,
+        66.1
+      ],
+      "n": 100,
+      "longTasks": 0,
+      "superseded": 0
+    },
+    "1000x200x1000/2.3.5": {
+      "sampleAgeMs": [
+        136.5,
+        165.4,
+        168.3
+      ],
+      "deliveryMs": [
+        80.4,
+        102.2,
+        109.1
+      ],
+      "paintMs": [
+        52.5,
+        65.5,
+        76.7
+      ],
+      "startupMs": [
+        417,
+        493,
+        493
+      ],
+      "rendererTaskMs": [
+        705,
+        748,
+        748
+      ],
+      "heapAfterBytes": [
+        9803360,
+        9842892,
+        9842892
+      ],
+      "domNodesAfter": [
+        95,
+        95,
+        95
+      ],
+      "visibleMs": [
+        388,
+        487,
+        487
+      ],
+      "firstPixelAfterStartMs": [
+        155,
+        169.8,
+        169.8
+      ],
+      "heapSampleMaxBytes": [
+        11278196,
+        11537532,
+        11537532
+      ],
+      "frame95Ms": [
+        16.7,
+        16.8,
+        16.8
+      ],
+      "paintP95ByPair": [
+        59,
+        54.2,
+        65.8,
+        56.3,
+        63
+      ],
+      "n": 100,
+      "longTasks": 0,
+      "superseded": 0
+    },
+    "5000x500x500/2.3.4": {
+      "sampleAgeMs": [
+        118,
+        136.8,
+        186.1
+      ],
+      "deliveryMs": [
+        61.7,
+        72.4,
+        131.5
+      ],
+      "paintMs": [
+        54.6,
+        65.9,
+        129.1
+      ],
+      "startupMs": [
+        1025,
+        1480,
+        1480
+      ],
+      "rendererTaskMs": [
+        742,
+        911,
+        911
+      ],
+      "heapAfterBytes": [
+        26985476,
+        27999924,
+        27999924
+      ],
+      "domNodesAfter": [
+        64,
+        64,
+        64
+      ],
+      "visibleMs": [
+        1013,
+        1474,
+        1474
+      ],
+      "firstPixelAfterStartMs": [
+        145.4,
+        160.7,
+        160.7
+      ],
+      "heapSampleMaxBytes": [
+        28391400,
+        30381652,
+        30381652
+      ],
+      "frame95Ms": [
+        16.8,
+        16.8,
+        16.8
+      ],
+      "paintP95ByPair": [
+        64.3,
+        65.7,
+        66.3,
+        54.8,
+        65.9
+      ],
+      "n": 100,
+      "longTasks": 1,
+      "superseded": 0
+    },
+    "5000x500x500/2.3.5": {
+      "sampleAgeMs": [
+        104.9,
+        163.8,
+        189.6
+      ],
+      "deliveryMs": [
+        47.3,
+        100.2,
+        103.3
+      ],
+      "paintMs": [
+        57.5,
+        65.4,
+        90.4
+      ],
+      "startupMs": [
+        1072,
+        1459,
+        1459
+      ],
+      "rendererTaskMs": [
+        701,
+        842,
+        842
+      ],
+      "heapAfterBytes": [
+        27728460,
+        28082032,
+        28082032
+      ],
+      "domNodesAfter": [
+        64,
+        64,
+        64
+      ],
+      "visibleMs": [
+        1059,
+        1448,
+        1448
+      ],
+      "firstPixelAfterStartMs": [
+        131.6,
+        176.8,
+        176.8
+      ],
+      "heapSampleMaxBytes": [
+        28457416,
+        28797524,
+        28797524
+      ],
+      "frame95Ms": [
+        16.8,
+        16.8,
+        16.8
+      ],
+      "paintP95ByPair": [
+        59,
+        69.6,
+        55.3,
+        57,
+        64.1
+      ],
+      "n": 100,
+      "longTasks": 0,
+      "superseded": 0
+    }
+  }
+}

@@ -34,7 +34,9 @@ test('双击文本可在画布内编辑、取消和保存，锁定文本不能�
   await expect(canvas).toBeVisible()
   const inline = page.getByRole('textbox', { name: '编辑画布文字' })
   const clickTextAt = async (y: number) => {
-    const box = await canvas.boundingBox()
+    // The drawing surface is padded and windowed; it is not the full
+    // document coordinate system. Keep the click inside the actual label.
+    const box = await page.locator('.canvas-sizer').boundingBox()
     if (!box) throw Error('画布边界不可用')
     await page.mouse.dblclick(box.x + box.width * 52 / 480, box.y + box.height * y / 300, { delay: 24 })
   }
