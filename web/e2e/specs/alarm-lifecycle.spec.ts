@@ -37,3 +37,81 @@ test('工作台保留报警规则启停配置，活动报警不被停用伪造�
  expect((await readRule()).enabled).toBe(true)
  expect((await readEvents()).map((item:any)=>item.kind)).toEqual(['activated'])
 })
+
+test('两份管理会话确认同一次激活，刷新后按服务端时间查质量和趋势',async({page,browser})=>{
+ const rt=loadRuntime()
+ const api=async(path:string,method='GET',body?:unknown)=>{
+  const r=await fetch(rt.baseURL+'/api/v1'+path,{method,headers:{Cookie:'session='+rt.session,Origin:rt.baseURL,
+   'X-CSRF-Token':rt.csrf,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})
+  const j=await r.json();expect(r.ok,path+' '+r.status).toBe(true);return j.data
+ }
+ const code='alarm-pair-'+Date.now().toString(36)
+ const c=await api('/connections','POST',{name:code,protocol:'simulator'})
+ const p=await api('/points','POST',{connectionId:c.id,code,name:'并发确认仿真',type:'float64',scanMs:100,historyMode:'off',source:{kind:'constant',value:14}})
+ const rule=await api('/alarms/rules','POST',{pointId:p.id,comparator:'high',threshold:10})
+ const events=()=>api('/alarms/rules/'+rule.id+'/events').then(r=>r.items)
+ const other=await browser.newContext()
+ try{
+  const second=await other.newPage()
+  // A fresh login to the same isolated synthetic admin used by global setup.
+  const login=await other.request.post(rt.baseURL+'/api/v1/auth/login',{headers:{Origin:rt.baseURL},data:{username:'admin',password:'synthetic-playwright-e2e'}})
+  expect(login.ok()).toBe(true)
+  const cookie=(await other.cookies(rt.baseURL)).find(c=>c.name==='session')
+  expect(Boolean(cookie?.value&&cookie.value!==rt.session)).toBe(true)
+  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
+  await api('/connections/'+c.id+'/start','POST')
+  await expect.poll(async()=>(await events())[0]?.kind).toBe('activated')
+  const pair=[page,second]
+  const choose=async(view:typeof page)=>view.getByRole('button',{name:new RegExp(code+'.*高限 10')}).click()
+  const history=(view:typeof page)=>view.getByRole('table',{name:'事件历史'})
+  const ack=(view:typeof page)=>history(view).getByRole('button',{name:'确认 #1',exact:true})
+  await Promise.all(pair.map(async view=>{
+    await view.goto(rt.baseURL+'/#/alarms')
+    await choose(view)
+    await expect(ack(view)).toBeVisible()
+  }))
+  await Promise.all(pair.map(view=>ack(view).click()))
+  for(const view of pair)await expect(history(view).getByText('已确认',{exact:true})).toHaveCount(2)
+  const ledger=await events()
+  expect(ledger.map((e:any)=>e.kind).sort()).toEqual(['acknowledged','activated'])
+  const confirmed=ledger.find((e:any)=>e.kind==='acknowledged')
+  expect(confirmed.activationSequence).toBe('1')
+  expect(Number.isFinite(Date.parse(confirmed.occurredAt))).toBe(true)
+  for(const view of pair){
+    await view.reload()
+    await choose(view)
+    const table=history(view)
+    await expect(ack(view)).toHaveCount(0)
+    await expect(table.locator('tbody tr')).toHaveCount(2)
+    for(const entry of ledger){
+      const eventRow=table.locator('tbody tr').filter({has:view.locator('td:nth-child(2)').filter({hasText:entry.kind==='activated'?'触发':'已确认'})})
+      await expect(eventRow.locator('time')).toHaveAttribute('datetime',entry.occurredAt)
+    }
+  }
+  const context=page.getByRole('group',{name:'报警测点'})
+  const inspect=context.getByRole('button',{name:'查看测点质量'})
+  await inspect.click()
+  await expect(context).toContainText('质量快照：良好')
+  await expect(context.locator('time')).toHaveCount(1)
+  await page.route('**/api/v1/values/latest',r=>r.fulfill({status:503,json:{error:{message:'synthetic unavailable'}}}),{times:1})
+  await inspect.click()
+  await expect(context.getByRole('alert')).toContainText('读取失败')
+  await expect(context.locator('time')).toHaveCount(0)
+  await page.route('**/api/v1/values/latest',r=>r.fulfill({json:{data:{items:[{pointId:p.id,quality:'good',value:14,receivedTime:'invalid'}]}}}),{times:1})
+  await inspect.click()
+  await expect(context).toContainText('质量快照：未知')
+  await expect(context.locator('time')).toHaveCount(0)
+  await inspect.click()
+  await expect(context).toContainText('质量快照：良好')
+  await context.getByRole('link',{name:'查看测点趋势'}).click()
+  await expect(page).toHaveURL(new RegExp('/history[?]alarmPoint='+p.id+'$'))
+  await expect(page.getByText('已选测点：'+code+'（最多 20 个）',{exact:true})).toBeVisible()
+  await second.goto(rt.baseURL+'/#/history?alarmPoint=invalid')
+  await expect(second.getByText('未能定位报警测点，请手动选择。')).toBeVisible()
+  await expect(second.getByText('已选测点：未选择（最多 20 个）',{exact:true})).toBeVisible()
+  expect(await events()).toEqual(ledger)
+ }finally{
+  await other.close()
+  await api('/connections/'+c.id+'/stop','POST')
+ }
+})
