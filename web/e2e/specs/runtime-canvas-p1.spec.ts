@@ -226,3 +226,74 @@ test('published viewport restores current values and stacking order after a dist
  await check(false,on)
  expect(await canvas.evaluate((c,initial)=>c===initial,original)).toBe(true)
 })
+
+test('stationary published viewport repaints geometry on Good → Bad → Good without replacing the raster', async ({page}) => {
+  const runtime = loadRuntime()
+  const version = 'b'.repeat(32)
+  const pattern = '**/api/v1/runtime/' + runtime.slug
+  const targets = [
+    {property:'x', x:49000, y:50, value:50, at:[60,60]},
+    {property:'y', x:220, y:49000, value:50, at:[230,60]},
+    {property:'width', x:50, y:200, value:180, at:[150,210]},
+    {property:'height', x:360, y:50, value:210, at:[370,200]},
+  ]
+  const ids = targets.map((_,i) => String(i+1).repeat(32))
+  const rect = (id:string,x:number,y:number,width:number,height:number,z:number,fill:string) => ({
+    id, type:'rect', layerId:'main', z, transform:[1,0,0,1,x,y],
+    geometry:{width,height}, style:{fill}, bindings:[], actions:[],
+  })
+  const scene = {
+    schemaVersion:1, mode:'editable', layers:[{id:'main'}], assets:[],
+    canvas:{width:50000,height:50000,fit:'none',align:'top-left',overflow:'auto'},
+    objects:[
+      rect('background',0,0,600,400,0,'#ffffff'),
+      rect('far-anchor',49980,49980,20,20,1,'#ffa500'),
+      ...targets.map(({property,x,y},i) => ({
+        ...rect(property,x,y,32,32,2+i,'#2f6fed'),
+        bindings:[{property,op:'identity',pointIds:[ids[i]],badPolicy:'placeholder'}],
+      })),
+    ],
+  }
+  const samples = (good:boolean) => targets.map(({value},i) => ({
+    pointId:ids[i], value:good?value:null, quality:good?'good':'bad',
+    type:'float64', receivedTime:new Date().toISOString(),
+  }))
+  await page.route(pattern+'/scene',r => r.fulfill({json:{data:scene},headers:{'X-Scene-Version':version}}))
+  await page.route(pattern+'/values?*',r => r.fulfill({json:{data:{versionId:version,items:samples(false)}}}))
+  let send: (good:boolean,seq:number)=>void
+  await page.routeWebSocket(pattern+'/stream?*',ws => {
+    ws.onMessage(()=>{})
+    ws.send(JSON.stringify({op:'snapshot',streamId:'geometry',version,seq:1,watermark:Date.now(),samples:samples(false)}))
+    send=(good,seq)=>ws.send(JSON.stringify({op:'delta',seq,watermark:Date.now(),samples:samples(good)}))
+  })
+  const errors:string[]=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.goto(runtime.viewURL,{waitUntil:'networkidle'})
+  const host=page.locator('.viewer .canvas').first()
+  const canvas=host.locator('canvas').first()
+  await expect(canvas).toBeVisible()
+  const original=await canvas.elementHandle()
+  const viewport=page.locator('.scene-viewport')
+  const frame=()=>viewport.evaluate(el=>{
+    const c=el.querySelector('canvas')!
+    return {left:el.scrollLeft,top:el.scrollTop,width:c.width,height:c.height}
+  })
+  const pixels=()=>host.evaluate((el,points)=>{
+    const c=el.querySelector('canvas')!,r=c.getBoundingClientRect(),box=el.getBoundingClientRect()
+    const ctx=c.getContext('2d')!
+    return points.map(([x,y])=>[...ctx.getImageData((box.x+x-r.x)*c.width/r.width,(box.y+y-r.y)*c.height/r.height,1,1).data])
+  },targets.map(t=>t.at))
+  const expected=(good:boolean)=>targets.map(()=>good?[47,111,237,255]:[255,255,255,255])
+  await expect.poll(pixels).toEqual(expected(false))
+  const initial=await frame()
+  expect([initial.left,initial.top]).toEqual([0,0])
+  expect(initial.width).toBeLessThan(49000)
+  expect(initial.height).toBeLessThan(49000)
+  for(const [i,good] of [true,false,true].entries()){
+    send!(good,i+2)
+    await expect.poll(pixels).toEqual(expected(good))
+    expect(await frame()).toEqual(initial)
+    expect(await canvas.evaluate((el,first)=>el===first,original)).toBe(true)
+  }
+  expect(errors).toEqual([])
+})
