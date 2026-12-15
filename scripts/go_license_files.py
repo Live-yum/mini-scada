@@ -9,6 +9,7 @@ import re
 # infer terms from a module name, a path or the absence of a third clause.
 # Review procedure and remaining mixed-license cases: docs/verification/source-inventory.md.
 REVIEWED_TEXT = {
+    "2eb550be6801c1ea434feba53bf6d12e7c71c90253e0a9de4a4f46cf88b56477": "BSD-3-Clause",  # github.com/pmezard/go-difflib@v1.0.0
     "2be1b548b0387ca8948e1bb9434e709126904d15f622cc2d0d8e7f186e4d122d": "BSD-2-Clause",  # github.com/gorilla/websocket@v1.5.3
     "69ce77f2b1c9c608d27f2d749b0e7d0c13960ed3b0dc07b973ac940e362e5d9c": "BSD-2-Clause",  # gopkg.in/check.v1@v0.0.0-20161208181325-20d25e280405
     "1c77905db36f407e0fdb513f97f1f2a3f2282049ca273637841face982d5d003": "BSD-3-Clause",  # modernc.org/cc/v4@v4.21.4

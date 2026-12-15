@@ -2,23 +2,23 @@
 
 生成方式：`python scripts/license_report.py`。完整复核用[缓存校验入口](verification/source-inventory.md)，清单项为识别线索，不表示获准分发。这是**源码级**清单：Go 模块（`go list -m all`）与 npm 包（`package-lock.json` / `node_modules`）。IoTDB、转换器等容器镜像、操作系统包与其他运行时不在本清单内，交付 SBOM 需另行覆盖。
 
-生成时间（UTC）：2026-12-15T18:40:16Z
+生成时间（UTC）：2026-12-15T20:53:35Z
 
 ## 汇总
 
 | 来源 | 数量 | 未识别 |
 |---|---|---|
-| Go 模块 | 77 | 3 |
+| Go 模块 | 77 | 2 |
 | npm 包 | 239 | 0 |
 
 许可证分布（合并）：
 
 - MIT：247
-- BSD-3-Clause：37
+- BSD-3-Clause：38
 - Apache-2.0：19
 - ISC：4
 - BSD-2-Clause：3
-- 见许可证文件（需人工确认）：3
+- 见许可证文件（需人工确认）：2
 - 0BSD：1
 - EPL-2.0：1
 - Unlicense：1
@@ -63,7 +63,7 @@
 | github.com/mohae/deepcopy | v0.0.0-20170929034955-c48cc78d4826 | MIT |
 | github.com/ncruces/go-strftime | v0.1.9 | MIT |
 | github.com/pelletier/go-toml/v2 | v2.2.2 | MIT |
-| github.com/pmezard/go-difflib | v1.0.0 | 见许可证文件（需人工确认） |
+| github.com/pmezard/go-difflib | v1.0.0 | BSD-3-Clause |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause |
 | github.com/richardlehane/mscfb | v1.0.4 | Apache-2.0 |
 | github.com/richardlehane/msoleps | v1.0.4 | Apache-2.0 |
@@ -352,7 +352,6 @@
 ## 需人工核实
 
 - Go：github.com/apache/thrift v0.15.0（见许可证文件（需人工确认））
-- Go：github.com/pmezard/go-difflib v1.0.0（见许可证文件（需人工确认））
 - Go：gopkg.in/yaml.v3 v3.0.1（见许可证文件（需人工确认））
 
 ## 边界
