@@ -93,17 +93,34 @@ export function withEditorSceneLookup<T>(scene: unknown, read: () => T, cached?:
 // Retrieve only requested objects, preserving the document's order. Malformed
 // duplicate IDs keep the legacy scan semantics rather than silently collapsing.
 export function editorObjectsByIds(scene: unknown, ids: Iterable<string>): SceneRecord[] {
-  const wanted = new Set(ids)
-  if (!wanted.size) return []
   const lookup = activeLookup
   if (!lookup || lookup.scene !== scene || lookup.duplicateIds) {
+    const wanted = new Set(ids)
+    if (!wanted.size) return []
     const objects = obj(scene).objects
     return Array.isArray(objects) ? objects.filter(item => isRecord(item) && typeof item.id === 'string' && wanted.has(item.id)) as SceneRecord[] : []
   }
-  return [...wanted].flatMap(id => {
-    const item = lookup.objects.get(id)
+  // The single-object inspector passes an array. Do not allocate a Set,
+  // an intermediate list or a sort callback for that common case.
+  if (Array.isArray(ids) && ids.length === 1) {
+    const item = lookup.objects.get(ids[0])
     return item ? [item] : []
-  }).sort((a,b)=>(lookup.order.get(a) ?? 0)-(lookup.order.get(b) ?? 0))
+  }
+  const result: SceneRecord[] = []
+  let previous = -1, ordered = true
+  for (const id of new Set(ids)) {
+    const item = lookup.objects.get(id)
+    if (!item) continue
+    if (ordered) {
+      const position = lookup.order.get(item) ?? 0
+      ordered = position >= previous
+      previous = position
+    }
+    result.push(item)
+  }
+  // Box selection and Select All are commonly already in document order.
+  // Unordered input still uses the document's index, never z-order.
+  return ordered ? result : result.sort((a,b)=>(lookup.order.get(a) ?? 0)-(lookup.order.get(b) ?? 0))
 }
 
 // Called only within a lookup scope. Follow explicit child edges, then retain

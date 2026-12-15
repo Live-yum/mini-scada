@@ -42,3 +42,27 @@ describe('editor scene topology index', () => {
     expect(withEditorSceneLookup(scene, () => editorObjectsByIds(scene, ['b', 'a']), index).map(o => o.z)).toEqual([3, 1, 2])
   })
 })
+
+describe('indexed selection equivalence', () => {
+  it('preserves order, identity, single-pass input and missing IDs at all selection sizes', () => {
+    const scene = { objects: Array.from({length: 5000}, (_,i) => ({id:'item-'+i,z:5000-i})) }
+    const lookup = createEditorSceneLookup(scene)
+    for (const n of [0,1,100,1000,5000]) {
+      const sorted = scene.objects.slice(0,n).map(o=>o.id)
+      const reverse = [...sorted].reverse()
+      const noncontiguous = sorted.filter((_,i)=>i%3!==0)
+      for (const ids of [sorted,reverse,noncontiguous,['absent', ...reverse, ...sorted]]) {
+        const wanted = new Set(ids)
+        const expected = scene.objects.filter(o=>wanted.has(o.id))
+        for (const input of [ids, new Set(ids), ids.values()]) {
+          const result = withEditorSceneLookup(scene, () => editorObjectsByIds(scene, input), lookup)
+          expect(result.length).toBe(expected.length)
+          expect(result.every((o,i)=>o===expected[i])).toBe(true)
+        }
+      }
+    }
+    expect(withEditorSceneLookup(scene, () => editorObjectsByIds(scene, ['absent']), lookup)).toEqual([])
+    const other = {objects:[{id:'item-0'}]}
+    expect(withEditorSceneLookup(scene, () => editorObjectsByIds(other, ['item-0']), lookup)[0]).toBe(other.objects[0])
+  })
+})

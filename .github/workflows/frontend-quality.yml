@@ -35,6 +35,9 @@ jobs:
       - name: Unit and component tests
         working-directory: web
         run: npm test
+      - name: Compare indexed editor selection paths
+        working-directory: web
+        run: node scripts/bench-editor-lookup.mjs
       - name: Frontend boundaries
         working-directory: web
         run: npm run boundaries
