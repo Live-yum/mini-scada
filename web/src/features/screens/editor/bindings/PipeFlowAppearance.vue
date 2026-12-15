@@ -2,6 +2,7 @@
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {PIPE_FLOW_RATE_MIN,PIPE_FLOW_RATE_MAX,pipeFlowMotion,readPipeFlowAppearance,type PipeFlowAppearance} from '../../../../shared/scene/model/pipeFlow'
 import {record} from '../editorSceneModel'
+import PipeFlowSample from './PipeFlowSample.vue'
 
 const props=defineProps<{object:Record<string,unknown>;disabled:boolean}>()
 const emit=defineEmits<{apply:[id:string,value:PipeFlowAppearance]}>()
@@ -35,10 +36,8 @@ const curve=computed(()=>{
  const round=(n:number)=>Math.round(n*100)/100
  return points.map((p,i)=>(i?'L':'M')+round(x+(p.x-minX)*scale)+' '+round(y+(p.y-minY)*scale)).join(' ')
 })
-const previewStyle=computed(()=>{
- const motion=pipeFlowMotion(appearance.value,1)
- return {'--period':(motion.cycle/Math.abs(motion.step)*.12)+'s','--shift':(motion.step<0?-motion.cycle:motion.cycle)+'px'}
-})
+const motion=computed(()=>pipeFlowMotion(appearance.value,1))
+const previewStyle=computed(()=>({'--period':(motion.value.cycle/Math.abs(motion.value.step)*.12)+'s'}))
 function observeVisibility(){hidden.value=document.hidden}
 onMounted(()=>{if(typeof document!=='undefined'){observeVisibility();document.addEventListener('visibilitychange',observeVisibility)}})
 onBeforeUnmount(()=>{if(typeof document!=='undefined')document.removeEventListener('visibilitychange',observeVisibility)})
@@ -59,10 +58,7 @@ function apply(){
    <button type="button" class="primary" :disabled="disabled||!valid||!changed" @click="apply">应用到草稿</button>
   </div>
   <div v-if="preview" class="flow-sample" :style="previewStyle" :data-reversed="reverse" :data-rate="appearance.rate" aria-label="流动动画示例">
-   <svg viewBox="0 0 224 44" role="img" aria-label="使用模拟正向信号的管道">
-    <path :d="curve" fill="none" stroke="#bdc7d1" stroke-width="7" stroke-linecap="round"/>
-    <path :d="curve" fill="none" :stroke="color" stroke-width="5" stroke-dasharray="8 4" :class="{motion:!hidden&&valid}"/>
-   </svg>
+   <PipeFlowSample :path="curve" :color="color" :moving="!hidden&&valid" :backward="motion.step>0"/>
    <small>仅用模拟正向信号；调速和关闭预览不会写入草稿。</small>
   </div>
  </section>
@@ -74,8 +70,4 @@ function apply(){
 .flow-appearance input[type=number]{width:60px;min-height:26px}
 .flow-appearance small{color:var(--c-muted)}
 .flow-sample{padding:5px;background:var(--c-panel-2);border-radius:var(--radius)}
-.flow-sample svg{display:block;width:100%;height:auto;max-height:56px}
-.motion{animation:flow-preview var(--period) linear infinite}
-@keyframes flow-preview{to{stroke-dashoffset:var(--shift)}}
-@media(prefers-reduced-motion:reduce){.motion{animation:none}}
 </style>

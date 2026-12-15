@@ -154,9 +154,36 @@ test('管道预览独立，速度和反向配置作为一步撤销并随发布�
   await area.getByRole('checkbox',{name:'反转图形方向'}).check()
   await expect(preview).toHaveAttribute('data-rate','2')
   await expect(preview).toHaveAttribute('data-reversed','true')
+  const picture = preview.getByRole('img',{name:'使用模拟正向信号的管道'})
+  const strip = picture.locator('.flow-strip')
+  const raster = picture.locator('canvas')
+  await expect(raster).toHaveCount(1)
+  const surface = await raster.elementHandle()
+  const phases = await raster.evaluate((canvas:HTMLCanvasElement)=>{
+    const ctx=canvas.getContext('2d')!, h=canvas.height/13
+    const frame=(n:number)=>ctx.getImageData(0,n*h,canvas.width,h).data
+    const first=frame(0),middle=frame(6),last=frame(12)
+    return {dpr:canvas.width/224,ratio:canvas.height/canvas.width,
+      matches:first.every((v,i)=>v===last[i]),different:first.some((v,i)=>v!==middle[i]),
+      ink:first.some((v,i)=>i%4===0&&v===86&&first[i+1]===170&&first[i+2]===247&&first[i+3]===255)}
+  })
+  expect([1,2]).toContain(phases.dpr)
+  expect(phases.ratio).toBeCloseTo(13*44/224)
+  expect(phases).toMatchObject({matches:true,different:true,ink:true})
+  await expect(strip).toHaveCSS('animation-play-state','running')
+  await expect(strip).toHaveCSS('animation-direction','reverse')
+  await expect(strip).toHaveCSS('animation-duration','0.18s')
+  await area.getByRole('spinbutton',{name:'流动速度'}).fill('0')
+  await expect(strip).toHaveCSS('animation-play-state','paused')
+  await area.getByRole('spinbutton',{name:'流动速度'}).fill('2')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect(strip).toHaveCSS('animation-name','none')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  expect(await raster.evaluate((el,previous)=>el===previous,surface!)).toBe(true)
   await expect(undo).toBeDisabled()
   await area.getByRole('button',{name:'关闭临时预览',exact:true}).click()
   await expect(preview).toHaveCount(0)
+  expect(await surface!.evaluate(el=>el.isConnected)).toBe(false)
   expect((await api(path+'/draft')).scene.objects[0].style).toEqual(pipe.style)
   await area.getByRole('button',{name:'应用到草稿',exact:true}).click()
   await expect(undo).toBeEnabled()

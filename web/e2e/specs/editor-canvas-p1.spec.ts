@@ -1,3 +1,4 @@
+import { readToolRoute, toolChanges } from '../helpers/editorToolPixels'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { loadRuntime } from '../helpers/runtime'
 
@@ -382,16 +383,15 @@ test('画布两点绘制直角管线，预览和草稿一致，撤销重做为�
   await page.goto(rt.baseURL + '/#' + root + '/edit')
   const tool = page.getByRole('button', { name: '直角管线', exact: true })
   const overlay = page.locator('.pipe-tool-overlay')
-  const origin = overlay.locator('.pipe-origin')
-  const preview = overlay.locator('.pipe-preview')
   const pipe = page.locator('.object-row[title^="pipe-"]')
 
   await tool.click()
   await expect(overlay).toBeFocused()
   const first = async () => {
     const box = (await overlay.boundingBox())!
+    const origin = await toolChanges(overlay, [[80,80]])
     await page.mouse.click(box.x + box.width / 8, box.y + box.height / 6)
-    await expect(origin).toBeVisible()
+    await origin([true])
     return box
   }
   await first()
@@ -406,9 +406,10 @@ test('画布两点绘制直角管线，预览和草稿一致，撤销重做为�
   await tool.click()
   const box = await first()
   const endX = box.x + box.width * 3 / 8, endY = box.y + box.height / 3
+  const ink = await toolChanges(overlay, [[150,80,6],[80,125,6]])
   await page.mouse.move(endX, endY)
-  const readPath = async () => (await preview.getAttribute('points'))!.split(' ').map(point => point.split(',').map(Number))
-  await expect(preview).toBeVisible()
+  const readPath = () => readToolRoute(overlay)
+  await ink([true,false])
   let path = await readPath()
   expect(path[1]).toEqual([path[2][0],path[0][1]])
   for (const [actual, expected] of [[path[0][0],80], [path[0][1],80], [path[2][0],240], [path[2][1],160]]) {
@@ -416,6 +417,7 @@ test('画布两点绘制直角管线，预览和草稿一致，撤销重做为�
   }
   await page.keyboard.down('Shift')
   await expect.poll(async () => (await readPath())[1]).toEqual([path[0][0],path[2][1]])
+  await ink([false,true])
   path = await readPath()
   await page.mouse.click(endX, endY)
   await page.keyboard.up('Shift')
@@ -464,15 +466,15 @@ test('多段直角管线逐段预览，退回拐点后一次保存与撤销', as
  await click(.22,.19,true)
  await click(.34,.25)
  await page.keyboard.up('Alt')
- await expect(overlay.locator('.pipe-waypoint')).toHaveCount(2)
+ await expect(overlay).toHaveAttribute('data-waypoints','3')
  await page.keyboard.press('Backspace')
- await expect(overlay.locator('.pipe-waypoint')).toHaveCount(1)
+ await expect(overlay).toHaveAttribute('data-waypoints','2')
  await expect(page.locator('.object-row[title^="pipe-"]')).toHaveCount(0)
  await page.keyboard.down('Alt')
  await click(.38,.13)
  await page.keyboard.up('Alt')
  await page.mouse.move(box.x+box.width+3,box.y+10)
- const shown=(await overlay.locator('polyline').getAttribute('points'))!.split(' ').map(pair=>pair.split(',').map(Number))
+ const shown=await readToolRoute(overlay)
  expect(shown).toHaveLength(5)
  expect(shown[1]).toEqual([shown[0][0],shown[2][1]])
  expect(shown[3]).toEqual([shown[4][0],shown[2][1]])
@@ -512,14 +514,14 @@ test('直角管线吸附设备端口，Ctrl 可临时绕过吸附', async ({ pag
  const box=(await overlay.boundingBox())!
  await page.mouse.click(box.x+box.width*60/640,box.y+box.height*140/480)
  const hoverX=box.x+box.width*240/640-4, hoverY=box.y+box.height*200/480+3
- const indicator=overlay.locator('.pipe-port-indicator')
+ const indicator=await toolChanges(overlay,[[240,194,1]])
  await page.keyboard.down('Control')
  await page.mouse.move(hoverX,hoverY)
- await expect(indicator).toHaveCount(0)
+ await expect(overlay).not.toHaveAttribute('data-port',/.+/)
  await page.keyboard.up('Control')
  await page.mouse.move(hoverX+1,hoverY)
- await expect(indicator).toHaveAttribute('cx','240')
- await expect(indicator).toHaveAttribute('cy','200')
+ await expect(overlay).toHaveAttribute('data-port','240,200')
+ await indicator([true])
  await page.mouse.click(hoverX+1,hoverY)
  await expect(overlay).toHaveCount(0)
  await page.getByRole('button',{name:'保存草稿',exact:true}).click()

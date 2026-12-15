@@ -1,3 +1,4 @@
+import { toolChanges } from '../helpers/editorToolPixels'
 // 编辑器遗留能力浏览器验证（断言迁移自 scripts/ui_editor_extra_verify.py 的 21 个 check）：
 // 多文档标签、图标/图库插入、框选/套索、面板调宽持久化、检查器高级入口、草稿不丢失。
 // 迁断言不迁外壳：不移植 PIL/截图落盘（像素类检查改为 DOM/画布不变量）；
@@ -216,7 +217,9 @@ test.describe('editor extra 编辑器遗留能力', () => {
     const scale = await canvasScale()
     await page.mouse.move(cb!.x + 10 * scale, cb!.y + 10 * scale)
     await page.mouse.down()
+    const ink = await toolChanges(canvas, [[44,44],[48,100]])
     await page.mouse.move(cb!.x + 620 * scale, cb!.y + 380 * scale, { steps: 8 })
+    await ink([true,true])
     await page.mouse.up()
     await page.waitForTimeout(400)
     const result = await selectedCount()
@@ -231,8 +234,10 @@ test.describe('editor extra 编辑器遗留能力', () => {
     const scale = await canvasScale()
     await page.mouse.move(cb!.x + 10 * scale, cb!.y + 10 * scale)
     await page.mouse.down()
+    const lassoInk = await toolChanges(page.locator('.canvas-sizer').first(), [[40,10,6],[10,180,6]])
     for (const [px, py] of [[560, 10], [560, 380], [10, 380], [10, 10]] as Array<[number, number]>) {
       await page.mouse.move(cb!.x + px * scale, cb!.y + py * scale, { steps: 6 })
+      if (py === 10) await lassoInk([true,px === 10])
     }
     await page.mouse.up()
     await page.waitForTimeout(400)

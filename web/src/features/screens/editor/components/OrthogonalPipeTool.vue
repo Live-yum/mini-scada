@@ -1,25 +1,29 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import type { PipePort, PipePortIndex } from '../pipePorts'
 import type { AnchoredPipeWaypoint } from '../pipeTopology'
 import { orthogonalPipePath, orthogonalPipeRoute, PIPE_WAYPOINT_LIMIT, type PipePoint } from '../../../../shared/scene/model/orthogonalPipe'
 
-const props = defineProps<{ startX?:number;startY?:number;width: number; height: number; mode?:'orthogonal'|'edge'|'flow'|'path'; ports?: PipePortIndex }>()
+import { pipeShapes, type EditorToolLayer } from '../editorToolLayer'
+
+const owner = Symbol('pipe')
+const props = defineProps<{ layer:EditorToolLayer; zoom:number; startX?:number;startY?:number;width: number; height: number; mode?:'orthogonal'|'edge'|'flow'|'path'; ports?: PipePortIndex }>()
 const emit = defineEmits<{ 'finish': [waypoints: AnchoredPipeWaypoint[]]; 'cancel': [] }>()
 const overlay = ref<HTMLElement | null>(null)
 const waypoints = ref<AnchoredPipeWaypoint[]>([])
 const current = ref<PipePoint | null>(null), verticalFirst = ref(false)
 const hoveredPort = ref<PipePort | null>(null)
-const start = computed(() => waypoints.value[0]?.point)
 const last = computed(() => waypoints.value.at(-1)?.point)
 const connecting=computed(()=>props.mode==='flow'||props.mode==='edge')
-const textured=computed(()=>props.mode==='flow'||props.mode==='path')
 const preview = computed(() => {
   const end = current.value
   const path = end && last.value && waypoints.value.length < PIPE_WAYPOINT_LIMIT && orthogonalPipeRoute(last.value, end, verticalFirst.value)
     ? [...waypoints.value, { point: end, verticalFirst: verticalFirst.value }]
     : waypoints.value
-  return (props.mode==='path'||connecting.value?path.map(w=>w.point):orthogonalPipePath(path))?.map(point => point.x + ',' + point.y).join(' ') ?? ''
+  return (props.mode==='path'||connecting.value?path.map(w=>w.point):orthogonalPipePath(path)) ?? []
+})
+watchEffect(() => {
+  props.layer.show(owner, pipeShapes(preview.value, waypoints.value, hoveredPort.value, props.mode, props.zoom))
 })
 let opener: HTMLElement | null = null
 onMounted(() => {
@@ -27,6 +31,7 @@ onMounted(() => {
   overlay.value?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => {
+  props.layer.clear(owner)
   if (document.activeElement === overlay.value) opener?.focus({ preventScroll: true })
 })
 
@@ -94,26 +99,14 @@ function keydown(event: KeyboardEvent) {
 
 <template>
   <div ref="overlay" class="pipe-tool-overlay" tabindex="-1"
+       :data-waypoints="waypoints.length" :data-port="hoveredPort && [hoveredPort.x,hoveredPort.y].join(',')"
+       :aria-description="preview.length ? '路径：'+preview.map(p=>p.x+','+p.y).join(' ') : undefined"
        :aria-label="connecting?'拖动连接两个节点':mode==='path'?'自由管道，双击结束':'画布直角管线工具'"
        @pointerup.stop="release" @pointercancel="emit('cancel')" @contextmenu.stop.prevent="emit('cancel')" @dblclick.stop.prevent="finishPath" @pointerdown.stop.prevent="choose"
        @pointermove="track" @pointerleave="current=null; hoveredPort=null" @keydown.stop="keydown"
        @keyup.stop="event => { if (event.key === 'Shift') verticalFirst = false }">
-    <svg :viewBox="[startX??0,startY??0,width,height].join(' ')" :width="width"  :height="height" aria-hidden="true">
-      <polyline v-if="preview&&textured" :points="preview" fill="none" stroke="#ddd" stroke-width="10"/>
-      <polyline v-if="preview" :class="textured?'flow-preview':connecting?'edge-preview':'pipe-preview'" :points="preview"/>
-      <circle v-if="hoveredPort" class="pipe-port-indicator" :cx="hoveredPort.x" :cy="hoveredPort.y" r="6" vector-effect="non-scaling-stroke"/>
-      <circle v-if="start" class="pipe-origin" :cx="start.x" :cy="start.y" r="3"/>
-      <circle v-for="(waypoint, index) in waypoints.slice(1)" :key="index" class="pipe-waypoint" :cx="waypoint.point.x" :cy="waypoint.point.y" r="3"/>
-    </svg>
   </div>
 </template>
-
 <style scoped>
 .pipe-tool-overlay{position:absolute;inset:0;z-index:2;pointer-events:auto;cursor:crosshair;touch-action:none;outline:none}
-svg{display:block;pointer-events:none}
-.edge-preview{fill:none;stroke:#888;stroke-width:1}
-.flow-preview{fill:none;stroke:#40a9ff;stroke-width:10;stroke-dasharray:20 30}
-.pipe-preview{vector-effect:non-scaling-stroke;fill:none;stroke:var(--c-primary,#1890ff);stroke-width:3;stroke-dasharray:6 4}
-.pipe-port-indicator{fill:none;stroke:var(--c-primary,#1890ff);stroke-width:2}
-.pipe-origin,.pipe-waypoint{fill:var(--c-primary,#1890ff)}
 </style>

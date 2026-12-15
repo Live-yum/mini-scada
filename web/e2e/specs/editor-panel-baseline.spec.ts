@@ -1,3 +1,4 @@
+import { readToolRoute, toolChanges } from '../helpers/editorToolPixels'
 import { expect, test } from '@playwright/test'
 import { loadRuntime } from '../helpers/runtime'
 
@@ -171,13 +172,12 @@ test('选择工具只预览，拖动放置与缩放分次撤销，鹰眼保持�
   await tool('矩形').click()
   const box=(await overlay.boundingBox())!
   const move=(x:number,y:number)=>page.mouse.move(box.x+x,box.y+y,{steps:6})
+  const ink=await toolChanges(overlay,[[98,108,0],[101,108,0],[117,121],[135,124,0],[259,170,0],[264,170,0]])
   await move(100,100)
-  const preview=overlay.locator('g')
-  await expect(preview).toHaveAttribute('transform','translate(100 100)')
+  await ink([false,true,true,false,false,false])
   await page.mouse.down()
   await move(260,180)
-  await expect(preview.locator('rect')).toHaveAttribute('width','160')
-  await expect(preview).toHaveAttribute('transform','translate(100 100)')
+  await ink([false,true,true,true,true,false])
   expect(await count()).toBe(initial)
   await page.mouse.up()
   await expect(overlay).toHaveCount(0)
@@ -357,10 +357,12 @@ test('节点拖线、自由管道的斜段与双击提交、曲线反向拖绘',
   for(const key of ['节点连线','节点管道']){
     await tool(key).click()
     const r=(await pipe.boundingBox())!
+    const ink=await toolChanges(pipe,[[258,234],[258,265]])
     await page.mouse.move(r.x+175,r.y+180)
     await page.mouse.down()
     await page.mouse.move(r.x+355,r.y+298,{steps:8})
-    await expect(pipe.locator('polyline').last()).toHaveAttribute('points','175,180 355,298')
+    await expect.poll(()=>readToolRoute(pipe)).toEqual([[175,180],[355,298]])
+    await ink([true,false])
     await page.mouse.up()
     await expect(pipe).toHaveCount(0)
     await tool('撤销').click()
@@ -370,17 +372,18 @@ test('节点拖线、自由管道的斜段与双击提交、曲线反向拖绘',
   await pipe.click({position:{x:310,y:90}})
   await pipe.click({position:{x:310,y:192}})
   await page.keyboard.press('Backspace')
-  await expect(pipe.locator('.pipe-waypoint')).toHaveCount(1)
+  await expect(pipe).toHaveAttribute('data-waypoints','2')
   await pipe.dblclick({position:{x:215,y:240}})
   await expect(pipe).toHaveCount(0)
   await expect(page.getByLabel('点坐标 JSON',{exact:true})).toHaveValue(JSON.stringify([{x:0,y:0},{x:220,y:0},{x:125,y:150}]))
   await tool('撤销').click()
   await tool('曲线').click()
   const r=(await overlay.boundingBox())!
+  const curveInk=await toolChanges(overlay,[[360,250],[120,130],[320,140]])
   await page.mouse.move(r.x+360,r.y+250)
   await page.mouse.down()
   await page.mouse.move(r.x+120,r.y+130,{steps:6})
-  await expect(overlay.locator('polyline')).toHaveAttribute('points',/^240,120 .*0,0$/)
+  await curveInk([true,true,false])
   await page.mouse.up()
   await expect(overlay).toHaveCount(0)
 })
