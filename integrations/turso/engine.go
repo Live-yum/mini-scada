@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"mini-scada/internal/storage"
@@ -21,7 +22,10 @@ import (
 
 // Apply connection-local settings on every physical open, not once on the
 // initial database/sql lease. The engine's connector sets the busy handler.
-type configured struct{ driver.Connector }
+type configured struct {
+	driver.Connector
+	checkpointBytes int
+}
 
 func (c configured) Connect(ctx context.Context) (driver.Conn, error) {
 	conn, err := c.Connector.Connect(ctx)
@@ -39,10 +43,17 @@ func (c configured) Connect(ctx context.Context) (driver.Conn, error) {
 			return nil, err
 		}
 	}
+	if c.checkpointBytes != 0 {
+		if _, err := exec.ExecContext(ctx, "PRAGMA mvcc_checkpoint_threshold="+strconv.Itoa(c.checkpointBytes), nil); err != nil {
+			conn.Close()
+			return nil, err
+		}
+	}
 	return conn, nil
 }
 
-func connect(path string) (*sql.DB, error) {
+func connect(path string) (*sql.DB, error) { return connectWithCheckpoint(path, 0) }
+func connectWithCheckpoint(path string, checkpointBytes int) (*sql.DB, error) {
 	if strings.ContainsAny(path, "?\x00") {
 		return nil, errors.New("local database path must not contain DSN options")
 	}
@@ -50,7 +61,7 @@ func connect(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db := sql.OpenDB(configured{conn})
+	db := sql.OpenDB(configured{Connector: conn, checkpointBytes: checkpointBytes})
 	// Preserve Mini SCADA's single-connection transaction semantics. The
 	// concurrent-write experiment owns a separate, disposable database.
 	db.SetMaxOpenConns(1)
@@ -58,10 +69,26 @@ func connect(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-func OpenWAL(dir string) (*sql.DB, error)  { return open(dir, "turso.db", "wal") }
-func OpenMVCC(dir string) (*sql.DB, error) { return open(dir, "turso-mvcc.db", "mvcc") }
+func OpenWAL(dir string) (*sql.DB, error)  { return open(dir, "turso.db", "wal", 0) }
+func OpenMVCC(dir string) (*sql.DB, error) { return open(dir, "turso-mvcc.db", "mvcc", 0) }
 
-func open(dir, file, mode string) (*sql.DB, error) {
+// MVCCOpener accepts only measured, bounded checkpoint sizes. Empty keeps
+// the driver's default. The pinned engine compares byte offsets, not pages.
+// Never allow disabling checkpoints or trading off synchronous durability.
+func MVCCOpener(kib string) (func(string) (*sql.DB, error), error) {
+	if kib == "" {
+		return OpenMVCC, nil
+	}
+	switch kib {
+	case "32", "64", "128":
+	default:
+		return nil, errors.New("MINISCADA_TURSO_MVCC_CHECKPOINT_KIB must be empty, 32, 64 or 128")
+	}
+	n, _ := strconv.Atoi(kib)
+	return func(dir string) (*sql.DB, error) { return open(dir, "turso-mvcc.db", "mvcc", n*1024) }, nil
+}
+
+func open(dir, file, mode string, checkpointBytes int) (*sql.DB, error) {
 	if err := storage.CheckEngineDirectory(dir, file); err != nil {
 		return nil, err
 	}
@@ -90,7 +117,11 @@ func open(dir, file, mode string) (*sql.DB, error) {
 			return nil, errors.New("invalid or orphaned database sidecar")
 		}
 	}
-	db, err := connect(path)
+	initial := checkpointBytes
+	if fresh {
+		initial = 0
+	} // WAL migrations must precede MVCC-specific settings.
+	db, err := connectWithCheckpoint(path, initial)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +151,7 @@ func open(dir, file, mode string) (*sql.DB, error) {
 		if err := db.Close(); err != nil {
 			return nil, err
 		}
-		reopened, err := connect(path)
+		reopened, err := connectWithCheckpoint(path, checkpointBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -134,6 +165,11 @@ func open(dir, file, mode string) (*sql.DB, error) {
 		}
 	}
 	if mode == "mvcc" {
+		if checkpointBytes != 0 {
+			if err := expectPragma(db, "mvcc_checkpoint_threshold", strconv.Itoa(checkpointBytes)); err != nil {
+				return nil, err
+			}
+		}
 		var backing int
 		err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='__turso_internal_seq___turso_internal_autoincrement_history_outbox'").Scan(&backing)
 		if err != nil {
