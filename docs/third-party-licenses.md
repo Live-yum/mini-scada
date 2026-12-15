@@ -1,32 +1,34 @@
 # 第三方依赖许可清单
 
-生成方式：`python scripts/license_report.py`。这是**源码级**清单：Go 模块（`go list -m all`）与 npm 包（`package-lock.json` / `node_modules`）。IoTDB、转换器等容器镜像、操作系统包与其他运行时不在本清单内，交付 SBOM 需另行覆盖。
+生成方式：`python scripts/license_report.py`。完整复核用[缓存校验入口](verification/source-inventory.md)，清单项为识别线索，不表示获准分发。这是**源码级**清单：Go 模块（`go list -m all`）与 npm 包（`package-lock.json` / `node_modules`）。IoTDB、转换器等容器镜像、操作系统包与其他运行时不在本清单内，交付 SBOM 需另行覆盖。
 
-生成时间（UTC）：2026-12-11T03:45:14Z
+生成时间（UTC）：2026-12-15T14:43:42Z
 
 ## 汇总
 
 | 来源 | 数量 | 未识别 |
 |---|---|---|
-| Go 模块 | 68 | 0 |
-| npm 包 | 218 | 0 |
+| Go 模块 | 77 | 3 |
+| npm 包 | 239 | 0 |
 
 许可证分布（合并）：
 
-- MIT：228
-- BSD-3-Clause：36
-- Apache-2.0：15
+- MIT：247
+- BSD-3-Clause：37
+- Apache-2.0：19
 - ISC：4
+- BSD-2-Clause：3
+- 见许可证文件（需人工确认）：3
 - 0BSD：1
-- BSD-2-Clause：1
 - EPL-2.0：1
+- Unlicense：1
 
 ## Go 模块
 
 | 模块 | 版本 | 许可证 |
 |---|---|---|
 | github.com/apache/iotdb-client-go/v2 | v2.0.8 | Apache-2.0 |
-| github.com/apache/thrift | v0.15.0 | Apache-2.0 |
+| github.com/apache/thrift | v0.15.0 | 见许可证文件（需人工确认） |
 | github.com/bytedance/sonic | v1.11.6 | Apache-2.0 |
 | github.com/bytedance/sonic/loader | v0.1.1 | Apache-2.0 |
 | github.com/cloudwego/base64x | v0.1.4 | Apache-2.0 |
@@ -43,13 +45,17 @@
 | github.com/go-playground/validator/v10 | v10.20.0 | MIT |
 | github.com/goburrow/serial | v0.1.0 | MIT |
 | github.com/goccy/go-json | v0.10.2 | MIT |
+| github.com/golang/mock | v1.5.0 | Apache-2.0 |
+| github.com/golang/protobuf | v1.5.0 | BSD-3-Clause |
 | github.com/google/go-cmp | v0.5.5 | BSD-3-Clause |
+| github.com/google/gofuzz | v1.0.0 | Apache-2.0 |
 | github.com/google/pprof | v0.0.0-20240409012703-83162a5b38cd | Apache-2.0 |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause |
 | github.com/gopcua/opcua | v0.9.4 | MIT |
-| github.com/gorilla/websocket | v1.5.3 | BSD-3-Clause |
+| github.com/gorilla/websocket | v1.5.3 | BSD-2-Clause |
 | github.com/json-iterator/go | v1.1.12 | MIT |
 | github.com/klauspost/cpuid/v2 | v2.2.7 | MIT |
+| github.com/knz/go-libedit | v1.10.1 | Apache-2.0 |
 | github.com/leodido/go-urn | v1.4.0 | MIT |
 | github.com/mattn/go-isatty | v0.0.20 | MIT |
 | github.com/modern-go/concurrent | v0.0.0-20180306012644-bacd9c7ef1dd | Apache-2.0 |
@@ -57,11 +63,12 @@
 | github.com/mohae/deepcopy | v0.0.0-20170929034955-c48cc78d4826 | MIT |
 | github.com/ncruces/go-strftime | v0.1.9 | MIT |
 | github.com/pelletier/go-toml/v2 | v2.2.2 | MIT |
-| github.com/pmezard/go-difflib | v1.0.0 | BSD-3-Clause |
+| github.com/pmezard/go-difflib | v1.0.0 | 见许可证文件（需人工确认） |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause |
 | github.com/richardlehane/mscfb | v1.0.4 | Apache-2.0 |
 | github.com/richardlehane/msoleps | v1.0.4 | Apache-2.0 |
 | github.com/simonvetter/modbus | v1.6.4 | MIT |
+| github.com/stretchr/objx | v0.5.2 | MIT |
 | github.com/stretchr/testify | v1.10.0 | MIT |
 | github.com/twitchyliquid64/golang-asm | v0.15.1 | BSD-3-Clause |
 | github.com/ugorji/go/codec | v1.2.12 | MIT |
@@ -70,17 +77,19 @@
 | github.com/xuri/nfp | v0.0.0-20240318013403-ab9948c2c4a7 | BSD-3-Clause |
 | golang.org/x/arch | v0.8.0 | BSD-3-Clause |
 | golang.org/x/crypto | v0.31.0 | BSD-3-Clause |
+| golang.org/x/exp | v0.0.0-20241204233417-43b7b7cde48d | BSD-3-Clause |
 | golang.org/x/image | v0.18.0 | BSD-3-Clause |
 | golang.org/x/mod | v0.17.0 | BSD-3-Clause |
 | golang.org/x/net | v0.30.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.10.0 | BSD-3-Clause |
 | golang.org/x/sys | v0.28.0 | BSD-3-Clause |
+| golang.org/x/term | v0.27.0 | BSD-3-Clause |
 | golang.org/x/text | v0.21.0 | BSD-3-Clause |
 | golang.org/x/tools | v0.21.1-0.20240508182429-e35e4ccd0d2d | BSD-3-Clause |
 | golang.org/x/xerrors | v0.0.0-20191204190536-9bdfabe68543 | BSD-3-Clause |
 | google.golang.org/protobuf | v1.34.1 | BSD-3-Clause |
-| gopkg.in/check.v1 | v0.0.0-20161208181325-20d25e280405 | BSD-3-Clause |
-| gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 |
+| gopkg.in/check.v1 | v0.0.0-20161208181325-20d25e280405 | BSD-2-Clause |
+| gopkg.in/yaml.v3 | v3.0.1 | 见许可证文件（需人工确认） |
 | modernc.org/cc/v4 | v4.21.4 | BSD-3-Clause |
 | modernc.org/ccgo/v4 | v4.19.2 | BSD-3-Clause |
 | modernc.org/fileutil | v1.3.0 | BSD-3-Clause |
@@ -93,6 +102,8 @@
 | modernc.org/sqlite | v1.34.5 | BSD-3-Clause |
 | modernc.org/strutil | v1.2.0 | BSD-3-Clause |
 | modernc.org/token | v1.1.0 | BSD-3-Clause |
+| nullprogram.com/x/optparse | v1.0.0 | Unlicense |
+| rsc.io/pdf | v0.1.1 | BSD-3-Clause |
 
 ## npm 包
 
@@ -102,6 +113,15 @@
 | @babel/helper-validator-identifier | 7.29.17 | MIT |
 | @babel/parser | 7.29.17 | MIT |
 | @babel/types | 7.29.17 | MIT |
+| @codemirror/autocomplete | 6.20.4 | MIT |
+| @codemirror/commands | 6.11.2 | MIT |
+| @codemirror/lang-javascript | 6.2.5 | MIT |
+| @codemirror/language | 6.13.1 | MIT |
+| @codemirror/lint | 6.9.8 | MIT |
+| @codemirror/search | 6.7.3 | MIT |
+| @codemirror/state | 6.7.6 | MIT |
+| @codemirror/streamparser | 6.0.0 | MIT |
+| @codemirror/view | 6.44.3 | MIT |
 | @ctrl/tinycolor | 3.6.1 | MIT |
 | @element-plus/icons-vue | 2.3.2 | MIT |
 | @esbuild/aix-ppc64 | 0.24.2 | MIT |
@@ -181,6 +201,12 @@
 | @leafer/task | 2.3.4 | MIT |
 | @leafer/watcher | 2.3.4 | MIT |
 | @leafer/web-core | 2.3.4 | MIT |
+| @lezer/common | 1.5.7 | MIT |
+| @lezer/highlight | 1.2.5 | MIT |
+| @lezer/javascript | 1.5.8 | MIT |
+| @lezer/lr | 1.4.13 | MIT |
+| @marijn/find-cluster-break | 1.0.4 | MIT |
+| @playwright/test | 1.66.0 | Apache-2.0 |
 | @popperjs/core | 2.11.8 | MIT |
 | @rollup/rollup-android-arm-eabi | 4.70.0 | MIT |
 | @rollup/rollup-android-arm64 | 4.70.0 | MIT |
@@ -244,6 +270,7 @@
 | @vueuse/metadata | 9.13.0 | MIT |
 | @vueuse/shared | 9.13.0 | MIT |
 | @vueuse/shared/node_modules/vue-demi | 0.14.10 | MIT |
+| acorn | 8.19.2 | MIT |
 | alien-signals | 0.4.14 | MIT |
 | assertion-error | 2.0.1 | MIT |
 | async-validator | 4.2.5 | MIT |
@@ -252,6 +279,7 @@
 | cac | 6.7.14 | MIT |
 | chai | 5.3.3 | MIT |
 | check-error | 2.1.3 | MIT |
+| crelt | 1.0.7 | MIT |
 | csstype | 3.2.4 | MIT |
 | dayjs | 1.11.23 | MIT |
 | de-indent | 1.0.2 | MIT |
@@ -288,6 +316,8 @@
 | picomatch | 4.0.7 | MIT |
 | pinia | 2.3.0 | MIT |
 | pinia/node_modules/vue-demi | 0.14.10 | MIT |
+| playwright | 1.66.0 | Apache-2.0 |
+| playwright-core | 1.66.0 | Apache-2.0 |
 | postcss | 8.5.34 | MIT |
 | rollup | 4.70.0 | MIT |
 | siginfo | 2.0.0 | ISC |
@@ -295,6 +325,7 @@
 | stackback | 0.0.2 | MIT |
 | std-env | 3.10.0 | MIT |
 | strip-literal | 3.1.0 | MIT |
+| style-mod | 4.1.5 | MIT |
 | tinybench | 2.9.0 | MIT |
 | tinyexec | 0.3.2 | MIT |
 | tinyglobby | 0.2.17 | MIT |
@@ -314,11 +345,18 @@
 | vue | 3.5.13 | MIT |
 | vue-router | 4.5.0 | MIT |
 | vue-tsc | 2.2.0 | MIT |
+| w3c-keyname | 2.2.8 | MIT |
 | why-is-node-running | 2.3.0 | MIT |
 | zrender | 5.6.1 | BSD-3-Clause |
+
+## 需人工核实
+
+- Go：github.com/apache/thrift v0.15.0（见许可证文件（需人工确认））
+- Go：github.com/pmezard/go-difflib v1.0.0（见许可证文件（需人工确认））
+- Go：gopkg.in/yaml.v3 v3.0.1（见许可证文件（需人工确认））
 
 ## 边界
 
 - 许可证仅按许可证文件/包元数据识别，**不是法律意见**；交付前仍需按分发方式复核义务（NOTICE、源码提供、动态链接等）。
-- Go 模块许可证来自本机模块缓存；缓存缺失或模块不在缓存中会显示未找到，需在可联网或完整缓存环境重跑。
+- Go 模块来自完整模块图。缓存缺失仍保留模块并标为未找到；多个证据冲突时需人工确认。NOTICE 不用于推断许可类型，分发时仍须检查其义务。
 - 容器镜像（IoTDB、转换器）、系统包、字体与运行时不在此清单。

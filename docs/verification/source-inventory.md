@@ -18,3 +18,30 @@ python3 scripts/sbom_report.py
 - 3 个合成回归在修改前均失败，修改后均通过。本次缓存补齐前后两份 Go 模块路径及版本集合都一致（77 项）。另有 npm 239 项，源码 SPDX 2.3 共 316 项。完整缓存时仍有 23 项 Go 许可需人工核实：9 项模块目录无可识别的常规许可文件，14 项文本不能唯一归类。不得把数量对齐当作许可审核通过。
 
 交付包中的实际运行时、字体、操作系统、镜像、转换器、独立资产及其 NOTICE 另行核对。本文不提供法律判断，也不是已完成的漏洞扫描或可发版结论。
+
+## 更新：先核对模块目录，再核对许可文本
+
+此前记录的“完整缓存”是指模块内容已下载。复查发现 Go 即使在缓存中有源文件，主项目的 go.sum 只含 go.mod 摘要或没有完整校验条目时，go list 也可能不返回该依赖的 Dir。早先说的 9 项“未找到”中有 8 项属于目录不可见。原始 go.mod / go.sum 不应仅为生成许可表而被改写。
+
+### 缓存校验入口
+
+先在隔离副本预备经正常校验的模块缓存、包管理器及锁定的前端依赖。清单会写入本副本的 docs 和 artifacts；不要直接覆盖正式发布资料。依赖缺失时补齐受信来源再运行，不要关闭校验。
+
+```sh
+python3 -m unittest discover -s scripts -p test_license_report.py
+python3 scripts/verify_source_inventory.py
+```
+
+[校验脚本](../../scripts/verify_source_inventory.py)先读取只读模块图，再在独立临时目录复制 go.mod / go.sum，禁用模块代理下载和自动切换工具链，用备用 modfile 补齐缓存元数据，运行 go mod verify。图发生变化或模块目录仍缺失时直接报错。生成后按生态核对两份清单中的包名、版本和出现次数，并复核 3 个输入文件未变。旧脚本仍可在缓存不全时生成诊断信息，不能当成上述完整校验。
+
+在 Go 1.23.4、Linux amd64、与 5160c58 相同的依赖输入下，7 项合成测试通过。Go 模块图 77 项，npm 锁 239 项，SPDX 2.3 合计 316 项。[重新生成的源码清单](../third-party-licenses.md)替代 68 / 218 项的旧表。来源限定在项目依赖，不是构建产物、镜像或字体的完整清单。
+
+| 复核阶段 | 仍未识别 | 原因 |
+| --- | ---: | --- |
+| 原候选复跑 | 23 | 8 项未给出目录，1 项只有 UNLICENSE，14 项文本不匹配或混合 |
+| 补齐临时校验信息 | 15 | 不再把目录不可见误作无许可；仍保留含义不明的条目 |
+| 逐文件比对 | 3 | 12 份特定文本按完整原始字节 SHA-256 识别；不是按模块名猜测 |
+
+对照 SPDX 官方固定文本：[BSD-2-Clause](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/BSD-2-Clause.txt)、[BSD-3-Clause](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/BSD-3-Clause.txt)、[Unlicense](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Unlicense.txt)。复查正文、条款数、权利人写法和不背书条款；gorilla/websocket 与 check.v1 的两条款文本、9 个 modernc.org 包的三条款文本及 optparse 的 UNLICENSE 均将当前文件摘要固定在[识别器](../../scripts/go_license_files.py)。摘要仅提供识别线索，新增、附加和冲突条款不能仅凭旧摘要通过；大于读取上限的文本不做前缀判定。
+
+**仍需人工判定：** apache/thrift v0.15.0、pmezard/go-difflib v1.0.0、yaml.v3 v3.0.1。涉及混合文本或非标准条款，不自动指定组合关系。源文件扫描不保证全部许可义务已经覆盖，不能据此批准分发；运行依赖、NOTICE、字体、系统包、容器和未处理风险仍须单独复核。
