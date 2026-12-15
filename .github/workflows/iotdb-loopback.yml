@@ -7,6 +7,8 @@ on:
       - '.github/workflows/iotdb-loopback.yml'
       - 'tools/acceptance/iotdb_loopback.sh'
       - 'internal/historian/iotdb_fault_test.go'
+      - 'internal/historian/iotdb.go'
+      - 'internal/transport/history_storm_contract_test.go'
       - 'internal/historian/outbox.go'
       - 'internal/historian/sampler.go'
       - 'internal/historian/events.go'
