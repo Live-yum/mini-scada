@@ -1,0 +1,138 @@
+{
+  "environment": "Shared Linux amd64, Intel Xeon Platinum 8573C, Go 1.23.4, GOMAXPROCS=3 GOMEMLIMIT=1200MiB nice -n 8",
+  "collectorBaseline": "b2104fcc055d013037e7392c8b47e823d38e8805",
+  "legend": {
+    "versions": {
+      "budget-work": "per-worker timeout fallback budget on the collector baseline"
+    },
+    "benchTuple": "[median ns/op, five ns/op observations, [bytes/op,allocs/op]]",
+    "short": "100 links x 500 points, poll, warm/baseline/fault/recover 1/4/4/3 s; 98 healthy links; report all completed and failed runs",
+    "ticks": "user+system ticks at fault minus at baseline",
+    "healthyOver": "healthy links where first point p95 fault/baseline >1.20",
+    "peakRatio": "maximum first-point p95 ratio",
+    "p95OfHealthyP95ms": "nearest rank p95 across 98 healthy first-point p95s during fault",
+    "rssMax": "largest reported process RSS, KiB",
+    "heaps": "Go heap MiB at baseline and fault checkpoints",
+    "goodAtCut": "Good count on constantly silent link within fault window",
+    "nonGood": "non-Good count on same link during fault",
+    "transitions": "reconnecting transitions of that link",
+    "recovered": "fresh correct point count, null if the test stopped before recovery"
+  },
+  "observations": [
+    {
+      "recovered": 50000,
+      "version": "budget-work",
+      "name": "budget-1.log",
+      "ticks": 516,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 1000,
+      "healthyOver": 0,
+      "peakRatio": 1.08751,
+      "maxHealthyGapMs": 305,
+      "p95OfHealthyP95ms": 275.33,
+      "healthyGood": 773383,
+      "rssMax": 359352,
+      "heaps": [
+        222.8,
+        225
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "budget-work",
+      "name": "budget-2.log",
+      "ticks": 474,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 72,
+      "nonGood": 1003,
+      "healthyOver": 0,
+      "peakRatio": 1.09236,
+      "maxHealthyGapMs": 349.08,
+      "p95OfHealthyP95ms": 285.47,
+      "healthyGood": 764041,
+      "rssMax": 367948,
+      "heaps": [
+        132.6,
+        184.8
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "budget-work",
+      "name": "budget-3.log",
+      "ticks": 468,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 610,
+      "healthyOver": 0,
+      "peakRatio": 1.04827,
+      "maxHealthyGapMs": 294.81,
+      "p95OfHealthyP95ms": 273.55,
+      "healthyGood": 776863,
+      "rssMax": 324188,
+      "heaps": [
+        184.6,
+        215.1
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "budget-work",
+      "name": "budget-4.log",
+      "ticks": 507,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 1042,
+      "healthyOver": 0,
+      "peakRatio": 1.10162,
+      "maxHealthyGapMs": 319.05,
+      "p95OfHealthyP95ms": 275.38,
+      "healthyGood": 770477,
+      "rssMax": 342964,
+      "heaps": [
+        195.6,
+        191.8
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    },
+    {
+      "recovered": 50000,
+      "version": "budget-work",
+      "name": "budget-5.log",
+      "ticks": 534,
+      "completed": true,
+      "transitions": 1,
+      "goodAtCut": 0,
+      "nonGood": 1000,
+      "healthyOver": 1,
+      "peakRatio": 1.22038,
+      "maxHealthyGapMs": 367.69,
+      "p95OfHealthyP95ms": 288.54,
+      "healthyGood": 782226,
+      "rssMax": 351388,
+      "heaps": [
+        206.8,
+        154.7
+      ],
+      "gapsGt750": 0,
+      "healthBad": 0,
+      "links": 98
+    }
+  ]
+}
