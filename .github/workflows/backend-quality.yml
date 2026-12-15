@@ -42,5 +42,17 @@ jobs:
         run: go test -count=1 -p 3 ./...
       - name: Check historian races
         run: go test -race -count=1 ./internal/historian
+      - name: Mixed protocol isolation (loopback, 500 points)
+        env:
+          MINISCADA_MIXED_SMOKE: short
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in poll subscribe; do
+            MINISCADA_MIXED_VARIANT="$variant" go test -race -count=1 -v -timeout=3m ./internal/collector -run '^TestMixedProtocolIsolation
+        run: go build -trimpath -o verification/mini-scada ./cmd/server
+ | tee "$RUNNER_TEMP/mixed-$variant.log"
+            grep -q '^--- PASS: TestMixedProtocolIsolation ' "$RUNNER_TEMP/mixed-$variant.log"
+          done
       - name: Compile server
         run: go build -trimpath -o verification/mini-scada ./cmd/server
