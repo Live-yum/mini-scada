@@ -2,7 +2,7 @@
 
 生成方式：`python scripts/license_report.py`。完整复核用[缓存校验入口](verification/source-inventory.md)，清单项为识别线索，不表示获准分发。这是**源码级**清单：Go 模块（`go list -m all`）与 npm 包（`package-lock.json` / `node_modules`）。IoTDB、转换器等容器镜像、操作系统包与其他运行时不在本清单内，交付 SBOM 需另行覆盖。
 
-生成时间（UTC）：2026-12-15T21:00:20Z
+生成时间（UTC）：2026-12-15T21:14:27Z
 
 ## 汇总
 
@@ -28,14 +28,14 @@
 | 模块 | 版本 | 许可证 |
 |---|---|---|
 | github.com/apache/iotdb-client-go/v2 | v2.0.8 | Apache-2.0 |
-| github.com/apache/thrift | v0.15.0 | 见许可证文件（需人工确认） |
+| github.com/apache/thrift | v0.25.0 | 见许可证文件（需人工确认） |
 | github.com/bytedance/sonic | v1.11.6 | Apache-2.0 |
 | github.com/bytedance/sonic/loader | v0.1.1 | Apache-2.0 |
 | github.com/cloudwego/base64x | v0.1.4 | Apache-2.0 |
 | github.com/cloudwego/iasm | v0.2.0 | Apache-2.0 |
 | github.com/davecgh/go-spew | v1.1.1 | ISC |
 | github.com/dustin/go-humanize | v1.0.1 | MIT |
-| github.com/eclipse/paho.mqtt.golang | v1.5.0 | EPL-2.0 |
+| github.com/eclipse/paho.mqtt.golang | v1.5.2 | EPL-2.0 |
 | github.com/gabriel-vasile/mimetype | v1.4.3 | MIT |
 | github.com/gin-contrib/sse | v0.1.0 | MIT |
 | github.com/gin-gonic/gin | v1.10.0 | MIT |
@@ -60,32 +60,32 @@
 | github.com/mattn/go-isatty | v0.0.20 | MIT |
 | github.com/modern-go/concurrent | v0.0.0-20180306012644-bacd9c7ef1dd | Apache-2.0 |
 | github.com/modern-go/reflect2 | v1.0.2 | Apache-2.0 |
-| github.com/mohae/deepcopy | v0.0.0-20170929034955-c48cc78d4826 | MIT |
 | github.com/ncruces/go-strftime | v0.1.9 | MIT |
 | github.com/pelletier/go-toml/v2 | v2.2.2 | MIT |
 | github.com/pmezard/go-difflib | v1.0.0 | BSD-3-Clause |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause |
-| github.com/richardlehane/mscfb | v1.0.4 | Apache-2.0 |
-| github.com/richardlehane/msoleps | v1.0.4 | Apache-2.0 |
+| github.com/richardlehane/mscfb | v1.0.9 | Apache-2.0 |
+| github.com/richardlehane/msoleps | v1.0.6 | Apache-2.0 |
 | github.com/simonvetter/modbus | v1.6.4 | MIT |
 | github.com/stretchr/objx | v0.5.2 | MIT |
-| github.com/stretchr/testify | v1.10.0 | MIT |
+| github.com/stretchr/testify | v1.11.1 | MIT |
+| github.com/tiendc/go-deepcopy | v1.7.2 | MIT |
 | github.com/twitchyliquid64/golang-asm | v0.15.1 | BSD-3-Clause |
 | github.com/ugorji/go/codec | v1.2.12 | MIT |
-| github.com/xuri/efp | v0.0.0-20240408161823-9ad904a10d6d | BSD-3-Clause |
-| github.com/xuri/excelize/v2 | v2.9.0 | BSD-3-Clause |
-| github.com/xuri/nfp | v0.0.0-20240318013403-ab9948c2c4a7 | BSD-3-Clause |
+| github.com/xuri/efp | v0.0.3-0.20260924042702-217b81952dec | BSD-3-Clause |
+| github.com/xuri/excelize/v2 | v2.11.1 | BSD-3-Clause |
+| github.com/xuri/nfp | v0.0.2-0.20250530014748-2ddeb826f9a9 | BSD-3-Clause |
 | golang.org/x/arch | v0.8.0 | BSD-3-Clause |
-| golang.org/x/crypto | v0.31.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause |
 | golang.org/x/exp | v0.0.0-20241204233417-43b7b7cde48d | BSD-3-Clause |
-| golang.org/x/image | v0.18.0 | BSD-3-Clause |
-| golang.org/x/mod | v0.17.0 | BSD-3-Clause |
-| golang.org/x/net | v0.30.0 | BSD-3-Clause |
-| golang.org/x/sync | v0.10.0 | BSD-3-Clause |
-| golang.org/x/sys | v0.28.0 | BSD-3-Clause |
-| golang.org/x/term | v0.27.0 | BSD-3-Clause |
-| golang.org/x/text | v0.21.0 | BSD-3-Clause |
-| golang.org/x/tools | v0.21.1-0.20240508182429-e35e4ccd0d2d | BSD-3-Clause |
+| golang.org/x/image | v0.49.0 | BSD-3-Clause |
+| golang.org/x/mod | v0.43.0 | BSD-3-Clause |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause |
+| golang.org/x/sync | v0.25.0 | BSD-3-Clause |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause |
+| golang.org/x/term | v0.49.0 | BSD-3-Clause |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause |
+| golang.org/x/tools | v0.53.0 | BSD-3-Clause |
 | golang.org/x/xerrors | v0.0.0-20191204190536-9bdfabe68543 | BSD-3-Clause |
 | google.golang.org/protobuf | v1.34.1 | BSD-3-Clause |
 | gopkg.in/check.v1 | v0.0.0-20161208181325-20d25e280405 | BSD-2-Clause |
@@ -328,7 +328,7 @@
 
 ## 需人工核实
 
-- Go：github.com/apache/thrift v0.15.0（见许可证文件（需人工确认））
+- Go：github.com/apache/thrift v0.25.0（见许可证文件（需人工确认））
 - Go：gopkg.in/yaml.v3 v3.0.1（见许可证文件（需人工确认））
 
 ## 边界

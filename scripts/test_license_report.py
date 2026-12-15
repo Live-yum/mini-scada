@@ -86,6 +86,15 @@ class DependencyReportTests(unittest.TestCase):
             path.write_bytes(b"MIT License" + b" " * 200000 + b" Apache License")
             self.assertEqual(sbom_report.detect_go_license(directory), "NOASSERTION")
 
+    def test_review_required_cannot_be_relabelled_from_a_header(self):
+        compound = b"Apache License\n\nSeparately licensed build macros and bundled template.\n"
+        digest = hashlib.sha256(compound).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "LICENSE").write_bytes(compound)
+            self.assertEqual(go_license_files.scan_go_licenses(directory), ("Apache-2.0", True))
+            with patch.object(go_license_files, "REVIEW_REQUIRED", {digest}):
+                self.assertEqual(go_license_files.scan_go_licenses(directory), (None, True))
+
     def test_conflicting_files_require_review(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -25,16 +25,19 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: 1.23.4
+          go-version: 1.27.5
           cache-dependency-path: candidate/go.sum
-      - name: Require the same module graph, identify fixtures and prefill the cache
+      - name: Identify both sources and the shared candidate module graph
         working-directory: candidate
         shell: bash
         run: |
           set -euo pipefail
-          cmp go.mod ../reference/go.mod
-          cmp go.sum ../reference/go.sum
+          # Only the two digest-checked source files are overlaid. Both
+          # binaries compile in candidate with its one Go version/module graph.
           git rev-parse HEAD
+          git -C ../reference rev-parse HEAD
+          go version
+          sha256sum go.mod go.sum ../reference/go.mod ../reference/go.sum
           sha256sum internal/alarm/{store,point_observation,point_fanout_bench_test}.go
           grep -m1 '^model name' /proc/cpuinfo
           go test -buildvcs=false -run '^$' ./internal/alarm

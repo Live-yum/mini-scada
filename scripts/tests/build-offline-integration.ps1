@@ -21,6 +21,8 @@ New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
 Write-NewFile (Join-Path $root '.build-owner') $owner
 $oldPath = $env:PATH; $oldTemp = $env:TEMP; $oldTmp = $env:TMP
 $oldFail = [Environment]::GetEnvironmentVariable('MINISCADA_OFFLINE_STUB_FAIL', 'Process')
+$oldGo = [Environment]::GetEnvironmentVariable('MINISCADA_OFFLINE_STUB_GO', 'Process')
+$oldNode = [Environment]::GetEnvironmentVariable('MINISCADA_OFFLINE_STUB_NODE', 'Process')
 try {
     $repo = Join-Path $root 'repo'; $bin = Join-Path $root 'bin'
     foreach ($dir in @($repo, $bin, (Join-Path $repo 'scripts'), (Join-Path $repo 'web'), (Join-Path $repo 'web\src'), (Join-Path $repo 'cmd'), (Join-Path $repo 'drivers'), (Join-Path $repo 'internal'), (Join-Path $repo 'migrations'))) { New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null }
@@ -31,7 +33,7 @@ try {
 $Tool=$args[0]; $Arguments=@($args | Select-Object -Skip 1)
 $ErrorActionPreference='Stop'
 if ($Tool -eq 'go') {
-    if ($Arguments[0] -eq 'env') { 'go1.23.4'; exit 0 }
+    if ($Arguments[0] -eq 'env') { if ($env:MINISCADA_OFFLINE_STUB_GO) { $env:MINISCADA_OFFLINE_STUB_GO } else { 'go1.27.5' }; exit 0 }
     if ($env:GOPROXY -ne 'off' -or $env:GOSUMDB -ne 'off' -or $env:GOTOOLCHAIN -ne 'local') { exit 8 }
     if ($Arguments[0] -eq 'mod') { exit 0 }
     if ($Arguments[0] -eq 'build') {
@@ -41,7 +43,7 @@ if ($Tool -eq 'go') {
         exit 0
     }
 }
-if ($Tool -eq 'node') { if ($Arguments[0] -eq '--version') { 'v24.24.0' }; exit 0 }
+if ($Tool -eq 'node') { if ($Arguments[0] -eq '--version') { if ($env:MINISCADA_OFFLINE_STUB_NODE) { $env:MINISCADA_OFFLINE_STUB_NODE } else { 'v24.24.0' } }; exit 0 }
 if ($Tool -eq 'npm') {
     if ($Arguments[0] -eq '--version') { '11.21.3'; exit 0 }
     if ($env:MINISCADA_OFFLINE_STUB_FAIL -eq '1') { exit 7 }
@@ -64,6 +66,18 @@ exit 11
     $env:PATH = "$bin$([System.IO.Path]::PathSeparator)$oldPath"; $env:TEMP=$root; $env:TMP=$root
     [Environment]::SetEnvironmentVariable('MINISCADA_OFFLINE_STUB_FAIL', $null, 'Process')
     $script = Join-Path $repo 'scripts\build-offline.ps1'; $out = Join-Path $root 'out'
+    $env:MINISCADA_OFFLINE_STUB_GO = 'go1.27.4'
+    $badGo = Join-Path $root 'old-go'
+    & $pwsh -NoProfile -File $script -OutputDirectory $badGo *> (Join-Path $root 'old-go.log')
+    Assert-True (($LASTEXITCODE -ne 0) -and -not (Test-Path -LiteralPath $badGo)) '不支持的 Go 补丁版本未在输出前被拒绝。'
+    Assert-True ((Get-Content -LiteralPath (Join-Path $root 'old-go.log') -Raw) -match '需要本机 Go 1\.27\.5') '旧 Go 未报告预期原因。'
+    [Environment]::SetEnvironmentVariable('MINISCADA_OFFLINE_STUB_GO', $null, 'Process')
+    $env:MINISCADA_OFFLINE_STUB_NODE = 'v22.11.0'
+    $badNode = Join-Path $root 'old-node'
+    & $pwsh -NoProfile -File $script -OutputDirectory $badNode *> (Join-Path $root 'old-node.log')
+    Assert-True (($LASTEXITCODE -ne 0) -and -not (Test-Path -LiteralPath $badNode)) '不支持的 Node 版本未在输出前被拒绝。'
+    Assert-True ((Get-Content -LiteralPath (Join-Path $root 'old-node.log') -Raw) -match '需要受前端工具支持的 Node.js') '旧 Node 未报告预期原因。'
+    [Environment]::SetEnvironmentVariable('MINISCADA_OFFLINE_STUB_NODE', $null, 'Process')
     & $pwsh -NoProfile -File $script -OutputDirectory $out *> (Join-Path $root 'success.log')
     if ($LASTEXITCODE -ne 0) { throw "模拟离线构建未成功：$(Get-Content -LiteralPath (Join-Path $root 'success.log') -Raw)" }
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $out 'BUILD_INCOMPLETE.txt'))) '成功输出仍有不完整标记。'
@@ -94,5 +108,7 @@ exit 11
 } finally {
     $env:PATH=$oldPath; $env:TEMP=$oldTemp; $env:TMP=$oldTmp
     [Environment]::SetEnvironmentVariable('MINISCADA_OFFLINE_STUB_FAIL', $oldFail, 'Process')
+    [Environment]::SetEnvironmentVariable('MINISCADA_OFFLINE_STUB_GO', $oldGo, 'Process')
+    [Environment]::SetEnvironmentVariable('MINISCADA_OFFLINE_STUB_NODE', $oldNode, 'Process')
     Remove-OwnedStage -Stage $root -TempBase $base -OwnerToken $owner -Owned $true
 }

@@ -77,7 +77,7 @@ func engineeringScene(t *testing.T, count int, hash string) []byte {
 
 func TestEngineeringSceneRoundTrip(t *testing.T) {
 	s, db := lifecycleService(t)
-	_, meta := reviewPublishPNG(t, s.AssetRoot)
+	_, meta := storeEngineeringImage(t, s.AssetRoot)
 	seedCapacityPoints(t, db, 500)
 	for _, n := range []int{100, 1000, 5000} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestEngineeringSceneRoundTrip(t *testing.T) {
 
 func TestEngineeringSceneRejectionKeepsPointers(t *testing.T) {
 	s, db := lifecycleService(t)
-	_, meta := reviewPublishPNG(t, s.AssetRoot)
+	_, meta := storeEngineeringImage(t, s.AssetRoot)
 	seedCapacityPoints(t, db, 10)
 	sc, err := s.Create("故障对照", "engineering-rejections", "hybrid")
 	if err != nil {

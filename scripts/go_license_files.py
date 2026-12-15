@@ -24,6 +24,13 @@ REVIEWED_TEXT = {
     "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c": "Unlicense",  # nullprogram.com/x/optparse@v1.0.0
 }
 
+# Known mixed source releases may contain just one recognisable pattern
+# even though the remainder names separately licensed files. Do not convert
+# that weak match into a single SPDX identifier.
+REVIEW_REQUIRED = {
+    "c866aafb79e8d5885eabb9d44a0105c8fcca35d26c5088025b131a908458a8af",  # github.com/apache/thrift@v0.25.0
+}
+
 PATTERNS = [
     (re.compile(r"Eclipse Public License", re.I), "EPL-2.0"),
     (re.compile(r"Apache License", re.I), "Apache-2.0"),
@@ -62,6 +69,8 @@ def scan_go_licenses(directory):
         if len(contents) > 200000:
             return None, True
         digest = hashlib.sha256(contents).hexdigest()
+        if digest in REVIEW_REQUIRED:
+            return None, True
         if digest in REVIEWED_TEXT:
             labels.add(REVIEWED_TEXT[digest])
             continue
