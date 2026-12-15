@@ -9,8 +9,8 @@ import sys
 import tempfile
 
 
-def run(binary, engine, pair, order):
-    env = dict(os.environ, SCADA_COMPARE_ENGINE=engine, GOMAXPROCS="3")
+def run(binary, engine, pair, order, profile=''):
+    env = dict(os.environ, SCADA_COMPARE_ENGINE=engine, SCADA_PROFILE_PROBE=profile, SCADA_LONG_PROBE="0", GOMAXPROCS="3")
     cmd = [binary, "-test.run=^TestCompareLocalEngines$", "-test.v", "-test.timeout=3m"]
     with tempfile.TemporaryFile(mode="w+") as output:
         with subprocess.Popen(cmd, env=env, stdout=output, stderr=subprocess.STDOUT) as p:
@@ -24,7 +24,9 @@ def run(binary, engine, pair, order):
     if (record["Engine"], record["Read"]["N"], record["Accept"]["N"],
             record["Flush"]["N"], record["Rows"]) != (engine, 1000, 100, 100, 6400):
         raise RuntimeError("incomplete measurement")
-    record.update(Pair=pair, Order=order, MaxRSSKiB=usage.ru_maxrss,
+    if record["Profile"] != profile or record["RoundTrip"]["N"] != 100:
+        raise RuntimeError("unverified profile/round trip")
+    record.update(OutputBlocks=usage.ru_oublock, Pair=pair, Order=order, MaxRSSKiB=usage.ru_maxrss,
                   ProcessCPUSeconds=round(usage.ru_stime + usage.ru_utime, 6))
     print("[engine-trial]", json.dumps(record, separators=(",", ":")), flush=True)
     return record
@@ -51,7 +53,7 @@ def main():
             raise RuntimeError("missing arm")
         medians = {k: statistics.median(r[k] for r in trials) for k in
                    ("OpenNS", "RowsPerSecond", "GoBytesPerRow", "GoAllocsPerRow", "MaxRSSKiB", "ProcessCPUSeconds")}
-        for phase in ("Read", "Accept", "Flush"):
+        for phase in ("Read", "Accept", "Flush", "RoundTrip"):
             for key in ("P50NS", "P95NS"):
                 medians[phase + key] = statistics.median(r[phase][key] for r in trials)
         print("[engine-median]", engine, json.dumps(medians, sort_keys=True))

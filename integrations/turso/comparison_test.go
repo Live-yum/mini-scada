@@ -25,12 +25,15 @@ func dist(series []int64) distribution {
 }
 
 type measure struct {
-	Engine                        string
-	OpenNS                        int64
-	Read, Accept, Flush           distribution
-	Rows                          int
-	RowsPerSecond                 float64
-	GoBytesPerRow, GoAllocsPerRow float64
+	WindowP95NS                                                          []int64
+	Engine                                                               string
+	OpenNS                                                               int64
+	Read, Accept, Flush, RoundTrip                                       distribution
+	Profile                                                              string
+	CheckpointBytes, GCThreshold, GroupCommit, CacheSetting, TempSetting int
+	Rows                                                                 int
+	RowsPerSecond                                                        float64
+	GoBytesPerRow, GoAllocsPerRow                                        float64
 }
 
 // Run via compare.py. Each arm is a fresh process and database, never a
@@ -51,6 +54,12 @@ func TestCompareLocalEngines(t *testing.T) {
 	}
 	dir := t.TempDir()
 	trial := measure{Engine: name}
+	trial.Profile = os.Getenv("SCADA_PROFILE_PROBE")
+	if name == "turso-mvcc" && (trial.Profile == "cp32" || trial.Profile == "cp64" || trial.Profile == "cp128") {
+		opener, err := MVCCOpener(trial.Profile[2:])
+		require(t, err)
+		selected.open = opener
+	}
 	start := time.Now()
 	db, err := selected.open(dir)
 	trial.OpenNS = time.Since(start).Nanoseconds()
@@ -66,6 +75,7 @@ func TestCompareLocalEngines(t *testing.T) {
 	for key, want := range map[string]string{"foreign_keys": "1", "busy_timeout": "5000", "journal_mode": journal, "synchronous": "2"} {
 		require(t, expectPragma(db, key, want))
 	}
+	configureProbe(t, db, &trial)
 	fixture(t, db)
 	selectPoint, err := db.Prepare("SELECT name FROM points WHERE id=?")
 	require(t, err)
@@ -87,7 +97,11 @@ func TestCompareLocalEngines(t *testing.T) {
 	ctx := context.Background()
 	q := openQueue(t, db)
 	s := historian.Sampler{Queue: q}
-	const batch, iterations, warm = 64, 100, 5
+	const batch, warm = 64, 5
+	iterations := 100
+	if os.Getenv("SCADA_LONG_PROBE") == "1" {
+		iterations = 300
+	}
 	var before, after runtime.MemStats
 	var spent int64
 	input := make([][]historian.SampleRequest, iterations+warm)
@@ -95,6 +109,7 @@ func TestCompareLocalEngines(t *testing.T) {
 		input[i] = requests(batch, 1700000000000+int64(i*batch))
 	}
 	accepts, flushes = make([]int64, iterations), make([]int64, iterations)
+	combined := make([]int64, iterations)
 	for i := -warm; i < iterations; i++ {
 		if i == 0 {
 			runtime.GC()
@@ -123,6 +138,7 @@ func TestCompareLocalEngines(t *testing.T) {
 		if i >= 0 {
 			accepts[i] = enqueue
 			flushes[i] = flush
+			combined[i] = enqueue + flush
 			spent += enqueue + flush
 			trial.Rows += batch
 		}
@@ -133,6 +149,10 @@ func TestCompareLocalEngines(t *testing.T) {
 	trial.GoBytesPerRow = float64(after.TotalAlloc-before.TotalAlloc) / float64(trial.Rows)
 	trial.GoAllocsPerRow = float64(after.Mallocs-before.Mallocs) / float64(trial.Rows)
 	trial.RowsPerSecond = float64(trial.Rows) * 1e9 / float64(spent)
+	for offset := 0; offset < iterations; offset += 50 {
+		trial.WindowP95NS = append(trial.WindowP95NS, dist(combined[offset:offset+50]).P95NS)
+	}
+	trial.RoundTrip = dist(combined)
 	trial.Read, trial.Accept, trial.Flush = dist(reads), dist(accepts), dist(flushes)
 	require(t, db.Close())
 	raw, err := json.Marshal(trial)

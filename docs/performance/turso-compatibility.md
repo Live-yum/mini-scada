@@ -37,6 +37,8 @@ MINISCADA_DATA="$out/mvcc" MINISCADA_STORAGE=turso-mvcc "$out/server"
 
 三种模式对应 config.db、turso.db、turso-mvcc.db。服务共享原有数据目录锁、认证、迁移、报警和队列逻辑。每条物理连接验证外键、5 秒忙等待和 FULL 同步，应用池仍限制为一个连接，避免破坏既有跨语句不变量。仅在独立双写入者实验中开放两个连接。
 
+MVCC 仅在独立试验库中可选配 32 / 64 / 128 KiB 检查点；不设则保留当前依赖原值。[版本考证、P95 与写入量权衡](turso-checkpoints.md)。
+
 ## 数据往返边界
 
 1. 只接受**可信、当前 schema、有清单**的 Mini SCADA 测试备份。确认原服务与 IoTDB 停止，在现有私有测试父目录下执行 `"$out/importer" -archive "$out/fixture.zip" -parent "$out" -confirm-stopped`。它核对归档、创建全新的随机子目录，只输出可供 **turso (WAL)** 使用的路径，不启动服务，不触碰来源文件。含 IoTDB 快照的备份会拒绝导入。导入会额外生成回读快照，检查完整性、外键，并双向对比所有应用表的行数和行集合（含 sqlite_sequence，排除两张 Turso 内部表）。需为临时副本和集合比较预留磁盘。

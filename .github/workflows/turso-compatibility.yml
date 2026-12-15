@@ -65,9 +65,18 @@ jobs:
           python3 compare.py "$RUNNER_TEMP/compare" | tee "$RUNNER_TEMP/engine-report.txt"
           test "$(grep -c '^\[engine-trial\] {' "$RUNNER_TEMP/engine-report.txt")" = 18
           test "$(grep -c '^\[engine-writers\] ' "$RUNNER_TEMP/engine-report.txt")" = 18
+      - name: Sweep pinned settings on disk without weakening durability
+        working-directory: integrations/turso
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$GITHUB_WORKSPACE/parameter-trials.XXXXXX")"
+          TMPDIR="$scratch" python3 -B profiles.py "$RUNNER_TEMP/compare" | tee "$RUNNER_TEMP/profile-report.txt"
+          test "$(grep -c '^\[engine-trial\] {' "$RUNNER_TEMP/profile-report.txt")" = 33
       - uses: actions/upload-artifact@v4
         with:
           name: embedded-engine-comparison
-          path: ${{ runner.temp }}/engine-report.txt
+          path: |
+            ${{ runner.temp }}/engine-report.txt
+            ${{ runner.temp }}/profile-report.txt
           if-no-files-found: error
           retention-days: 14

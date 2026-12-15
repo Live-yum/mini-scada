@@ -19,7 +19,7 @@ import zipfile
 
 
 @contextmanager
-def instance(binary, data, mode):
+def instance(binary, data, mode, checkpoint=None):
     data.mkdir(exist_ok=True)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -27,6 +27,8 @@ def instance(binary, data, mode):
     base = "http://" + addr
     env = {k: v for k, v in os.environ.items() if not k.startswith("MINISCADA_")}
     env.update(MINISCADA_STORAGE=mode, MINISCADA_DATA=str(data), MINISCADA_LISTEN=addr)
+    if checkpoint is not None:
+        env["MINISCADA_TURSO_MVCC_CHECKPOINT_KIB"] = checkpoint
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}),
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     token = ""
@@ -91,11 +93,11 @@ def verify(call, credentials):
     return published[0]["publishedVersionId"]
 
 
-def drill(binary, importer, mode):
+def drill(binary, importer, mode, checkpoint=None):
     credentials = {"username": "admin", "password": secrets.token_urlsafe(24) + "aB7"}
     with tempfile.TemporaryDirectory(prefix="mini-scada-storage-") as temp:
         data = Path(temp) / "active"
-        with instance(binary, data, mode) as (call, proc):
+        with instance(binary, data, mode, checkpoint) as (call, proc):
             call("/auth/setup", credentials)
             call("/auth/login", credentials)
             cid = call("/connections", {"name": "fixture", "protocol": "simulator", "options": {}})["id"]
@@ -118,7 +120,7 @@ def drill(binary, importer, mode):
             proc.wait(timeout=10)
             if proc.returncode != -signal.SIGKILL:
                 raise RuntimeError("child was not interrupted as expected")
-        with instance(binary, data, mode) as (call, _):
+        with instance(binary, data, mode, checkpoint) as (call, _):
             if verify(call, credentials) != published:
                 raise RuntimeError("committed publication lost on abrupt exit")
             job = call("/backups", {"kind": "full"}, status=202)
@@ -131,7 +133,7 @@ def drill(binary, importer, mode):
             if status != "completed":
                 raise RuntimeError(f"{mode} backup: {status}")
             archive = call(uri + "/download", raw=True)
-        with instance(binary, data, mode) as (call, _):
+        with instance(binary, data, mode, checkpoint) as (call, _):
             if verify(call, credentials) != published:
                 raise RuntimeError("publication changed on clean restart")
         restored = Path(temp) / "restored"
@@ -177,3 +179,5 @@ if __name__ == "__main__":
         raise SystemExit("usage on POSIX: python3 smoke.py /path/to/optional-server /path/to/importer")
     for backend in ("sqlite", "turso", "turso-mvcc"):
         drill(str(Path(sys.argv[1]).resolve(strict=True)), str(Path(sys.argv[2]).resolve(strict=True)), backend)
+    drill(str(Path(sys.argv[1]).resolve(strict=True)), str(Path(sys.argv[2]).resolve(strict=True)), "turso-mvcc", "64")
+    print("MVCC 64 KiB: process drill PASS", flush=True)
