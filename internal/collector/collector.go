@@ -1174,9 +1174,28 @@ func mergeRegisterBlocks(points []point) []modbusBlock {
 	return blocks
 }
 
+// expectedModbusPointType maps a wire register type to the SCADA point type.
+// Keep this as a switch: it is called for every due point on every poll cycle,
+// so constructing a lookup map here would create avoidable per-point allocations.
+func expectedModbusPointType(sourceType string) string {
+	switch sourceType {
+	case "bool":
+		return "bool"
+	case "int16", "uint16", "int32":
+		return "int32"
+	case "uint32", "int64":
+		return "int64"
+	case "float32":
+		return "float32"
+	case "float64":
+		return "float64"
+	default:
+		return ""
+	}
+}
+
 func modbusTypeMatches(p point) bool {
-	types := map[string]string{"bool": "bool", "int16": "int32", "uint16": "int32", "int32": "int32", "uint32": "int64", "int64": "int64", "float32": "float32", "float64": "float64"}
-	return types[p.Source.Type] == p.Type
+	return expectedModbusPointType(p.Source.Type) == p.Type
 }
 
 func readModbusBlock(ctx context.Context, c config, cfg modbus.Config, unit uint8, area string, address, count uint16) ([]uint16, modbus.TCPEvidence, error) {
@@ -1195,8 +1214,7 @@ func readSimulator(p point) (modbus.Sample, error) {
 }
 
 func readRTU(ctx context.Context, o Options, p point) (modbus.Sample, error) {
-	types := map[string]string{"bool": "bool", "int16": "int32", "uint16": "int32", "int32": "int32", "uint32": "int64", "int64": "int64", "float32": "float32", "float64": "float64"}
-	if types[p.Source.Type] != p.Type {
+	if !modbusTypeMatches(p) {
 		return modbus.Sample{}, fmt.Errorf("point type does not match source type")
 	}
 	return modbus.ReadRTU(ctx, modbus.RTUConfig{Port: o.SerialPort, BaudRate: o.BaudRate, DataBits: o.DataBits, Parity: o.Parity, StopBits: o.StopBits, TimeoutMS: o.TimeoutMS, FrameDelayMS: o.FrameDelayMS}, p.Source)

@@ -228,6 +228,31 @@ func TestSortedModbusRegisterGroups(t *testing.T) {
 	}
 }
 
+func TestExpectedModbusPointType(t *testing.T) {
+	cases := []struct {
+		source, want string
+	}{
+		{"bool", "bool"},
+		{"int16", "int32"},
+		{"uint16", "int32"},
+		{"int32", "int32"},
+		{"uint32", "int64"},
+		{"int64", "int64"},
+		{"float32", "float32"},
+		{"float64", "float64"},
+		{"string", ""},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := expectedModbusPointType(tc.source); got != tc.want {
+			t.Errorf("expectedModbusPointType(%q) = %q, want %q", tc.source, got, tc.want)
+		}
+	}
+	if modbusTypeMatches(point{Source: modbus.Point{Type: "uint16"}, Type: "float64"}) {
+		t.Fatal("mismatched source and point types must not match")
+	}
+}
+
 func TestMergeRegisterBlocksBoundsSpan(t *testing.T) {
 	points := make([]point, 0, 130)
 	for address := 0; address < 130; address++ {
