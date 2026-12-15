@@ -397,3 +397,44 @@ test('组件级：数据更新不销毁 Leafer、不重启动画计时器且节�
   assert.equal(environment.intervals.size,0,'卸载清理动画计时器')
  }finally{environment.restore()}
 })
+
+for(const runtime of [true,false])test(`组件级：${runtime?'运行样本交给引擎不多等一帧':'预览保留帧合并'}，切版本或卸载不再触碰旧节点`,async()=>{
+ const environment=fakeEnvironment()
+ let app
+ try{
+  const scene=structuredClone(componentScene)
+  const model=ref(buildSceneModel(scene,samplesA,true))
+  const scope=ref(runtime?{kind:'runtime',key:'synthetic',version:'v1'}:undefined)
+  app=renderer.createApp({render:()=>h(SceneCanvas,{model:model.value,label:'帧边界',assetScope:scope.value})})
+  app.mount(new TestNode('root'))
+  await settle(environment)
+  const original=globalThis.__leaferLast,rect=original.children[0]
+  assert.equal(rect.props.fill,'#ff0000')
+  assert.equal(environment.frames.size,0)
+  model.value=buildSceneModel(scene,samplesB,true)
+  model.value=buildSceneModel(scene,{...samplesB,[POINT_A]:{quality:'bad',value:null}},true)
+  await nextTick();await nextTick()
+  assert.equal(environment.frames.size,runtime?0:1)
+  assert.equal(rect.props.fill,runtime?'#777777':'#ff0000')
+  await settle(environment)
+  assert.equal(rect.props.fill,'#777777')
+  assert.equal(globalThis.__leaferLast,original)
+  model.value=buildSceneModel(scene,samplesB,true)
+  if(runtime)scope.value={...scope.value,version:'v2'}
+  await nextTick();await nextTick()
+  assert.equal(rect.props.fill,'#777777','等待中的帧或已失效的视图不能提前写入')
+  assert.equal(environment.frames.size,1)
+  await settle(environment)
+  assert.equal(globalThis.__leaferLast.children[0].props.fill,'#00ff00')
+  assert.equal(globalThis.__leaferStats.created,runtime?2:1)
+  const last=globalThis.__leaferLast.children[0]
+  model.value=buildSceneModel(scene,samplesA,true)
+  await nextTick()
+  app.unmount();app=undefined
+  await settle(environment)
+  assert.equal(last.props.fill,'#00ff00')
+  assert.equal(environment.frames.size,0)
+  assert.equal(environment.intervals.size,0)
+  assert.equal(globalThis.__leaferStats.destroyed,globalThis.__leaferStats.created)
+ }finally{app?.unmount();environment.restore()}
+})
