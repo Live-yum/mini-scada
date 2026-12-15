@@ -92,25 +92,27 @@ func (s Store) observeMatching(ctx context.Context, sample Sample, limit int, qu
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	// No second lookup when disabled, and no batch setup for one rule.
-	// When a point or endpoint fans out, read all current states in this
-	// transaction, not one additional SQL statement per rule.
+	// Both point and link eligibility reads already joined non-archived
+	// points. No writes intervene in this transaction. For one match, avoid
+	// a second join and the setup of an IN query. Direct observations and
+	// acknowledgements do not have this precondition: keep their join.
+	var one [1]storedState
 	var states []storedState
-	if len(ids) > 1 {
+	if len(ids) == 1 {
+		var raw storedStateRow
+		dest := raw.columns(nil)
+		row := tx.QueryRowContext(ctx, `SELECT `+storedStateColumns+` FROM alarm_rules r WHERE r.id=?`, ids[0])
+		one[0], err = raw.decode(row.Scan(dest[:len(dest)-1]...))
+		states = one[:]
+	} else {
 		states, err = readMatchedStates(ctx, tx, ids)
-		if err != nil {
-			return nil, err
-		}
+	}
+	if err != nil {
+		return nil, err
 	}
 	var events []Event
 	for i, id := range ids {
-		var event Event
-		var changed bool
-		if states == nil {
-			event, changed, err = observeTx(ctx, tx, id, sample)
-		} else {
-			event, changed, err = applyObservation(ctx, tx, id, states[i], sample)
-		}
+		event, changed, err := applyObservation(ctx, tx, id, states[i], sample)
 		if err != nil {
 			return nil, err
 		}

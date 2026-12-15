@@ -105,3 +105,45 @@ func TestEndpointFanoutAcrossPointsUsesStableRuleOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSingleEndpointObservationRechecksPointEligibility(t *testing.T) {
+	s, _ := alarmStore(t)
+	ctx := context.Background()
+	const conn = "dddddddddddddddddddddddddddddddd"
+	const p = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	const r = "ffffffffffffffffffffffffffffffff"
+	if _, err := s.DB.Exec(`INSERT INTO connections(id,name,protocol,enabled,options_json,created_ms,updated_ms) VALUES(?,'single-link','mqtt',1,'{}',0,0)`, conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO points(id,connection_id,code,name,source_key,source_json,type,created_ms,updated_ms) VALUES(?,?,'probe','probe','probe','{}','float64',0,0)`, p, conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateRule(ctx, r, p, Config{Comparator: MQTTLink}); err != nil {
+		t.Fatal(err)
+	}
+	link := EndpointLinkObservation{Protocol: EndpointMQTT, ConnectionID: conn, At: time.Unix(1750000000, 0).UTC()}
+	observe := func(enabled, archived, up bool, want ...Event) {
+		t.Helper()
+		if _, err := s.DB.Exec("UPDATE points SET enabled=?,archived=? WHERE id=?", enabled, archived, p); err != nil {
+			t.Fatal(err)
+		}
+		link.At = link.At.Add(time.Second)
+		link.Up = up
+		for i := range want {
+			want[i].At = link.At
+		}
+		got, err := s.ObserveEndpointLink(ctx, link)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("at %v: got %+v want %+v err=%v", link.At, got, want, err)
+		}
+	}
+	observe(false, false, false)
+	observe(true, true, false)
+	observe(true, false, false, Event{RuleID: r, Sequence: 1, Kind: EventActivated})
+	observe(true, true, true)
+	observe(false, false, true)
+	observe(true, false, true, Event{RuleID: r, Sequence: 2, Kind: EventRecovered, ActivationSequence: 1})
+	if got := eventRows(t, s.DB); got != 2 {
+		t.Fatalf("ledger rows=%d", got)
+	}
+}
