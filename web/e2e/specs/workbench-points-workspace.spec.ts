@@ -147,3 +147,78 @@ test('251 个标签可完整翻页，全局按测点数排序且保留选中设�
   await expect(rows.first()).toContainText(label(50))
   await expect(heading).toBeVisible()
 })
+
+test('导入六页设备后按末页真实点位发布并读取模拟数值',async({page})=>{
+  const {base,session,api}=sessionAPI()
+  const key=Date.now().toString(36)
+  const prefix='Plant-'+key+'-'
+  const channel=await api('/connections','POST',{name:prefix,protocol:'simulator',options:{}})
+  const label=(i:number)=>prefix+String(i).padStart(3,'0')
+  const code=(i:number)=>'FLOW.'+key+'.'+i
+  const header='connection,device,code,name,address,type,unit,aliases,scan_ms,history_mode,history_ms,deadband,scale,offset,invert,enabled,protocol_options_json'
+  const rows=Array.from({length:251},(_,index)=>{
+    const i=index+1
+    return [prefix,label(i),code(i),'压力'+i,'','float64','kPa','','500','off','10000','0','1','0','false','true',
+      '"{""kind"":""constant"",""value"":'+(10000+i)+'}"'].join(',')
+  })
+  await page.context().addCookies([{name:'session',value:session,domain:'127.0.0.1',path:'/'}])
+  await page.goto(base+'/#/points?channelId='+channel.id+'&channelTab=points')
+  await page.locator('.page-head').getByRole('link',{name:'点表导入',exact:true}).click()
+  await page.getByLabel('选择文件').setInputFiles({name:'plant.csv',mimeType:'text/csv',buffer:Buffer.from([header,...rows,''].join('\n'))})
+  const t0=Date.now()
+  await page.getByRole('button',{name:'预览',exact:true}).click()
+  await expect(page.getByRole('button',{name:'确认导入'})).toBeEnabled()
+  const t1=Date.now()
+  expect((await api('/points?connectionId='+channel.id)).total).toBe(0)
+  page.once('dialog',dialog=>dialog.accept())
+  await page.getByRole('button',{name:'确认导入'}).click()
+  await expect(page.getByText('已创建 251 条，跳过 0 条')).toBeVisible()
+  const t2=Date.now()
+  expect((await api('/points?connectionId='+channel.id)).total).toBe(251)
+  await page.goto(base+'/#/devices')
+  const devices=page.getByRole('complementary',{name:'设备列表'})
+  await page.getByLabel('搜索设备标签').fill(prefix)
+  await expect(devices).toContainText('共 251 个')
+  for(let i=0;i<5;i++){
+    await expect(devices.locator('.tree-row').first()).toContainText(label(1+i*50))
+    await devices.getByRole('button',{name:'下一页'}).click()
+  }
+  await expect(devices.locator('.tree-row')).toHaveCount(1)
+  await devices.getByRole('button',{name:new RegExp(label(251))}).click()
+  await expect(page.getByRole('row').filter({hasText:code(251)})).toHaveCount(1)
+  const t3=Date.now()
+  const selected=await api('/points?connectionId='+channel.id+'&deviceLabel='+encodeURIComponent(label(251)))
+  expect(selected.total).toBe(1)
+  const point=selected.items[0]
+  expect(point.code).toBe(code(251))
+  expect(point.id).toBeTruthy()
+  const slug='plant-'+key
+  const screen=await api('/screens','POST',{name:slug,slug,mode:'editable'})
+  const path='/screens/'+screen.id
+  const draft=await api(path+'/draft','PUT',{expectedVersion:screen.version,scene:{
+    schemaVersion:1,mode:'editable',canvas:{width:640,height:480},layers:[{id:'main'}],assets:[],
+    objects:[{id:'pv',type:'text',layerId:'main',transform:[1,0,0,1,80,90],
+      geometry:{width:200,height:50,text:'—'},style:{fontSize:24,fill:'#123456'},
+      bindings:[{property:'text',op:'identity',pointIds:[point.id]}],actions:[]}],
+  }})
+  expect((await api(path+'/draft')).scene.objects[0].bindings[0].pointIds).toEqual([point.id])
+  await api(path+'/publish','POST',{expectedVersion:screen.version+1,confirmWarnings:true})
+  await api('/connections/'+channel.id+'/start','POST',{})
+  try{
+    await page.addInitScript(()=>{
+      const original=CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText=function(...args:Parameters<typeof original>){
+        if(String(args[0])==='10251')(window as any).__lastDevicePainted=true
+        return original.apply(this,args)
+      }
+    })
+    await page.goto(base+'/view/'+slug)
+    await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live')
+    await expect.poll(async()=>{
+      const live=await api('/runtime/'+slug+'/values?version='+draft.versionId)
+      return live.items.map((s:any)=>[s.pointId,s.quality,s.value])
+    }).toEqual([[point.id,'good',10251]])
+    await expect.poll(()=>page.evaluate(()=>(window as any).__lastDevicePainted)).toBe(true)
+    console.log('last-device '+JSON.stringify({previewMs:t1-t0,commitMs:t2-t1,throughLastPageMs:t3-t2}))
+  }finally{await api('/connections/'+channel.id+'/stop','POST',{})}
+})
