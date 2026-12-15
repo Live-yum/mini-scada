@@ -102,7 +102,7 @@ func exportCSV(ctx context.Context, db *sql.DB, reader historyReader, req histor
 	}
 	return out.Bytes(), nil
 }
-func registerHistoryExport(r *gin.RouterGroup, db *sql.DB, provider StoreProvider) {
+func registerHistoryExport(r *gin.RouterGroup, db *sql.DB, provider func() historyReader) {
 	r.POST("/values/history/export", func(c *gin.Context) {
 		fail := func(status int, code, msg string) {
 			c.JSON(status, gin.H{"error": gin.H{"code": code, "message": msg, "details": []any{}}, "requestId": c.GetString("requestId")})

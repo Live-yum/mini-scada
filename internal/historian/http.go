@@ -44,9 +44,21 @@ func RegisterHistory(r *gin.RouterGroup, db *sql.DB, store *IoTDB) {
 // RegisterHistoryProvider is RegisterHistory for a store that may be swapped at
 // runtime; every request resolves the then-active store through provider.
 func RegisterHistoryProvider(r *gin.RouterGroup, db *sql.DB, provider StoreProvider) {
-	if provider == nil {
-		provider = func() *IoTDB { return nil }
-	}
+	registerHistoryReadEndpoints(r, db, func() historyReader {
+		// Resolve once per request. A typed nil *IoTDB inside a non-nil
+		// interface would bypass the handler's unavailable-store check.
+		if provider != nil {
+			if store := provider(); store != nil {
+				return store
+			}
+		}
+		return nil
+	})
+}
+
+// Raw, aggregate and export use the same read-only interface. The caller
+// supplies the authenticated, CSRF-protected group as before.
+func registerHistoryReadEndpoints(r *gin.RouterGroup, db *sql.DB, provider func() historyReader) {
 	registerHistoryExport(r, db, provider)
 	r.POST("/values/history", func(c *gin.Context) {
 		fail := func(status int, code, msg string) {
@@ -81,8 +93,13 @@ func RegisterHistoryProvider(r *gin.RouterGroup, db *sql.DB, provider StoreProvi
 			return
 		}
 		start, end := req.Start.UnixMilli(), req.End.UnixMilli()
-		cur := historyCursor{IDs: req.PointIDs, Start: start, End: end, Limit: req.Limit, Next: start}
-		if req.Cursor != "" {
+		var cur historyCursor
+		if req.Cursor == "" {
+			cur = historyCursor{IDs: req.PointIDs, Start: start, End: end, Limit: req.Limit, Next: start}
+		} else {
+			// Decode into independent storage: JSON may reuse a slice's backing
+			// array, so seeding cur.IDs with req.PointIDs would change the
+			// very point selection we need to compare against the cursor.
 			raw, e := base64.RawURLEncoding.DecodeString(req.Cursor)
 			if e != nil || len(raw) > 8192 || json.Unmarshal(raw, &cur) != nil || !reflect.DeepEqual(cur.IDs, req.PointIDs) || cur.Start != start || cur.End != end || cur.Limit != req.Limit || cur.Index < 0 || cur.Index >= len(req.PointIDs) || cur.Next < start || cur.Next >= end {
 				fail(400, "VALIDATION_ERROR", "历史游标与查询条件不匹配")
