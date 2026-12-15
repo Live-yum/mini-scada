@@ -1,9 +1,12 @@
+import {randomUUID} from 'node:crypto'
+import {latencyUpperMs,windowLatency,type BucketCounts} from '../helpers/runtimeWindowLatency'
 import {appendFileSync,writeFileSync} from 'node:fs'
 import {test,expect,type Page} from '@playwright/test'
 import {loadRuntime,type E2ERuntime} from '../helpers/runtime'
 
 const enabled=process.env.SCADA_BROWSER_REHEARSAL==='1'
 const soak=process.env.SCADA_BROWSER_SOAK
+const runId=soak?randomUUID():undefined
 const soakSeconds:Record<string,number>={check:90,'1h':3600,'8h':28800,'24h':86400}
 const seconds=soak?soakSeconds[soak]:Number(process.env.SCADA_BROWSER_REHEARSAL_SECONDS??12)
 const cadence=soak==='check'?30:60
@@ -38,12 +41,14 @@ function probeCanvas(page:Page){
  }),slot(0))
 }
 async function tapCanvas(page:Page,slug:string,points:string[]){
- await page.addInitScript(({slug,points,colors,centers,w,h})=>{
+ await page.addInitScript(({slug,points,colors,centers,w,h,windows})=>{
   const Base=window.WebSocket
   const index=new Map(points.map((id,i)=>[id,i]))
   const epoch=()=>performance.timeOrigin+performance.now()
   const bucket=new Uint32Array(10_001), seen=new Uint8Array(points.length)
   const windowSeen=new Uint8Array(points.length)
+  // Only the optional endurance probe stores a previous histogram. No extra work per pixel.
+  const previous=windows?new Uint32Array(bucket.length):null
   let sockets=0
   const lastValue=new Int32Array(points.length)
   const pending=new Map<number,{value:number;received:number}>()
@@ -102,7 +107,15 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
    checkpoint(){
     const coverage=windowSeen.reduce((n,x)=>n+x,0)
     windowSeen.fill(0)
-    return {...counts,coverage,sockets,pending:pending.size,canvases:document.querySelectorAll('canvas').length,
+    const delta:BucketCounts=[]
+    if(previous){
+     for(let age=0;age<bucket.length;age++){
+      const n=bucket[age]-previous[age]
+      if(n!==0)delta.push([age,n])
+     }
+     previous.set(bucket)
+    }
+    return {...counts,delta,coverage,sockets,pending:pending.size,canvases:document.querySelectorAll('canvas').length,
      connected:document.querySelector('.runtime')?.getAttribute('data-connection')==='live'}
    },
    stop():Capture{
@@ -110,14 +123,7 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
     return {...counts,pointsPainted:seen.reduce((n,x)=>n+x,0),pending:pending.size,buckets:Array.from(bucket)}
    },
   }
- },{slug,points,colors:palette,centers:points.map((_,i)=>slot(i)),w:width,h:height})
-}
-function p95(counts:number[],total:number){
- if(!total)return null
- let count=0
- const rank=Math.ceil(total*.95)
- for(let i=0;i<counts.length;i++)if((count+=counts[i])>=rank)return i
- return null
+ },{slug,points,colors:palette,centers:points.map((_,i)=>slot(i)),w:width,h:height,windows:!!soak})
 }
 
 // Separate setup-only identity. A long run must not depend on extending the
@@ -137,6 +143,7 @@ async function refreshFixtureAdmin(rt:E2ERuntime){
 }
 
 interface WindowProbe {
+ delta:BucketCounts
  coverage:number;sockets:number;pending:number;canvases:number;connected:boolean;painted:number
  unexpected:number;invalidClock:number;overflow:number;bad:number;overwritten:number
 }
@@ -158,7 +165,8 @@ async function measureSoak(tabs:Page[],start:number,output:string,pageErrors:()=
     return {...probe,heapBytes:heap.usedSize,domNodes:dom.nodes,listeners:dom.jsEventListeners}
    }))
    const sum=(value:(r:typeof rows[number])=>number)=>rows.reduce((n,r)=>n+value(r),0)
-   const item={number,elapsedMs:Math.round(performance.now()-start),coverage:sum(r=>r.coverage),
+   const latency=windowLatency(rows.map(row=>row.delta))
+   const item={runId,number,latency,elapsedMs:Math.round(performance.now()-start),coverage:sum(r=>r.coverage),
     live:rows.filter(r=>r.connected&&r.sockets===1).length,canvases:sum(r=>r.canvases),
     heapBytes:sum(r=>r.heapBytes),domNodes:sum(r=>r.domNodes),listeners:sum(r=>r.listeners),
     painted:sum(r=>r.painted),pending:sum(r=>r.pending),bad:sum(r=>r.bad),superseded:sum(r=>r.overwritten),
@@ -166,9 +174,10 @@ async function measureSoak(tabs:Page[],start:number,output:string,pageErrors:()=
    const line=JSON.stringify(item)+'\n'
    if(number===1)writeFileSync(progress,line,{flag:'wx'})
    else appendFileSync(progress,line)
+   const paintedSinceLast=item.painted-(checkpoints.at(-1)?.painted??0)
    checkpoints.push(item)
    if(number%5===0||number===1||number===seconds/cadence)console.log('[soak-window]',JSON.stringify(item))
-   if(item.coverage!==clients*perClient||item.live!==clients||item.unexpected||item.overflow||item.invalidClock||item.pageErrors||
+   if(!latency.samples||latency.samples!==paintedSinceLast||item.coverage!==clients*perClient||item.live!==clients||item.unexpected||item.overflow||item.invalidClock||item.pageErrors||
       rows.some(r=>r.canvases===0||r.heapBytes<=0))throw Error('incomplete soak interval: '+line)
   }
  }finally{await Promise.allSettled(sessions.map(session=>session.detach()))}
@@ -301,13 +310,14 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
   for(const r of result)r.buckets.forEach((n,i)=>{counts[i]+=n})
   const sum=(k:Exclude<keyof Capture,'buckets'>)=>result.reduce((n,r)=>n+r[k],0)
   if(soak)expect(pageErrors).toBe(0)
-  const summary={scope:soak?'isolated-chromium-'+soak:'isolated-short-rehearsal-not-formal-perf',checkpoints:checkpoints?.windows,stableWindowTrend:checkpoints?.trend,windowSeconds:soak?cadence:undefined,configuredSeconds:seconds,measuredMs,clients,
+  const summary={runId,scope:soak?'isolated-chromium-'+soak:'isolated-short-rehearsal-not-formal-perf',checkpoints:checkpoints?.windows,stableWindowTrend:checkpoints?.trend,windowSeconds:soak?cadence:undefined,configuredSeconds:seconds,measuredMs,clients,
    perClient,totalPoints:clients*perClient,cadenceMs:1000,browser:browser.version(),painted:sum('painted'),
    pointCoverage:sum('pointsPainted'),good:sum('good'),bad:sum('bad'),repeated:sum('repeated'),unexpected:sum('unexpected'),
    invalidClock:sum('invalidClock'),superseded:sum('overwritten'),pendingAtEnd:sum('pending'),overflow:sum('overflow'),
-   collectorToPixelP95UpperMs:p95(counts,sum('painted')),stopToPlaceholdersMs,restartToPixelsMs,
+   collectorToPixelP95UpperMs:latencyUpperMs(counts,sum('painted')),collectorToPixelP99UpperMs:latencyUpperMs(counts,sum('painted'),99),
+   collectorToPixelMaxUpperMs:latencyUpperMs(counts,sum('painted'),100),stopToPlaceholdersMs,restartToPixelsMs,
    browserOfflineToPlaceholdersMs,browserOnlineToPixelsMs,
-   perClientMetrics:result.map(({buckets,...r},i)=>({...r,raster:coverage[i].raster,dpr:coverage[i].dpr,p95UpperMs:p95(buckets,r.painted)}))}
+   perClientMetrics:result.map(({buckets,...r},i)=>({...r,raster:coverage[i].raster,dpr:coverage[i].dpr,p95UpperMs:latencyUpperMs(buckets,r.painted)}))}
   writeFileSync(evidence,JSON.stringify(summary,null,2)+'\n',{flag:'wx'})
   console.log('[ms015-browser-rehearsal]',JSON.stringify(summary))
  }finally{

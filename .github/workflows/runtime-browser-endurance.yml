@@ -6,6 +6,13 @@ on:
     paths:
       - '.github/workflows/runtime-browser-endurance.yml'
       - 'web/e2e/specs/runtime-3000-browser-rehearsal.spec.ts'
+      - 'web/e2e/helpers/runtimeWindowLatency.ts'
+      - 'scripts/verify_runtime_endurance.py'
+      - 'scripts/test_runtime_endurance.py'
+      - 'web/src/shared/scene/renderer/**'
+      - 'web/src/shared/realtime/**'
+      - 'web/src/features/runtime/**'
+      - 'web/package-lock.json'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +49,29 @@ jobs:
           (cd web && npm ci && npm run build:prod && npx playwright install --with-deps chromium)
           go build -trimpath -o "$RUNNER_TEMP/mini-scada" ./cmd/server
           sha256sum "$RUNNER_TEMP/mini-scada"
+      - name: Capture revision, browser workload and host for attribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          sha256sum web/package-lock.json web/e2e/specs/runtime-3000-browser-rehearsal.spec.ts
+          node --version
+          lscpu | grep -E 'Model name:|^CPU\(s\):'
+      - name: Verify three separate short runs and one extended run before the one-hour check
+        if: env.SCADA_BROWSER_SOAK == '1h'
+        working-directory: web
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SCADA_BROWSER_SOAK
+          export SCADA_VERIFICATION_BINARY="$RUNNER_TEMP/mini-scada" SCADA_BROWSER_REHEARSAL=1
+          for run in 1 2 3 4; do
+            export SCADA_BROWSER_REHEARSAL_OUTPUT="$RUNNER_TEMP/recovery-$run.json"
+            export SCADA_BROWSER_REHEARSAL_SECONDS=30
+            if [ "$run" -eq 4 ]; then export SCADA_BROWSER_REHEARSAL_SECONDS=120; fi
+            npm run e2e -- --project=chromium e2e/specs/runtime-3000-browser-rehearsal.spec.ts
+            test -s "$SCADA_BROWSER_REHEARSAL_OUTPUT"
+          done
       - name: Observe ten independent read-only views and both recoveries
         working-directory: web
         shell: bash
@@ -53,12 +83,15 @@ jobs:
           npm run e2e -- --project=chromium e2e/specs/runtime-3000-browser-rehearsal.spec.ts
           test -s "$RUNNER_TEMP/soak.json"
           test -s "$RUNNER_TEMP/soak.json.progress.jsonl"
+          python3 -m unittest discover -s ../scripts -p test_runtime_endurance.py
+          python3 ../scripts/verify_runtime_endurance.py "$SCADA_BROWSER_SOAK" "$SCADA_BROWSER_REHEARSAL_OUTPUT"
       - name: Preserve only synthetic counters and durations
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: runtime-endurance-${{ env.SCADA_BROWSER_SOAK }}-${{ github.run_id }}
           path: |
+            ${{ runner.temp }}/recovery-*.json
             ${{ runner.temp }}/soak.json
             ${{ runner.temp }}/soak.json.progress.jsonl
           if-no-files-found: warn
