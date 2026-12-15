@@ -49,9 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           for variant in poll subscribe; do
-            MINISCADA_MIXED_VARIANT="$variant" go test -race -count=1 -v -timeout=3m ./internal/collector -run '^TestMixedProtocolIsolation
-        run: go build -trimpath -o verification/mini-scada ./cmd/server
- | tee "$RUNNER_TEMP/mixed-$variant.log"
+            MINISCADA_MIXED_VARIANT="$variant" go test -race -count=1 -v -timeout=3m ./internal/collector -run '^TestMixedProtocolIsolation$' | tee "$RUNNER_TEMP/mixed-$variant.log"
             grep -q '^--- PASS: TestMixedProtocolIsolation ' "$RUNNER_TEMP/mixed-$variant.log"
           done
       - name: Compile server
