@@ -57,6 +57,10 @@ func mixedNumber(t *testing.T, key string, fallback, lo, hi int) int {
 	return n
 }
 
+// Set by the Linux-only PTY test helper. Other platforms keep the existing
+// variants and explicitly reject a requested PTY run rather than skipping it.
+var configureMixedPTY func(*testing.T, *mixedLink, int)
+
 func TestMixedProtocolIsolation(t *testing.T) {
 	mode := os.Getenv("MINISCADA_MIXED_SMOKE")
 	if mode == "" {
@@ -78,9 +82,13 @@ func TestMixedProtocolIsolation(t *testing.T) {
 	if variant == "" {
 		variant = "poll"
 	}
-	sub := variant == "subscribe"
+	withPTY := variant == "subscribe-pty"
+	if withPTY && (links < 6 || configureMixedPTY == nil) {
+		t.Fatal("subscribe-pty needs Linux and at least six links")
+	}
+	sub := variant == "subscribe" || withPTY
 	if !sub && variant != "poll" {
-		t.Fatal("expected poll or subscribe")
+		t.Fatal("expected poll, subscribe or subscribe-pty")
 	}
 	t.Setenv("ALL_PROXY", "")
 	t.Setenv("all_proxy", "")
@@ -147,7 +155,10 @@ func TestMixedProtocolIsolation(t *testing.T) {
 			c.options = fmt.Sprintf(`{"url":%q,"method":"GET","timeoutMs":2000,"allowedCidrs":["127.0.0.1/32"],"allowInsecure":true}`, h.URL)
 			c.source = func(_ int) string { return `{"jsonPath":"v"}` }
 		default:
-			if sub && i == 4 {
+			if withPTY && i == 5 {
+				typ = "int32"
+				configureMixedPTY(t, c, per)
+			} else if sub && i == 4 {
 				c.protocol = "mqtt"
 				c.subscription = true
 				mixedBroker(t, c, &epoch)
@@ -186,7 +197,7 @@ func TestMixedProtocolIsolation(t *testing.T) {
 				for j, s := range m.Latest(c.ids) {
 					var valueOK bool
 					switch c.protocol {
-					case "modbus_tcp":
+					case "modbus_tcp", "modbus_rtu":
 						valueOK = fmt.Sprint(s.Value) == strconv.Itoa(j+1)
 					case "opcua", "mqtt":
 						valueOK = s.Value == float64(epoch.Load())
