@@ -250,6 +250,15 @@ func runBackloggedAlarmBurst(t *testing.T, store *historian.IoTDB) {
 				t.Fatalf("remote row %d differs", i)
 			}
 		}
+		// Cross the SDK default fetch size in both directions on a one-session
+		// pool. Limit=total is an exact fit, not a truncated response.
+		for _, limit := range []int{1023, 1024, 1025, total - 1, total, 10000, 1} {
+			got, cut, err := store.Query(queryCtx, pressure, "float64", first, last, limit)
+			if err != nil || cut != (limit < total) || !slices.Equal(got, rows[:min(limit, total)]) {
+				t.Fatalf("limit %d: rows=%d truncated=%t err=%v", limit, len(got), cut, err)
+			}
+		}
+		t.Log("verified fetch boundaries: 1023 1024 1025 2047 2048 10000 1")
 		verifyReplayedHTTP(t, h, history, store, pressure, first, last, rows)
 		t.Logf("remote burst verified: keys=%d attempted=%d accepted=%d csv=%d aggregateGood=%d", len(rows), len(attempted)+len(accepted), len(accepted), len(rows), len(rows))
 	}

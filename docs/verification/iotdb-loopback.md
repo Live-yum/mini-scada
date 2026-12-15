@@ -66,3 +66,11 @@ SCADA_CONTRACT_PIXELS=1 go test -race -count=10 -v ./internal/transport \
 本地可运行 `go test -race -count=3 -v ./internal/transport -run '^TestSampleContractAlarmBurstDuringHistoryBacklog$'`。默认使用合成接收端；安装 Chromium 且已构建生产前端时可另设 `SCADA_CONTRACT_PIXELS=1`。报警延迟统计为最后一个有界窗口，排队与处理耗时分别报告，不把并发检测器下的耗时当作发布性能。恢复耗时从释放阻塞到队列、字节及待处理报警归零，包含本用例配置的重试退避，不包括随后的查询核对。
 
 本地 Linux、Go 1.23.4 的三轮 race 均核对 2,048 行 / 287,744 字节、重试前缀 500 行和 32 条报警状态事件。另一次常规构建配 Chromium 复验，首批释放后 55 ms 清空合成积压，观察到模拟点修订前进 15，核对同一测点的 Good/12 像素。该轮最后 256 条报警的排队、处理、总时延 P95 分别为 58,369、728、58,498 µs。一次短测用于定位开销，不是现场时延承诺，也不证明真实库已回读。
+
+### 2,048 行回读发现的分页问题
+
+[首次真库试验](https://github.com/Live-yum/mini-scada/actions/runs/49618350807/job/152806437622)先通过确认与浏览器像素，在 2,048 行直接查询处返回 715，整轮判失败。锁定的 [Go 客户端 2.0.8](https://github.com/apache/iotdb-client-go/blob/v2.0.8/client/rpcdataset.go) 默认每次取 1,024 行，后续取数没有刷新 MoreData，读完最后一页仍可能继续请求已关闭的查询。上游 [#171](https://github.com/apache/iotdb-client-go/pull/171) 修复已进 [2.0.10](https://github.com/apache/iotdb-client-go/releases/tag/v2.0.10)，但其 [go.mod](https://github.com/apache/iotdb-client-go/blob/v2.0.10/go.mod) 要求 Go 1.25，不能作为本仓库 Go 1.23.4 的原位补丁。
+
+临时兼容：只为当前独占会话的大查询申请与原 SQL 相同的 `limit + 1` 首批行数，上限 10,001；归还连接池前恢复默认值，不调整全局配置，不缩小查询，不吞掉 715 或其他错误。大范围查询首批反序列化内存可能增加；若服务端强制更小分块，仍须报告后续取数错误。升级 Go 和客户端后应移除该兼容分支，再复跑此真库用例。
+
+同一连接池顺序验证 1,023 / 1,024 / 1,025 / 2,047 / 2,048 / 10,000 / 1 七种请求上限的每个前缀和截断标记，再验原始 HTTP、CSV 和聚合。10,000 是请求上限而非样本数。回退时必须保留此用例并标注大结果回读风险，不用拆小查询代替。

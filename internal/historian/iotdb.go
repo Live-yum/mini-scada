@@ -505,6 +505,14 @@ func (d *IoTDB) Query(ctx context.Context, id, typ string, start, end int64, lim
 		return nil, false, e
 	}
 	defer d.pool.PutBack(session)
+	// v2.0.8 does not refresh MoreData after FetchResultsV2 (upstream #171).
+	// Request the complete bounded result, including its truncation sentinel,
+	// in the first fetch. Never treat a failed fetch as a successful EOF.
+	// The checked-out session is exclusive; restore its default before return.
+	if limit+1 > client.DefaultFetchSize {
+		session.SetFetchSize(int32(limit + 1)) // validated above: at most 10,001
+		defer session.SetFetchSize(client.DefaultFetchSize)
+	}
 	timeout := int64(5000)
 	sql := fmt.Sprintf("SELECT v,q,raw_q,received_ms,source_kind,source_ms FROM %s WHERE time >= %d AND time < %d LIMIT %d", p, start, end, limit+1)
 	ds, e := session.ExecuteQueryStatement(sql, &timeout)
