@@ -1,0 +1,72 @@
+name: Isolated published capacity
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/runtime-published-capacity.yml'
+      - 'web/e2e/specs/runtime-engineering-baseline.spec.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capacity:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.5
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.23.4
+          cache-dependency-path: go.sum
+      - name: Build isolated service and install Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@10.8.2
+          (cd web && npm ci && npm run build:prod && npx playwright install --with-deps chromium)
+          go build -trimpath -o "$RUNNER_TEMP/mini-scada" ./cmd/server
+          sha256sum "$RUNNER_TEMP/mini-scada"
+      - name: Measure all twelve baseline and both boundary scenarios
+        working-directory: web
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SCADA_VERIFICATION_BINARY="$RUNNER_TEMP/mini-scada"
+          export SCADA_RUN_RUNTIME_BASELINE=1 SCADA_BASELINE_DETAILS=1 SCADA_BASELINE_CAPACITY=1
+          export SCADA_BASELINE_EVIDENCE="$RUNNER_TEMP/published-capacity.jsonl"
+          export SCADA_BASELINE_REVISION="$(git rev-parse HEAD)"
+          npm run e2e -- --project=chromium e2e/specs/runtime-engineering-baseline.spec.ts
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          rows = [json.loads(s) for s in Path(os.environ['SCADA_BASELINE_EVIDENCE']).read_text().splitlines()]
+          expected = {f"{n}x{p}x{ms}" for n in (1000,3000,5000) for p in (200,500) for ms in (500,1000)}
+          expected.update({"1150x100x500","10000x1000x500"})
+          assert sorted(r["tag"] for r in rows) == sorted(expected)
+          for r in rows:
+              assert r["revision"] == os.environ["SCADA_BASELINE_REVISION"]
+              assert len(r["details"]["observations"]) == r["sampleCount"] == 10
+              assert not any((r["invalidClockSamples"],r["details"]["pageErrors"],r["details"]["failedRequests"]))
+              assert 0 < r["requestBytes"] <= 8388608
+              if r["tag"] in ("1150x100x500", "10000x1000x500"):
+                  assert r["boundaryCoverage"] == r["dynamic"] == r["scenario"]["points"]
+                  assert r["complex"] == (50 if r["dynamic"] == 100 else 200)
+          PY
+      - name: Save only synthetic measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-capacity-${{ github.run_id }}
+          path: ${{ runner.temp }}/published-capacity.jsonl
+          if-no-files-found: warn
+          retention-days: 7
