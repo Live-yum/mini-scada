@@ -1031,7 +1031,7 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 		}
 		regs, result, err := readModbusBlock(ctx, c, cfg, key.unit, key.area, block.start, block.count)
 		accumulate(result)
-		if firstPass && c.Protocol == "modbus_tcp" && len(block.points) > 1 &&
+		if firstPass && c.Protocol == "modbus_tcp" &&
 			ctx.Err() == nil && modbus.IsTCPRequestTimeout(err) {
 			// Probe the rest of the due blocks before spending the retry
 			// and point-fallback time on this silent range.
@@ -1093,11 +1093,18 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 			readBlock(key, block, true)
 		}
 	}
-	// Preserve one retry per timed-out block in original order. If the retry
-	// fails, readBlock performs the existing per-point fallback.
+	// Preserve one retry per timed-out block in original order. If a merged
+	// retry fails, readBlock performs the existing per-point fallback.
 	for _, pending := range deferred {
 		if ctx.Err() != nil {
 			return
+		}
+		if len(pending.block.points) == 1 {
+			// A singleton's existing per-point fallback is itself the retry.
+			// Going through readBlock again would allow a third exchange.
+			_, result := m.readModbusOne(ctx, c, cfg, generation, pending.block.points[0])
+			accumulate(result)
+			continue
 		}
 		readBlock(pending.key, pending.block, false)
 	}
