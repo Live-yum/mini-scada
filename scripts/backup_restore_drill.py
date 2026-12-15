@@ -252,12 +252,14 @@ def main():
         handle.write(b"drill-original-upload")
     original_sha = sha256_file(original_path)
     results["checks"]["original"] = {"batch": original_batch, "sha256": original_sha, "size": os.path.getsize(original_path)}
+    # Append complete option/value pairs. Inserting at a fixed index used
+    # to place --originals between --db and the database path.
     create_args = [backup_bin, "backup", "create", "--db", os.path.join(data_dir, "config.db"),
-                   "--out", archive, "--confirm-stopped"]
+                   "--originals", originals_dir]
     assets_dir = os.path.join(data_dir, "assets")
     if os.path.isdir(assets_dir):
-        create_args[4:4] = ["--assets", assets_dir]
-    create_args[4:4] = ["--originals", originals_dir]
+        create_args.extend(["--assets", assets_dir])
+    create_args.extend(["--out", archive, "--confirm-stopped"])
     create = subprocess.run(create_args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if create.returncode != 0:
         raise RuntimeError("backup create failed: %s %s" % (create.stdout, create.stderr))
@@ -285,6 +287,8 @@ def main():
     repeat = subprocess.run([backup_bin, "backup", "restore", "--archive", archive, "--out", restore_dir,
                              "--confirm-stopped"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     results["checks"]["restore_into_existing_rejected"] = repeat.returncode != 0
+    if not results["checks"]["restore_into_existing_rejected"]:
+        raise RuntimeError("restore unexpectedly overwrote an existing directory")
     tampered_db = os.path.join(root, "tampered-db.zip")
     rewrite_archive(archive, tampered_db,
                     lambda name, data: data[:-61] + bytes([data[-61] ^ 0xFF]) + data[-60:] if name == "config.db" else data)
@@ -301,6 +305,8 @@ def main():
     results["checks"]["tampered"]["verifyRejected"] = subprocess.run(
         [backup_bin, "backup", "verify", "--archive", tampered_db], capture_output=True, text=True,
         encoding="utf-8", errors="replace").returncode != 0
+    if not results["checks"]["tampered"]["verifyRejected"]:
+        raise RuntimeError("archive verification accepted a modified database")
     step("tampered", rejected=len(results["checks"]["tampered"]))
     restored_db = os.path.join(restore_dir, "config.db")
     with sqlite3.connect(restored_db) as db:
