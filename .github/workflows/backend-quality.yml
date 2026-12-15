@@ -30,7 +30,7 @@ jobs:
       - run: npm install --global npm@11.21.3
       - uses: actions/setup-go@v5
         with:
-          go-version: 1.23.4
+          go-version: 1.27.5
           cache-dependency-path: go.sum
       # cmd/server embeds web/dist even during go test on a clean checkout.
       - name: Build embedded frontend

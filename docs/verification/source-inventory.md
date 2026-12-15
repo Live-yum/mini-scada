@@ -61,3 +61,7 @@ python3 scripts/verify_source_inventory.py
 |[yaml.v3 3.0.1](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE)|上游明确将部分 libyaml 移植文件置于 MIT 下，称其余项目文件为 Apache-2.0；另有 NOTICE。保留权利人和原文，不把分文件范围误写成可任选一种，也不把语言或平台名称当作范围证据。| `d18f6323b71b0b768bb5e9616e36da390fbd39369a81807cca352de4e4eaa0b`；NOTICE `f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00` |
 
 以上只给源清单线索，未批准分发。发布前需按最终交付物核对实际包含的源码、二进制依赖、资源、生成器、OCI 镜像和 NOTICE，由交付负责人审阅。不同版本的 LICENSE 或 NOTICE 摘要不得复用。
+
+## Thrift 0.25.0 仍保留人工审核
+
+[该版 LICENSE](https://github.com/apache/thrift/blob/v0.25.0/LICENSE)完整 SHA-256 `c866aafb79e8d5885eabb9d44a0105c8fcca35d26c5088025b131a908458a8af`，NOTICE 仍是 `c2534e065069887565f871f0648b013a7e5f4a422809faf4ae3c590b7c0bf561`。顶层文本继续分别列出构建宏、Node.js、Windows C++、Python 兼容头及生成器文件等资料。此前这份新文本在简化识别器中只命中一种许可标记，会误归为整个源码统一获准。加入已知混合文件摘要的保守拒绝，并验证它优先于单个关键词。最终根源码锁仍有 Thrift 与 yaml.v3 两项待交付方判断。

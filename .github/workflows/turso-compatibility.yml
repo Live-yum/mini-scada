@@ -42,7 +42,7 @@ jobs:
           npm run build:prod
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24.10'
+          go-version: 1.27.5
           cache-dependency-path: integrations/turso/go.sum
       - name: Check module and application contracts
         working-directory: integrations/turso

@@ -109,7 +109,7 @@ try {
     $goVersion = (& $go env GOVERSION).Trim()
     if ($LASTEXITCODE -ne 0 -or $goVersion -notmatch '^go(\d+)\.(\d+)(?:\.(\d+))?$') { throw '无法识别本机稳定版 Go 版本。' }
     $major=[int]$Matches[1]; $minor=[int]$Matches[2]; $patch=if ($Matches.ContainsKey(3)) {[int]$Matches[3]} else {0}
-    if ([version]::new($major,$minor,$patch) -lt [version]'1.23.4') { throw '需要本机 Go 1.23.4 或更新版本；不会自动下载工具链。' }
+    if ([version]::new($major,$minor,$patch) -lt [version]'1.27.5') { throw '需要本机 Go 1.27.5 或更新版本；不会自动下载工具链。' }
     $nodeVersion = (& $node --version).Trim()
     if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.(\d+)\.(\d+)$') { throw '无法识别本机稳定版 Node.js。' }
     $nodeMajor = [int]$Matches[1]; $nodeMinor = [int]$Matches[2]
