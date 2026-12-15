@@ -147,6 +147,12 @@ func tcpEvidence(ctx context.Context, err error) TCPEvidence {
 	return TCPUnobserved
 }
 
+// IsTCPRequestTimeout reports an expired SDK exchange, distinct from a
+// rejected address, unit exception, or failure to open the connection.
+func IsTCPRequestTimeout(err error) bool {
+	return errors.Is(err, mb.ErrRequestTimedOut)
+}
+
 // ReadBlock reads one contiguous register block with a single read request.
 func ReadBlock(ctx context.Context, cfg Config, unit uint8, area string, address, count uint16) ([]uint16, error) {
 	regs, _, err := ReadTCPBlockWithEvidence(ctx, cfg, unit, area, address, count)

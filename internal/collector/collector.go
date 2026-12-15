@@ -1028,6 +1028,15 @@ func (m *Manager) readModbusDue(ctx context.Context, c config, cfg modbus.Config
 			}
 			regs, result, err := readModbusBlock(ctx, c, cfg, key.unit, key.area, block.start, block.count)
 			accumulate(result)
+			// A dropped reply does not show that any individual address is
+			// invalid. Try the same read once before expanding a transient
+			// timeout into many requests. Keep the legacy per-point fallback
+			// for devices that repeatedly fail to answer merged reads.
+			if c.Protocol == "modbus_tcp" && len(block.points) > 1 &&
+				ctx.Err() == nil && modbus.IsTCPRequestTimeout(err) {
+				regs, result, err = readModbusBlock(ctx, c, cfg, key.unit, key.area, block.start, block.count)
+				accumulate(result)
+			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return
