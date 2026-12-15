@@ -1,0 +1,176 @@
+package transport
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"mini-scada/internal/alarm"
+	"mini-scada/internal/collector"
+	"mini-scada/internal/historian"
+)
+
+type contractHistorySink func(context.Context, []historian.Record) error
+
+func (f contractHistorySink) Write(ctx context.Context, batch []historian.Record) error {
+	return f(ctx, batch)
+}
+
+// A single simulator point exercises the real collector, runtime HTTP/WS,
+// alarm ledger and SQLite outbox. The sink is deliberately local: this test
+// does not claim to verify IoTDB query semantics.
+func TestSampleContractAcrossRuntimeAlarmsAndOutbox(t *testing.T) {
+	for _, key := range []string{"MINISCADA_IOTDB_HOST", "MINISCADA_IOTDB_USER", "MINISCADA_IOTDB_PASSWORD"} {
+		t.Setenv(key, "")
+	}
+	h := newViewHarness(t)
+	seedAlarmHTTP(t, h, true)
+	const slug = "sample-contract"
+	screen, _ := h.publishTestScreen("quality contract", slug)
+	point, version := h.bindPoint(screen)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := h.s.db.Exec(sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE connections SET enabled=0 WHERE id='c'")
+	exec(`UPDATE points SET source_json='{"kind":"constant","value":12}',scan_ms=100,history_mode='all' WHERE id=?`, point)
+	ctx, cancel := context.WithCancel(context.Background())
+	h.s.collector = collector.New()
+	t.Cleanup(func() { h.s.shutdownBarrier(cancel, func() {}) })
+	history, err := startHistory(context.Background(), h.s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.s.history = history
+	if err = h.s.startAlarmRuntime(ctx); err != nil {
+		t.Fatal(err)
+	}
+	post := func(path string, body any) struct{ ID string } {
+		t.Helper()
+		res := h.do("POST", path, body, true)
+		if res.Code != 200 {
+			t.Fatalf("POST %s: %d %s", path, res.Code, res.Body)
+		}
+		var out struct{ ID string }
+		if body != nil {
+			h.data(res, &out)
+		}
+		return out
+	}
+	rule := post("/api/v1/alarms/rules", map[string]any{"pointId": point, "comparator": "high", "threshold": 10}).ID
+	prefix := "/api/v1/alarms/rules/" + rule
+	read := func() []alarmEventJSON {
+		t.Helper()
+		res := h.do("GET", prefix+"/events", nil, true)
+		if res.Code != 200 {
+			t.Fatalf("events: %d %s", res.Code, res.Body)
+		}
+		var out struct{ Items []alarmEventJSON }
+		h.data(res, &out)
+		return out.Items
+	}
+	await := func(n int) []alarmEventJSON {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		tick := time.NewTicker(10 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			out := read()
+			if len(out) >= n {
+				return out
+			}
+			select {
+			case <-deadline:
+				t.Fatalf("want %d events, got %+v", n, out)
+			case <-tick.C:
+			}
+		}
+	}
+	conn := h.dialStream("/api/v1/runtime/"+slug+"/stream?version="+version, "session=token")
+	defer conn.Close()
+	requireQualityView(t, "initial WS", readStreamSnapshot(t, conn)[point], "unknown", nil)
+	check := func(q string, v any) runtimeQualityView {
+		t.Helper()
+		waitStreamViews(t, conn, map[string]func(runtimeQualityView) bool{point: qualityIs(q, v)}, 5*time.Second)
+		current := h.runtimeQualityValues(slug, version)[point]
+		requireQualityView(t, "runtime HTTP", current, q, v)
+		latest := h.s.collector.Latest([]string{point})[0]
+		requireQualityView(t, "collector", runtimeQualityView{Quality: latest.Quality, Value: latest.Value}, q, v)
+		return current
+	}
+	post("/api/v1/connections/c/start", nil)
+	good := check("good", float64(12))
+	events := await(1)
+	if len(events) != 1 || events[0].Kind != alarm.EventActivated || events[0].RuleID != rule {
+		t.Fatal(events)
+	}
+	activation := events[0].Sequence
+	for i := 0; i < 2; i++ {
+		post(prefix+"/activations/"+activation+"/ack", nil)
+	}
+	post("/api/v1/connections/c/stop", nil)
+	// Operator stop removes the current cache entry, while the historian
+	// preserves a terminal Bad sample. The two projections are intentional.
+	check("unknown", nil)
+	if _, err := time.Parse(time.RFC3339Nano, good.LastGoodTime); err != nil {
+		t.Fatalf("invalid last good timestamp: %q", good.LastGoodTime)
+	}
+
+	drain, stopDrain := context.WithTimeout(ctx, 5*time.Second)
+	defer stopDrain()
+	if err := history.hub.Barrier(drain); err != nil {
+		t.Fatal(err)
+	}
+
+	// The offline historian must retain Good and the connection's Bad sample.
+	offline := errors.New("synthetic history offline")
+	var attempted []int64
+	_, err = history.queue.Flush(drain, contractHistorySink(func(_ context.Context, batch []historian.Record) error {
+		for _, record := range batch {
+			attempted = append(attempted, record.ID)
+		}
+		return offline
+	}), 500)
+	if !errors.Is(err, offline) || len(attempted) < 2 {
+		t.Fatalf("offline flush batch %v: %v", attempted, err)
+	}
+	if events = read(); len(events) != 2 || events[1].Kind != alarm.EventAcknowledged || events[1].ActivationSequence != activation {
+		t.Fatalf("stop or double confirmation changed the ledger: %+v", events)
+	}
+
+	exec(`UPDATE points SET source_json='{"kind":"constant","value":2}' WHERE id=?`, point)
+	post("/api/v1/connections/c/start", nil)
+	check("good", float64(2))
+	if events = await(3); len(events) != 3 || events[2].Kind != alarm.EventRecovered || events[2].ActivationSequence != activation {
+		t.Fatalf("unexpected recovery: %+v", events)
+	}
+	if err := history.hub.Barrier(drain); err != nil {
+		t.Fatal(err)
+	}
+	var healthy, disconnected, recovered bool
+	n, err := history.queue.Flush(drain, contractHistorySink(func(_ context.Context, batch []historian.Record) error {
+		for i, record := range batch {
+			if i < len(attempted) && record.ID != attempted[i] {
+				t.Fatalf("replay changed FIFO: %d != %d", record.ID, attempted[i])
+			}
+			s := record.Sample
+			if s.PointID != point || s.ReceivedMS <= 0 {
+				t.Fatalf("unexpected history sample: %+v", s)
+			}
+			healthy = healthy || (s.Quality == "good" && s.Value == float64(12))
+			disconnected = disconnected || (s.Quality == "bad" && s.Value == nil)
+			recovered = recovered || (s.Quality == "good" && s.Value == float64(2))
+		}
+		return nil
+	}), 500)
+	if err != nil || n < len(attempted)+1 || !healthy || !disconnected || !recovered {
+		t.Fatalf("replay n=%d good=%v bad=%v recovered=%v err=%v", n, healthy, disconnected, recovered, err)
+	}
+	requireQualityView(t, "runtime HTTP after replay", h.runtimeQualityValues(slug, version)[point], "good", float64(2))
+	if after := read(); len(after) != 3 || after[2] != events[2] {
+		t.Fatalf("replay modified ledger: %+v", after)
+	}
+}
