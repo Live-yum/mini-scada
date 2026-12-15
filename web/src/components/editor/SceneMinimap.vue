@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {composeWorldMatrix} from '../../shared/scene/model/sceneMatrix'
+import {isTuplePath} from '../../shared/scene/model/legacyPolyline'
 import {SCENE_OBJECT_LIMIT} from '../../shared/scene/model/sceneLimits'
 import {watchSceneFonts} from '../../shared/scene/model/sceneFont'
 import {preference,displayMode} from '../../shared/presentation/appearance'
@@ -58,7 +59,12 @@ const shapes=computed(()=>{
   if(type==='polyline'){
    const raw=Array.isArray(geometry.points)?geometry.points:[]
    const points:number[]=[]
-   for(const point of raw.slice(0,1000)){const px=num(record(point).x),py=num(record(point).y);points.push(px,py)}
+   if(isTuplePath(raw)){
+    for(const pair of raw)points.push(pair[0],pair[1])
+   }else{
+    if(raw.some(Array.isArray))continue
+    for(const point of raw.slice(0,1000)){const px=num(record(point).x),py=num(record(point).y);points.push(px,py)}
+   }
    if(points.length<4)continue
    const closed=geometry.closed===true
    list.push({kind:closed?'polygon':'polyline',width:shapeWidth,height:shapeHeight,matrix,fill:closed?safeColor(style.fill):undefined,stroke:safeColor(style.stroke)||'#476b86',strokeWidth,points})

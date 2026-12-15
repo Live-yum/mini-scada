@@ -1,3 +1,4 @@
+import {isTuplePath} from './legacyPolyline'
 import type {RuntimePatch} from './runtimePatch'
 import type { ContentBounds } from './contentBounds'
 import { CANVAS_MAX_SIZE, SCENE_OBJECT_LIMIT } from './sceneLimits'
@@ -767,7 +768,12 @@ export function compileScene(value: unknown): CompiledScene | null {
   const {info, hasVisibility, hasFill, hasStroke, hasRotation, hasLevel, hasBlink, hasFlow, hasOpacity} = compileChainInfo(chain, lookup)
   // 几何/样式做深快照：编译结果不与输入 scene 共享可变容器或嵌套数组，
   // 就地修改 scene.objects[i].geometry/style 不会泄漏进后续构建（F-04）。
-  const geometryBase = snapshotRecord(o.geometry)
+  const originalGeometry = snapshotRecord(o.geometry)
+  // Project only the compiler's owned snapshot, once. Layout, viewport
+  // bounds and the Leafer renderer must all see the same coordinates.
+  const geometryBase: Readonly<SceneRecord> = type==='polyline'&&isTuplePath(originalGeometry.points)
+   ? Object.freeze({...originalGeometry,points:Object.freeze(originalGeometry.points.map(([x,y])=>Object.freeze({x,y})))})
+   : originalGeometry
   const styleBase = snapshotRecord(o.style)
   const fillSupported = type === 'rect' || type === 'ellipse' || type === 'text' || (type === 'polyline' && geometryBase.closed === true)
   const strokeSupported = type === 'rect' || type === 'ellipse' || type === 'polyline'
