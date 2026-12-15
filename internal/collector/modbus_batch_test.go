@@ -338,3 +338,84 @@ func TestModbusTCPBadAddressIsNotLinkLoss(t *testing.T) {
 		t.Fatalf("recovery value: %+v", back)
 	}
 }
+
+// Independent Modbus connections must keep polling even while the driver is
+// blocked waiting for another endpoint. The request barrier keeps this from
+// passing just because the healthy poll happened before fault injection.
+func TestModbusTCPNoReplyIsIsolatedAcrossConnections(t *testing.T) {
+	var drop atomic.Bool
+	var healthyValue atomic.Uint32
+	healthyValue.Store(200)
+	noReply := make(chan struct{}, 1)
+	slowHost, slowPort, _ := fakeModbusServer(t, func(modbusTestRequest) ([]uint16, byte) {
+		if drop.Load() {
+			select {
+			case noReply <- struct{}{}:
+			default:
+			}
+			return nil, 0
+		}
+		return []uint16{100}, 0
+	})
+	fastHost, fastPort, _ := fakeModbusServer(t, func(modbusTestRequest) ([]uint16, byte) {
+		return []uint16{uint16(healthyValue.Load())}, 0
+	})
+	db := modbusTestDB(t, "tcp-independent-poll", slowHost, slowPort, []uint16{10})
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE connections SET options_json=json_set(options_json,'$.timeoutMs',1500) WHERE id='c'`); err != nil {
+		t.Fatal(err)
+	}
+	const slow = "00000000000000000000000000000001"
+	const fast = "00000000000000000000000000000002"
+	isolationTestConnection(t, db, "healthy", "healthy Modbus", "modbus_tcp",
+		fmt.Sprintf(`{"host":%q,"port":%d,"timeoutMs":500}`, fastHost, fastPort))
+	isolationTestPoint(t, db, fast, "healthy", `{"unit":1,"area":"holding","address":10,"type":"uint16","order":"AB"}`, "int32", "off")
+
+	m := New()
+	defer m.Close()
+	if err := m.Sync(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	waitForValue(t, m, slow, int32(100))
+	waitForValue(t, m, fast, int32(200))
+	generation := isolationGeneration(t, m, "healthy")
+	drop.Store(true)
+	select {
+	case <-noReply:
+	case <-time.After(3 * time.Second):
+		t.Fatal("unresponsive endpoint did not receive a poll")
+	}
+
+	// Both fresh values are set only after the slow peer received a request
+	// that it will not answer. Cached samples cannot satisfy these checks.
+	for _, value := range []uint32{201, 202} {
+		healthyValue.Store(value)
+		waitForValue(t, m, fast, int32(value))
+		if state := m.States()["c"]; state != "connected" {
+			t.Fatalf("healthy samples did not advance before the slow poll timed out; slow link=%s", state)
+		}
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		p := m.Latest([]string{slow})[0]
+		if p.Quality == "bad" && p.Value == nil && m.States()["c"] == "reconnecting" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("unanswered endpoint did not become Bad/reconnecting: %+v / %v", p, m.States())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	healthyValue.Store(203)
+	waitForValue(t, m, fast, int32(203))
+	if state := m.States()["healthy"]; state != "connected" {
+		t.Fatalf("healthy link state = %s", state)
+	}
+
+	drop.Store(false)
+	waitForValue(t, m, slow, int32(100))
+	if got := isolationGeneration(t, m, "healthy"); got != generation {
+		t.Fatalf("healthy worker restarted: generation %d -> %d", generation, got)
+	}
+}
