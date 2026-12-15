@@ -16,6 +16,25 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func TestStreamIDsSortedAndStable(t *testing.T) {
+	subscribed := map[string]bool{
+		"ffffffffffffffffffffffffffffffff": true,
+		"00000000000000000000000000000002": true,
+		"00000000000000000000000000000001": true,
+	}
+	want := []string{
+		"00000000000000000000000000000001",
+		"00000000000000000000000000000002",
+		"ffffffffffffffffffffffffffffffff",
+	}
+	for attempt := 0; attempt < 20; attempt++ {
+		got := streamIDs(subscribed)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("streamIDs() = %v, want stable sorted order %v", got, want)
+		}
+	}
+}
+
 func TestSamplesWatermark(t *testing.T) {
 	base := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	samples := []gin.H{
