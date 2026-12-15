@@ -231,8 +231,10 @@ func (q Queue) Flush(ctx context.Context, sink Sink, limit int) (int, error) {
 	if e != nil {
 		return 0, fmt.Errorf("%w: %w", ErrQueueRead, e)
 	}
-	batch := make([]Record, 0, limit)
-	batchRaw := make([]string, 0, limit)
+	// Empty polls and dead-only batches need no buffers for healthy rows.
+	// Keep raw strings aligned with decoded records for partial rejection.
+	var batch []Record
+	var batchRaw []string
 	dead := make([]deadRecord, 0)
 	for rows.Next() {
 		var rec Record
@@ -245,6 +247,10 @@ func (q Queue) Flush(ctx context.Context, sink Sink, limit int) (int, error) {
 			// 永久格式错误：记录原始行后继续扫描，避免一条坏行阻塞整条 outbox。
 			dead = append(dead, deadRecord{ID: rec.ID, Raw: raw, Bytes: rec.bytes, Reason: e.Error()})
 			continue
+		}
+		if batch == nil {
+			batch = make([]Record, 0, limit)
+			batchRaw = make([]string, 0, limit)
 		}
 		batchRaw = append(batchRaw, raw)
 		batch = append(batch, rec)

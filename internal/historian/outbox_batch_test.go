@@ -64,7 +64,7 @@ func (s *batchSink) seen() []Record {
 
 // openBatchQueue 用 migrations.All 建立内存 SQLite，并写入一条最小连接与点，
 // 满足 history_outbox.point_id 的外键约束。
-func openBatchQueue(t *testing.T) (*sql.DB, Queue) {
+func openBatchQueue(t testing.TB) (*sql.DB, Queue) {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
