@@ -1,1 +1,119 @@
-cGFja2FnZSBjb2xsZWN0b3IKCmltcG9ydCAoCgkiY29udGV4dCIKCSJmbXQiCgkic3luYyIKCSJzeW5jL2F0b21pYyIKCSJ0ZXN0aW5nIgoJInRpbWUiCikKCi8vIEEgc2hhcmVkLWdhdGV3YXkgZGVhZGxpbmUgbXVzdCBub3QgcGVybWFuZW50bHkgaGlkZSB1bml0cyB3aG9zZSBtZXJnZWQKLy8gcmVhZHMgdGltZSBvdXQgYnV0IHdob3NlIGluZGl2aWR1YWwgcmVnaXN0ZXJzIGFyZSByZWFkYWJsZS4gUHV0IHN1Y2ggYSB1bml0Ci8vIGJlaGluZCBzZXZlcmFsIHdob2xseSBzaWxlbnQgcmFuZ2VzIHRvIG1lYXN1cmUgdGhlIHdvcnN0IHBvc2l0aW9uIGluIGEgc2Nhbi4KZnVuYyBUZXN0TW9kYnVzVENQU2NhbkJ1ZGdldFByZXNlcnZlc0xhdGVTaW5nbGVSZWFkVW5pdCh0ICp0ZXN0aW5nLlQpIHsKCWNvbnN0IHRpbWVvdXQgPSA4MCAqIHRpbWUuTWlsbGlzZWNvbmQKCWNvbnN0IHNpbGVudEJsb2NrcyA9IDQKCXZhciBjYWxscyBbNF1hdG9taWMuSW50MzIKCXZhciBhcnJpdmFsc011IHN5bmMuTXV0ZXgKCXZhciBoZWFsdGh5QXJyaXZhbHMgW110aW1lLlRpbWUKCWhvc3QsIHBvcnQsIHJlcXVlc3RzIDo9IGZha2VNb2RidXNTZXJ2ZXIodCwgZnVuYyhyIG1vZGJ1c1Rlc3RSZXF1ZXN0KSAoW111aW50MTYsIGJ5dGUpIHsKCQljYWxsc1tyLnVuaXRdLkFkZCgxKQoJCWlmIHIudW5pdCA9PSAyIHsKCQkJYXJyaXZhbHNNdS5Mb2NrKCkKCQkJaGVhbHRoeUFycml2YWxzID0gYXBwZW5kKGhlYWx0aHlBcnJpdmFscywgdGltZS5Ob3coKSkKCQkJYXJyaXZhbHNNdS5VbmxvY2soKQoJCX0KCQlpZiByLnVuaXQgPT0gMSB8fCAoci51bml0ID09IDMgJiYgci5xdWFudGl0eSA+IDEpIHsKCQkJcmV0dXJuIG5pbCwgMAoJCX0KCQlyZXR1cm4gW111aW50MTZ7ci5hZGRyZXNzfSwgMAoJfSkKCWN0eCwgY2FuY2VsIDo9IGNvbnRleHQuV2l0aENhbmNlbChjb250ZXh0LkJhY2tncm91bmQoKSkKCWRlZmVyIGNhbmNlbCgpCglnbyBmdW5jKCkgewoJCWZvciB7CgkJCXNlbGVjdCB7CgkJCWNhc2UgPC1jdHguRG9uZSgpOgoJCQkJcmV0dXJuCgkJCWNhc2UgPC1yZXF1ZXN0czoKCQkJfQoJCX0KCX0oKQoJZGIgOj0gbW9kYnVzVGVzdERCKHQsICJ0Y3Atc2Nhbi1idWRnZXQiLCBob3N0LCBwb3J0LCBuaWwpCglkZWZlciBkYi5DbG9zZSgpCglpZiBfLCBlcnIgOj0gZGIuRXhlYyhgVVBEQVRFIGNvbm5lY3Rpb25zIFNFVCBvcHRpb25zX2pzb249anNvbl9zZXQob3B0aW9uc19qc29uLCckLnRpbWVvdXRNcycsPykgV0hFUkUgaWQ9J2MnYCwgdGltZW91dC5NaWxsaXNlY29uZHMoKSk7IGVyciAhPSBuaWwgewoJCXQuRmF0YWwoZXJyKQoJfQoJcHV0IDo9IGZ1bmModW5pdCwgYWRkcmVzcyBpbnQpIHN0cmluZyB7CgkJaWQgOj0gZm10LlNwcmludGYoIiUwMzJ4IiwgdW5pdCoxMDAwK2FkZHJlc3MpCgkJaXNvbGF0aW9uVGVzdFBvaW50KHQsIGRiLCBpZCwgImMiLCBmbXQuU3ByaW50ZihgeyJ1bml0IjolZCwiYXJlYSI6ImhvbGRpbmciLCJhZGRyZXNzIjolZCwidHlwZSI6InVpbnQxNiIsIm9yZGVyIjoiQUIifWAsIHVuaXQsIGFkZHJlc3MpLCAiaW50MzIiLCAib2ZmIikKCQlyZXR1cm4gaWQKCX0KCXZhciBmYWlsZWRJRHMgW11zdHJpbmcKCWZvciBpIDo9IDA7IGkgPCBzaWxlbnRCbG9ja3M7IGkrKyB7CgkJZm9yIGogOj0gMDsgaiA8IDM7IGorKyB7CgkJCWZhaWxlZElEcyA9IGFwcGVuZChmYWlsZWRJRHMsIHB1dCgxLCAobWF4QmF0Y2hHYXArMTApKmkraikpCgkJfQoJfQoJaGVhbHRoeSA6PSBwdXQoMiwgMTAwKQoJbGVnYWN5IDo9IFtdc3RyaW5ne3B1dCgzLCAyMDApLCBwdXQoMywgMjAxKX0KCW0gOj0gTmV3KCkKCWRlZmVyIG0uQ2xvc2UoKQoJc3RhcnQgOj0gdGltZS5Ob3coKQoJaWYgZXJyIDo9IG0uU3luYyhjdHgsIGRiKTsgZXJyICE9IG5pbCB7CgkJdC5GYXRhbChlcnIpCgl9Cgl3YWl0Rm9yVmFsdWUodCwgbSwgaGVhbHRoeSwgaW50MzIoMTAwKSkKCWZhc3QgOj0gbS5MYXRlc3QoW11zdHJpbmd7aGVhbHRoeX0pWzBdLlJlY2VpdmVkVGltZS5TdWIoc3RhcnQpCglmb3IgaSwgaWQgOj0gcmFuZ2UgbGVnYWN5IHsKCQl3YWl0Rm9yVmFsdWUodCwgbSwgaWQsIGludDMyKDIwMCtpKSkKCX0KCWxhdGUgOj0gbS5MYXRlc3QobGVnYWN5KVsxXS5SZWNlaXZlZFRpbWUuU3ViKHN0YXJ0KQoJcHJldmlvdXMgOj0gbS5MYXRlc3QobGVnYWN5KVsxXQoJc2F3U3RhbGUgOj0gZmFsc2UKCXNlY29uZEJ5IDo9IHRpbWUuTm93KCkuQWRkKDggKiB0aW1lLlNlY29uZCkKCWZvciB7CgkJY3VycmVudCA6PSBtLkxhdGVzdChsZWdhY3kpWzFdCgkJc2F3U3RhbGUgPSBzYXdTdGFsZSB8fCBjdXJyZW50LlF1YWxpdHkgPT0gInN0YWxlIgoJCWlmIGN1cnJlbnQuUXVhbGl0eSA9PSAiZ29vZCIgJiYgY3VycmVudC5SZWNlaXZlZFRpbWUuQWZ0ZXIocHJldmlvdXMuUmVjZWl2ZWRUaW1lKSB7CgkJCXQuTG9nZigibGVnYWN5IHNlY29uZCBHb29kIHNhbXBsZSBnYXA9JXYgc3RhbGUgb2JzZXJ2ZWQ9JXYiLCBjdXJyZW50LlJlY2VpdmVkVGltZS5TdWIocHJldmlvdXMuUmVjZWl2ZWRUaW1lKSwgc2F3U3RhbGUpCgkJCWJyZWFrCgkJfQoJCWlmIHRpbWUuTm93KCkuQWZ0ZXIoc2Vjb25kQnkpIHsKCQkJdC5GYXRhbGYoImxlZ2FjeSB1bml0IGRpZCBub3QgZ2V0IGEgc2Vjb25kIEdvb2Qgc2FtcGxlOiAlK3YiLCBjdXJyZW50KQoJCX0KCQl0aW1lLlNsZWVwKDEwICogdGltZS5NaWxsaXNlY29uZCkKCX0KCglkZWFkbGluZSA6PSB0aW1lLk5vdygpLkFkZCg0ICogdGltZS5TZWNvbmQpCglmb3IgewoJCWJhZCA6PSAwCgkJZm9yIF8sIHNhbXBsZSA6PSByYW5nZSBtLkxhdGVzdChmYWlsZWRJRHMpIHsKCQkJaWYgc2FtcGxlLlF1YWxpdHkgPT0gImJhZCIgJiYgc2FtcGxlLlZhbHVlID09IG5pbCB7CgkJCQliYWQrKwoJCQl9CgkJfQoJCWlmIGJhZCA9PSBsZW4oZmFpbGVkSURzKSAmJiBtLlN0YXRlcygpWyJjIl0gPT0gImNvbm5lY3RlZCIgewoJCQlicmVhawoJCX0KCQlpZiB0aW1lLk5vdygpLkFmdGVyKGRlYWRsaW5lKSB7CgkJCXQuRmF0YWxmKCJzaWxlbnQgdW5pdCBub3QgaXNvbGF0ZWQ6IEJhZD0lZC8lZCwgc3RhdGVzPSV2IiwgYmFkLCBsZW4oZmFpbGVkSURzKSwgbS5TdGF0ZXMoKSkKCQl9CgkJdGltZS5TbGVlcCg1ICogdGltZS5NaWxsaXNlY29uZCkKCX0KCWFycml2YWxzTXUuTG9jaygpCgl2YXIgbG9uZ2VzdCB0aW1lLkR1cmF0aW9uCglmb3IgaSA6PSAxOyBpIDwgbGVuKGhlYWx0aHlBcnJpdmFscyk7IGkrKyB7CgkJbG9uZ2VzdCA9IG1heChsb25nZXN0LCBoZWFsdGh5QXJyaXZhbHNbaV0uU3ViKGhlYWx0aHlBcnJpdmFsc1tpLTFdKSkKCX0KCWNvdW50IDo9IGxlbihoZWFsdGh5QXJyaXZhbHMpCglhcnJpdmFsc011LlVubG9jaygpCglpZiBzYXdTdGFsZSB7CgkJdC5GYXRhbGYoImxlZ2FjeSBwb2ludCBiZWNhbWUgU3RhbGUgYmV0d2VlbiBzdWNjZXNzZnVsIHJlYWRzIChoZWFsdGh5IHJlcXVlc3RzOiAlZCkiLCBjb3VudCkKCX0KCXQuTG9nZigiaGVhbHRoeSB1bml0IGdvdCAlZCB0dXJuczsgbG9uZ2VzdCBvYnNlcnZlZCBpbnRlci1yZWFkIGdhcCAldiIsIGNvdW50LCBsb25nZXN0KQoJdC5Mb2dmKCIlZCBzaWxlbnQgYmxvY2tzLCBleGNoYW5nZSB0aW1lb3V0ICV2OyBmaXJzdCBoZWFsdGh5OiAldjsgbGVnYWN5IHVuaXQgdXNhYmxlOiAldjsgY2FsbHMgc2lsZW50L2hlYWx0aHkvbGVnYWN5OiAlZC8lZC8lZCIsCgkJc2lsZW50QmxvY2tzLCB0aW1lb3V0LCBmYXN0LCBsYXRlLCBjYWxsc1sxXS5Mb2FkKCksIGNhbGxzWzJdLkxvYWQoKSwgY2FsbHNbM10uTG9hZCgpKQp9Cg==
+package collector
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// A shared-gateway deadline must not permanently hide units whose merged
+// reads time out but whose individual registers are readable. Put such a unit
+// behind several wholly silent ranges to measure the worst position in a scan.
+func TestModbusTCPScanBudgetPreservesLateSingleReadUnit(t *testing.T) {
+	const timeout = 80 * time.Millisecond
+	const silentBlocks = 4
+	var calls [4]atomic.Int32
+	var arrivalsMu sync.Mutex
+	var healthyArrivals []time.Time
+	host, port, requests := fakeModbusServer(t, func(r modbusTestRequest) ([]uint16, byte) {
+		calls[r.unit].Add(1)
+		if r.unit == 2 {
+			arrivalsMu.Lock()
+			healthyArrivals = append(healthyArrivals, time.Now())
+			arrivalsMu.Unlock()
+		}
+		if r.unit == 1 || (r.unit == 3 && r.quantity > 1) {
+			return nil, 0
+		}
+		return []uint16{r.address}, 0
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-requests:
+			}
+		}
+	}()
+	db := modbusTestDB(t, "tcp-scan-budget", host, port, nil)
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE connections SET options_json=json_set(options_json,'$.timeoutMs',?) WHERE id='c'`, timeout.Milliseconds()); err != nil {
+		t.Fatal(err)
+	}
+	put := func(unit, address int) string {
+		id := fmt.Sprintf("%032x", unit*1000+address)
+		isolationTestPoint(t, db, id, "c", fmt.Sprintf(`{"unit":%d,"area":"holding","address":%d,"type":"uint16","order":"AB"}`, unit, address), "int32", "off")
+		return id
+	}
+	var failedIDs []string
+	for i := 0; i < silentBlocks; i++ {
+		for j := 0; j < 3; j++ {
+			failedIDs = append(failedIDs, put(1, (maxBatchGap+10)*i+j))
+		}
+	}
+	healthy := put(2, 100)
+	legacy := []string{put(3, 200), put(3, 201)}
+	m := New()
+	defer m.Close()
+	start := time.Now()
+	if err := m.Sync(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	waitForValue(t, m, healthy, int32(100))
+	fast := m.Latest([]string{healthy})[0].ReceivedTime.Sub(start)
+	for i, id := range legacy {
+		waitForValue(t, m, id, int32(200+i))
+	}
+	late := m.Latest(legacy)[1].ReceivedTime.Sub(start)
+	previous := m.Latest(legacy)[1]
+	sawStale := false
+	secondBy := time.Now().Add(8 * time.Second)
+	for {
+		current := m.Latest(legacy)[1]
+		sawStale = sawStale || current.Quality == "stale"
+		if current.Quality == "good" && current.ReceivedTime.After(previous.ReceivedTime) {
+			t.Logf("legacy second Good sample gap=%v stale observed=%v", current.ReceivedTime.Sub(previous.ReceivedTime), sawStale)
+			break
+		}
+		if time.Now().After(secondBy) {
+			t.Fatalf("legacy unit did not get a second Good sample: %+v", current)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		bad := 0
+		for _, sample := range m.Latest(failedIDs) {
+			if sample.Quality == "bad" && sample.Value == nil {
+				bad++
+			}
+		}
+		if bad == len(failedIDs) && m.States()["c"] == "connected" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("silent unit not isolated: Bad=%d/%d, states=%v", bad, len(failedIDs), m.States())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	arrivalsMu.Lock()
+	var longest time.Duration
+	for i := 1; i < len(healthyArrivals); i++ {
+		longest = max(longest, healthyArrivals[i].Sub(healthyArrivals[i-1]))
+	}
+	count := len(healthyArrivals)
+	arrivalsMu.Unlock()
+	if sawStale {
+		t.Fatalf("legacy point became Stale between successful reads (healthy requests: %d)", count)
+	}
+	t.Logf("healthy unit got %d turns; longest observed inter-read gap %v", count, longest)
+	t.Logf("%d silent blocks, exchange timeout %v; first healthy: %v; legacy unit usable: %v; calls silent/healthy/legacy: %d/%d/%d",
+		silentBlocks, timeout, fast, late, calls[1].Load(), calls[2].Load(), calls[3].Load())
+}
