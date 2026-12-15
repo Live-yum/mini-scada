@@ -1,29 +1,36 @@
-name: Mixed polling full capacity
+name: Mixed full capacity
 
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - '.github/workflows/mixed-poll-full.yml'
+      - 'scripts/verify_mixed_full.py'
 
 permissions:
   contents: read
 
 jobs:
   full:
+    name: ${{ matrix.variant }} / ${{ matrix.scale.links }} links / round ${{ matrix.round }}
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         round: [1, 2, 3]
+        variant: [poll, subscribe-pty]
+        scale:
+          - { links: 50, points: 20000 }
+          - { links: 100, points: 50000 }
     runs-on: ubuntu-24.04
     timeout-minutes: 27
     env:
       GOMAXPROCS: '3'
       MINISCADA_MIXED_SMOKE: full
-      MINISCADA_MIXED_VARIANT: poll
-      MINISCADA_MIXED_LINKS: '100'
-      MINISCADA_MIXED_POINTS: '50000'
+      MINISCADA_MIXED_VARIANT: ${{ matrix.variant }}
+      MINISCADA_MIXED_LINKS: ${{ matrix.scale.links }}
+      MINISCADA_MIXED_POINTS: ${{ matrix.scale.points }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,45 +60,18 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/mixed-full"
           "$RUNNER_TEMP/collector.test" -test.run '^TestMixedProtocolIsolation$' -test.timeout 18m -test.v | tee "$out/full.log"
-      - name: Require all 98 healthy links and both restored epochs
+      - name: Verify link identities, injections, healthy coverage and recovery
         shell: bash
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/mixed-full"
-          python3 - "$out/full.log" <<'PY' | tee "$out/summary.json"
-          import json, re, sys
-          from pathlib import Path
-
-          log = Path(sys.argv[1]).read_text()
-          def require(condition, message):
-              if not condition:
-                  raise SystemExit(message)
-
-          require('variant=poll mode=full links=100 configured=50000 scan=250ms' in log, 'wrong test shape')
-          for epoch in (1, 4):
-              require(f'fresh correct values 50000/50000 epoch={epoch}' in log, f'missing values for epoch {epoch}')
-          for phase in ('baseline', 'fault', 'recovery'):
-              found = re.findall(rf' {phase} mix(\d{{2}})/\w+ good=(\d+) bad=(\d+) coverage=(\d+) first-point gaps=(\d+) ', log)
-              require(len(found) == 100 and len({r[0] for r in found}) == 100, f'{phase}: incomplete connection set')
-              for link, good, bad, coverage, gaps in found:
-                  if phase == 'fault' and int(link) < 2:
-                      continue
-                  require(int(good) >= 1000 and bad == '0' and coverage == '500' and int(gaps) > 0,
-                          f'{phase}: incomplete healthy mix{link}')
-          ratios = re.findall(r'mix(\d{2}) fault/control p95=([\d.]+) worst gap=(\S+)', log)
-          require(len(ratios) == 98 and {int(row[0]) for row in ratios} == set(range(2, 100)), 'missing or duplicate P95')
-          require('all workers closed in ' in log, 'no worker shutdown')
-          worst = max(ratios, key=lambda r: float(r[1]))
-          # Ratios here are rounded for reporting only. Go checks the original precision.
-          print(json.dumps({'links': 100, 'healthy': len(ratios), 'maxRatio': float(worst[1]),
-                            'link': 'mix' + worst[0], 'gapOnThatLink': worst[2]}, sort_keys=True))
-          require('--- PASS: TestMixedProtocolIsolation (' in log, 'mixed full test did not pass')
-          PY
+          python3 scripts/verify_mixed_full.py "$out/full.log" "$MINISCADA_MIXED_VARIANT" \
+            "$MINISCADA_MIXED_LINKS" "$MINISCADA_MIXED_POINTS" | tee "$out/summary.json"
       - name: Keep synthetic results including failed runs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mixed-poll-full-${{ matrix.round }}
+          name: mixed-${{ matrix.variant }}-${{ matrix.scale.links }}-${{ matrix.round }}
           path: ${{ runner.temp }}/mixed-full/
           retention-days: 14
           if-no-files-found: warn

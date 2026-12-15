@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/runtime-published-capacity.yml'
       - 'web/e2e/specs/runtime-engineering-baseline.spec.ts'
+      - 'web/src/shared/scene/renderer/**'
+      - 'web/src/shared/realtime/**'
+      - 'web/src/features/runtime/**'
+      - 'web/package-lock.json'
   workflow_dispatch:
 
 permissions:
@@ -35,7 +39,8 @@ jobs:
           npm install --global npm@10.8.2
           (cd web && npm ci && npm run build:prod && npx playwright install --with-deps chromium)
           go build -trimpath -o "$RUNNER_TEMP/mini-scada" ./cmd/server
-          sha256sum "$RUNNER_TEMP/mini-scada"
+          sha256sum "$RUNNER_TEMP/mini-scada" web/package-lock.json web/e2e/specs/runtime-engineering-baseline.spec.ts
+          lscpu | grep -E 'Model name:|^CPU\(s\):'
       - name: Measure all twelve baseline and both boundary scenarios
         working-directory: web
         shell: bash

@@ -45,3 +45,7 @@ python3 scripts/verify_source_inventory.py
 对照 SPDX 官方固定文本：[BSD-2-Clause](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/BSD-2-Clause.txt)、[BSD-3-Clause](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/BSD-3-Clause.txt)、[Unlicense](https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Unlicense.txt)。复查正文、条款数、权利人写法和不背书条款；gorilla/websocket 与 check.v1 的两条款文本、9 个 modernc.org 包的三条款文本及 optparse 的 UNLICENSE 均将当前文件摘要固定在[识别器](../../scripts/go_license_files.py)。摘要仅提供识别线索，新增、附加和冲突条款不能仅凭旧摘要通过；大于读取上限的文本不做前缀判定。
 
 **仍需人工判定：** apache/thrift v0.15.0、pmezard/go-difflib v1.0.0、yaml.v3 v3.0.1。涉及混合文本或非标准条款，不自动指定组合关系。源文件扫描不保证全部许可义务已经覆盖，不能据此批准分发；运行依赖、NOTICE、字体、系统包、容器和未处理风险仍须单独复核。
+
+## Leafer 2.3.5 锁文件复核
+
+2026-12-15 UTC，使用 `06884a3` 的依赖输入，Linux amd64、Go 1.23.4。前端锁文件 SHA-256 为 `19c6f6a103f484832f29e8baa6d1214ea30777f98f7a408876538d28baf21011`。上述 7 项测试通过，离线校验原始 Go 模块图、临时校验和、包版本多重集合及输入文件均通过。Go 77 项、npm 239 项，SPDX 2.3 合计 316 项；与旧许可表相比，只更新生成时间和 49 个 Leafer 家族模块的版本。此前三项需人工判定的问题仍存在。本次核对不包含可选 Turso 原生实验模块、容器镜像和操作系统，也不是依赖安全审计结论。
