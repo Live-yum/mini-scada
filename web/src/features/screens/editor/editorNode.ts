@@ -53,7 +53,7 @@ export function editorNodeSpec(scene: SceneRecord, object: SceneRecord, assetURL
     const [a,b,c,d,x,y] = world
     if (kind === 'polyline') {
       const line = editorPolylineOptions(g, style)
-      const points = Array.isArray(g.points) ? g.points.map(p => ({x:num(p?.x), y:num(p?.y)})) : []
+      const points = Array.isArray(g.points) ? g.points.map(p => Array.isArray(p)?{x:p[0],y:p[1]}:{x:num(p?.x),y:num(p?.y)}) : []
       return { kind:style.pipeBand===true?'pipe':'polyline', faint, props:{...common, ...line, x,y,points,fill:line.closed || style.fillOpenPath===true && points.length>=3 ? polygonFill(paint.fill, style) : undefined},
         matrix:{a,b,c,d,e:x,f:y} }
     }

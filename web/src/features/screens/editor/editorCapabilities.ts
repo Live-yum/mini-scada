@@ -1,3 +1,4 @@
+import {isTuplePath} from '../../../shared/scene/model/legacyPolyline'
 import { PRIMITIVE_SYMBOLS } from '../../../shared/scene/model/symbolRegistry'
 // 场景编辑器能力模型：可显示 / 可选择 / 可编辑是三个独立层级。
 // 可显示只要求结构、图层与变换合法，因此带绑定、动作、旋转父组或锁定图层的
@@ -24,7 +25,7 @@ const matrixOf = (value: unknown): SceneMatrix6 | null => validMatrix(value) ? v
 
 function validPoints(points: unknown): boolean {
   if (!Array.isArray(points) || points.length < 2 || points.length > 1000) return false
-  return points.every(point => isRecord(point) && bounded(point.x) && bounded(point.y))
+  return isTuplePath(points) || points.every(point => isRecord(point) && bounded(point.x) && bounded(point.y))
 }
 function validImageGeometry(geometry: SceneRecord): boolean {
   if (!assetHash.test(String(geometry.assetHash ?? ''))) return false
@@ -391,8 +392,10 @@ export function objectDisplayBox(scene: unknown, object: unknown): { x: number; 
   if (o.type === 'polyline' && Array.isArray(geometry.points)) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
     const projected={x:0,y:0}
-    for (const point of geometry.points as Array<{x: number; y: number}>) {
-      const {x,y}=projectScenePoint(matrix,point.x,point.y,projected)
+    for (const point of geometry.points as Array<{x:number;y:number}|[number,number]>) {
+      const {x,y}=Array.isArray(point)
+        ? projectScenePoint(matrix,point[0],point[1],projected)
+        : projectScenePoint(matrix,point.x,point.y,projected)
       minX = Math.min(minX, x); minY = Math.min(minY, y)
       maxX = Math.max(maxX, x); maxY = Math.max(maxY, y)
     }
@@ -516,6 +519,7 @@ export function objectReadonlyReasons(scene: unknown, object: unknown): string[]
   if (!objectInspectable(scene, object) || !isRecord(object)) return []
   const o = object, reasons: string[] = []
   if (o.type === 'group') return ['父组']
+  if (o.type === 'polyline' && isTuplePath(obj(o.geometry).points)) reasons.push('旧版折线坐标')
   if (Array.isArray(o.bindings) && o.bindings.length) reasons.push('绑定')
   if (Array.isArray(o.actions) && o.actions.length) reasons.push('动作')
   if (!canUseCanvasCoordinates(scene, parentChain(scene, o).chain) || hasChildren(scene, o.id)) reasons.push('父组')
@@ -547,6 +551,7 @@ export function objectEditable(scene: unknown, object: unknown): boolean {
 // operations (scale handles, direct pipe edits) that still assume identity.
 export function planWorldObjectTranslation(scene:unknown,object:unknown,dx:number,dy:number):SceneMatrix6|null {
   if(!isRecord(object)||!objectDisplayable(scene,object)||hasChildren(scene,object.id)||
+    (object.type==='polyline'&&isTuplePath(obj(object.geometry).points))||
     object.locked===true||object.visible===false||!editableLayer(objectLayer(scene,object))||
     ['actions','bindings'].some(key=>object[key]!=null&&(!Array.isArray(object[key])||(object[key] as unknown[]).length>0)))return null
   const matrix=matrixOf(object.transform)

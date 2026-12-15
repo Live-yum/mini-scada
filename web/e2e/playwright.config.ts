@@ -37,6 +37,7 @@ const projects = [
       '**/editor-clipboard-increment.spec.ts',
       '**/editor-compact-publish-review.spec.ts',
       '**/editor-command-transaction-budget.spec.ts',
+      '**/editor-engineering-fixture.spec.ts',
       '**/editor-deep-link-deferred-catalog.spec.ts',
       '**/editor-draft-publish-check.spec.ts',
       '**/editor-draft-recovery.spec.ts',
