@@ -1,0 +1,56 @@
+name: Isolated Leafer minimap comparison
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/leafer-minimap.yml'
+      - 'web/scripts/bench-leafer-minimap.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  minimap-probe:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read pinned pre-optimization source
+        uses: actions/checkout@v4
+        with:
+          ref: 904fdc1945e512dd51ddc9b57b164dc6f2ae247f
+          path: prior
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.5
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Require identical dependencies and install one browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp web/package-lock.json prior/web/package-lock.json
+          npm install --global npm@10.8.2
+          (cd web && npm ci && npx playwright install --with-deps chromium)
+          ln -s "$PWD/web/node_modules" prior/web/node_modules
+      - name: Alternate 10 independent pairs at 1440 x 900, 120 measurements per arm
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SCADA_LEAFER_BASELINE_WEB="$PWD/prior/web"
+          node --version
+          lscpu | grep -E 'Model name:|^CPU\(s\):'
+          node web/scripts/bench-leafer-minimap.mjs > "$RUNNER_TEMP/pairs.jsonl"
+      - name: Preserve synthetic timings only
+        uses: actions/upload-artifact@v4
+        with:
+          name: leafer-minimap
+          path: |
+            ${{ runner.temp }}/pairs.jsonl
+          if-no-files-found: error
+          retention-days: 7

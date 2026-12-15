@@ -81,6 +81,28 @@ test('常用图元事务及撤销重做不序列化 5000 图元草稿，重载�
  await selectFirst()
  await expect(x).toHaveValue('821')
  const reloadMs=Date.now()-startReload
+ // 5,000 glyphs should not become 10,000 SVG children. Ensure the last
+ // row is actually present as well as the moved first object.
+ await page.getByRole('tab',{name:'鹰眼',exact:true}).click()
+ const mini=page.getByRole('img',{name:'画面鹰眼预览'})
+ await expect(mini.locator('canvas')).toHaveCount(1)
+ const inspect=()=>mini.locator('canvas').evaluate((canvas:HTMLCanvasElement)=>{
+  const {width:w,height:h}=canvas
+  const pixels=canvas.getContext('2d')!.getImageData(0,0,w,h).data
+  function ink(x:number,y:number,r:number,g:number,b:number){
+   const cx=Math.floor(x*w/900),cy=Math.floor(y*h/500)
+   for(let i=cy-1;i<=cy+1;i++)for(let j=cx-1;j<=cx+1;j++){
+    const p=(i*w+j)*4
+    if(pixels[p+3]>=60&&Math.abs(pixels[p]-r)<6&&Math.abs(pixels[p+1]-g)<6&&Math.abs(pixels[p+2]-b)<6)return true
+   }
+   return false
+  }
+  return {last:ink(803,446,36,89,118),moved:ink(824,152,169,8,48),old:ink(11,152,169,8,48)}
+ })
+ await expect.poll(inspect).toEqual({last:true,moved:true,old:false})
+ const elements=await mini.locator('*').count()
+ expect(elements).toBeLessThan(12)
+ console.log('[leafer-minimap]',JSON.stringify({objects:5000,elements}))
  const publish=page.getByRole('button',{name:'发布草稿',exact:true})
  const warnings:string[]=[]
  page.on('dialog',async dialog=>{
