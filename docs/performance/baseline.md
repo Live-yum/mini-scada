@@ -1,5 +1,7 @@
 # 2026-12-15 · Linux 实验室基线
 
+> 后续证据：[226ce4e 混合协议全时窗和十页一小时](../verification/release-226ce4e.md)、[14 档实际发布](../verification/runtime-published-capacity.md)、[Leafer 分层实验](leafer-partitions.md)。以下是历史对照，不把不同版本和环境的结果合并计算。
+
 [分轮数据与 SHA-256](results/2026-12-15-a15aca3-3f440fb-linux.json) · [工作包](../engineering/optimization-roadmap.md) · [候选核验](../verification/release-5160c58.md)
 
 **结论。** 在 5 连接 / 500 点的三轮标准时窗里，健康连接通过本次初筛。间歇超时的 Modbus 连接自身空窗也缩短了，但不能据此承诺每个网关的整轮上界。20,000 与 50,000 点仅测短时功能，部分健康连接超过参考延迟比值。该结果不支持宣布大规模性能达标、升级渲染引擎或发布。

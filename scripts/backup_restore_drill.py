@@ -8,6 +8,7 @@ directory, and verifies the restored copy with SQLite integrity_check and a fres
 server: the same administrator password works, the point exists and the published
 versionscene is readable. No real data, IoTDB or external network is used.
 """
+import contextlib
 import hashlib
 import http.cookiejar
 import json
@@ -114,40 +115,61 @@ def start_server(binary, data, port, log_path):
     env.update({"MINISCADA_DATA": data, "MINISCADA_LISTEN": "127.0.0.1:%d" % port})
     log = open(log_path, "ab")
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-    process = subprocess.Popen([binary], cwd=data, env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
-    client = Client("http://127.0.0.1:%d" % port)
-    for _ in range(100):
-        if process.poll() is not None:
-            raise RuntimeError("server exited before ready: %s" % process.returncode)
-        try:
-            status, payload = client.call("/health/live")
-            if status == 200 and payload.get("data", {}).get("status") == "live":
-                return process, client, log
-        except (OSError, urllib.error.URLError):
-            pass
-        time.sleep(0.1)
-    raise RuntimeError("server did not become ready")
+    process = None
+    try:
+        process = subprocess.Popen([binary], cwd=data, env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
+        client = Client("http://127.0.0.1:%d" % port)
+        for _ in range(100):
+            if process.poll() is not None:
+                raise RuntimeError("server exited before ready: %s" % process.returncode)
+            try:
+                status, payload = client.call("/health/live")
+                if status == 200 and payload.get("data", {}).get("status") == "live":
+                    return process, client, log
+            except (OSError, urllib.error.URLError):
+                pass
+            time.sleep(0.1)
+        raise RuntimeError("server did not become ready")
+    except BaseException:
+        cleanup_server(process, log)
+        raise
+
+
+def cleanup_server(process, log):
+    """For failure paths only: forced termination is never a successful drill."""
+    try:
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+    finally:
+        log.close()
 
 
 def stop_server(process, log):
-    if process.poll() is not None:
-        log.close()
-        return process.returncode
     try:
-        if os.name == "nt":
-            process.send_signal(signal.CTRL_BREAK_EVENT)
-        else:
-            process.send_signal(signal.SIGINT)
-        process.wait(timeout=20)
-    except Exception:
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-    log.close()
-    return process.returncode
+        if process.poll() is not None:
+            raise RuntimeError("server exited before the requested shutdown: %s" % process.returncode)
+        notice = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
+        process.send_signal(notice)
+        code = process.wait(timeout=20)
+        if code != 0:
+            raise RuntimeError("server shutdown failed: %s" % code)
+        return code
+    finally:
+        cleanup_server(process, log)
+
+
+@contextlib.contextmanager
+def checked_server(binary, data, port, log_path, stage):
+    process, client, log = start_server(binary, data, port, log_path)
+    try:
+        yield client
+    finally:
+        results["checks"]["server_exit_" + stage] = stop_server(process, log)
 
 
 def sha256_file(path):
@@ -190,58 +212,55 @@ def main():
 
     port = free_port()
     log_path = os.path.join(root, "server-1.log")
-    process, client, log = start_server(server_bin, data_dir, port, log_path)
-    credentials = {"username": "admin", "password": "synthetic-backup-password-2026"}
-    status, payload = client.call("/auth/setup", credentials)
-    if status != 200:
-        raise RuntimeError("setup failed: %s %s" % (status, payload))
-    status, payload = client.call("/auth/login", credentials)
-    if status != 200:
-        raise RuntimeError("login failed: %s %s" % (status, payload))
-    client.csrf = payload["data"]["csrfToken"]
-    status, payload = client.call("/connections", {"name": "drill-sim", "protocol": "simulator", "options": {}})
-    if status != 200:
-        raise RuntimeError("connection failed: %s %s" % (status, payload))
-    connection = payload["data"]["id"]
-    status, payload = client.call("/points", {"connectionId": connection, "code": "DRILL_POINT", "name": "演练点",
-                                             "source": {"kind": "constant", "value": 7}, "type": "float64",
-                                             "scanMs": 1000, "historyMode": "off", "historyMs": 10000})
-    if status != 200:
-        raise RuntimeError("point failed: %s %s" % (status, payload))
-    status, payload = client.call("/screens", {"name": "演练画面", "slug": "drill-screen", "mode": "editable"})
-    if status != 200:
-        raise RuntimeError("screen failed: %s %s" % (status, payload))
-    screen_id, version = payload["data"]["id"], payload["data"]["version"]
-    png = tiny_png()
-    status, payload = client.upload("/screens/%s/assets" % screen_id, "drill.png", png)
-    if status != 200:
-        raise RuntimeError("asset upload failed: %s %s" % (status, payload))
-    image = payload["data"]
-    if image.get("mime") != "image/png" or image.get("size") != len(png) or len(image.get("hash", "")) != 64:
-        raise RuntimeError("unexpected asset metadata: %s" % image)
-    asset_path = os.path.join(data_dir, "assets", image["hash"][:2], image["hash"])
-    if not os.path.isfile(asset_path) or sha256_file(asset_path) != image["hash"]:
-        raise RuntimeError("uploaded asset file is missing or has a different digest")
-    scene = {"schemaVersion": 1, "canvas": {"width": 320, "height": 180}, "mode": "editable",
-             "layers": [{"id": "main"}],
-             "assets": [{"hash": image["hash"], "mime": image["mime"], "kind": "image"}],
-             "objects": [{"id": "drill-image", "type": "image", "layerId": "main", "z": 0,
-                          "transform": [1, 0, 0, 1, 10, 10],
-                          "geometry": {"assetHash": image["hash"], "width": image["width"], "height": image["height"]},
-                          "style": {}, "bindings": [], "actions": []}]}
-    status, payload = client.call("/screens/%s/draft" % screen_id, {"expectedVersion": version, "scene": scene}, method="PUT")
-    if status != 200:
-        raise RuntimeError("draft failed: %s %s" % (status, payload))
-    status, payload = client.call("/screens/%s/publish" % screen_id, {"expectedVersion": version + 1, "confirmWarnings": True})
-    if status != 200:
-        raise RuntimeError("publish failed: %s %s" % (status, payload))
-    results["checks"]["before_backup"] = {"connection": bool(connection), "point": True, "published": True,
-                                          "asset": image["hash"], "assetSize": image["size"]}
-    step("prepared", port=port, screen=screen_id)
-
-    code = stop_server(process, log)
-    results["checks"]["server_exit_before_backup"] = code
-    step("stopped", exit_code=code)
+    with checked_server(server_bin, data_dir, port, log_path, "before_backup") as client:
+        credentials = {"username": "admin", "password": "synthetic-backup-password-2026"}
+        status, payload = client.call("/auth/setup", credentials)
+        if status != 200:
+            raise RuntimeError("setup failed: %s %s" % (status, payload))
+        status, payload = client.call("/auth/login", credentials)
+        if status != 200:
+            raise RuntimeError("login failed: %s %s" % (status, payload))
+        client.csrf = payload["data"]["csrfToken"]
+        status, payload = client.call("/connections", {"name": "drill-sim", "protocol": "simulator", "options": {}})
+        if status != 200:
+            raise RuntimeError("connection failed: %s %s" % (status, payload))
+        connection = payload["data"]["id"]
+        status, payload = client.call("/points", {"connectionId": connection, "code": "DRILL_POINT", "name": "演练点",
+                                                 "source": {"kind": "constant", "value": 7}, "type": "float64",
+                                                 "scanMs": 1000, "historyMode": "off", "historyMs": 10000})
+        if status != 200:
+            raise RuntimeError("point failed: %s %s" % (status, payload))
+        status, payload = client.call("/screens", {"name": "演练画面", "slug": "drill-screen", "mode": "editable"})
+        if status != 200:
+            raise RuntimeError("screen failed: %s %s" % (status, payload))
+        screen_id, version = payload["data"]["id"], payload["data"]["version"]
+        png = tiny_png()
+        status, payload = client.upload("/screens/%s/assets" % screen_id, "drill.png", png)
+        if status != 200:
+            raise RuntimeError("asset upload failed: %s %s" % (status, payload))
+        image = payload["data"]
+        if image.get("mime") != "image/png" or image.get("size") != len(png) or len(image.get("hash", "")) != 64:
+            raise RuntimeError("unexpected asset metadata: %s" % image)
+        asset_path = os.path.join(data_dir, "assets", image["hash"][:2], image["hash"])
+        if not os.path.isfile(asset_path) or sha256_file(asset_path) != image["hash"]:
+            raise RuntimeError("uploaded asset file is missing or has a different digest")
+        scene = {"schemaVersion": 1, "canvas": {"width": 320, "height": 180}, "mode": "editable",
+                 "layers": [{"id": "main"}],
+                 "assets": [{"hash": image["hash"], "mime": image["mime"], "kind": "image"}],
+                 "objects": [{"id": "drill-image", "type": "image", "layerId": "main", "z": 0,
+                              "transform": [1, 0, 0, 1, 10, 10],
+                              "geometry": {"assetHash": image["hash"], "width": image["width"], "height": image["height"]},
+                              "style": {}, "bindings": [], "actions": []}]}
+        status, payload = client.call("/screens/%s/draft" % screen_id, {"expectedVersion": version, "scene": scene}, method="PUT")
+        if status != 200:
+            raise RuntimeError("draft failed: %s %s" % (status, payload))
+        status, payload = client.call("/screens/%s/publish" % screen_id, {"expectedVersion": version + 1, "confirmWarnings": True})
+        if status != 200:
+            raise RuntimeError("publish failed: %s %s" % (status, payload))
+        results["checks"]["before_backup"] = {"connection": bool(connection), "point": True, "published": True,
+                                              "asset": image["hash"], "assetSize": image["size"]}
+        step("prepared", port=port, screen=screen_id)
+    step("stopped", exit_code=results["checks"]["server_exit_before_backup"])
 
     # Retained import originals are part of the same offline consistency set.
     originals_dir = os.path.join(data_dir, "import-originals")
@@ -271,7 +290,7 @@ def main():
         results["checks"]["archive"]["has_db"] = "config.db" in names
         results["checks"]["archive"]["assetEntries"] = sum(1 for name in names if image["hash"] in name)
         results["checks"]["archive"]["originalEntries"] = sum(1 for name in names if name.startswith("import-originals/"))
-    manifest = json.loads(zipfile.ZipFile(archive).read("manifest.json"))
+        manifest = json.loads(bundle.read("manifest.json"))
     results["checks"]["archive"]["manifest_entries"] = len(manifest.get("entries", []))
     verify = subprocess.run([backup_bin, "backup", "verify", "--archive", archive], capture_output=True, text=True, encoding="utf-8", errors="replace")
     results["checks"]["verify"] = {"exit": verify.returncode, "output": (verify.stdout or verify.stderr).strip()[:300]}
@@ -309,7 +328,7 @@ def main():
         raise RuntimeError("archive verification accepted a modified database")
     step("tampered", rejected=len(results["checks"]["tampered"]))
     restored_db = os.path.join(restore_dir, "config.db")
-    with sqlite3.connect(restored_db) as db:
+    with contextlib.closing(sqlite3.connect(restored_db)) as db:
         integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
         points = db.execute("SELECT count(*) FROM points").fetchone()[0]
         screens = db.execute("SELECT count(*) FROM screens WHERE published_version_id IS NOT NULL").fetchone()[0]
@@ -341,24 +360,22 @@ def main():
         shutil.copytree(restored_originals, os.path.join(data_dir, "import-originals"))
     port2 = free_port()
     log2 = os.path.join(root, "server-2.log")
-    process, client, log = start_server(server_bin, data_dir, port2, log2)
-    status, payload = client.call("/auth/login", credentials)
-    if status != 200:
-        raise RuntimeError("login after restore failed: %s %s" % (status, payload))
-    client.csrf = payload["data"]["csrfToken"]
-    status, payload = client.call("/points?page=1&pageSize=20")
-    if status != 200 or payload["data"]["total"] != 1:
-        raise RuntimeError("points after restore: %s %s" % (status, payload))
-    status, payload = client.call("/screens")
-    published = [s for s in payload["data"]["items"] if s.get("publishedVersionId")]
-    if status != 200 or len(published) != 1:
-        raise RuntimeError("screens after restore: %s %s" % (status, payload))
-    status, payload = client.call("/runtime/%s/scene" % published[0]["slug"])
-    if status != 200:
-        raise RuntimeError("runtime scene after restore: %s %s" % (status, payload))
-    results["checks"]["after_restore"] = {"login": True, "points": 1, "published": 1, "runtimeScene": status}
-    code = stop_server(process, log)
-    results["checks"]["server_exit_after_restore"] = code
+    with checked_server(server_bin, data_dir, port2, log2, "after_restore") as client:
+        status, payload = client.call("/auth/login", credentials)
+        if status != 200:
+            raise RuntimeError("login after restore failed: %s %s" % (status, payload))
+        client.csrf = payload["data"]["csrfToken"]
+        status, payload = client.call("/points?page=1&pageSize=20")
+        if status != 200 or payload["data"]["total"] != 1:
+            raise RuntimeError("points after restore: %s %s" % (status, payload))
+        status, payload = client.call("/screens")
+        published = [s for s in payload["data"]["items"] if s.get("publishedVersionId")]
+        if status != 200 or len(published) != 1:
+            raise RuntimeError("screens after restore: %s %s" % (status, payload))
+        status, payload = client.call("/runtime/%s/scene" % published[0]["slug"])
+        if status != 200:
+            raise RuntimeError("runtime scene after restore: %s %s" % (status, payload))
+        results["checks"]["after_restore"] = {"login": True, "points": 1, "published": 1, "runtimeScene": status}
     results["status"] = "passed"
     step("verified", port=port2)
     return results

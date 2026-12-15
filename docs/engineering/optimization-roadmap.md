@@ -1,8 +1,10 @@
 # Mini SCADA 开源对标优化执行计划
 
+> **2026-12-16 复核：[226ce4e 的 L0–L7 证据与未通过项](../verification/release-226ce4e.md)。** 50 / 20,000 和 100 / 50,000 各两种协议组合共 12 个全时窗作业通过；十页持续 1 小时另验。8 / 24 小时、真实网络、最终依赖风险和现场签署仍缺。当前采用 [Leafer UI 2.3.5 与锁文件更新规则](../verification/leafer-build.md)。下方原始路线与清单保留当时结论，不当作当前发布许可。
+
 > 2026-12-15 · [基线版本 718c29f](https://github.com/Live-yum/mini-scada/tree/718c29fa87cafd6dbeabfca29326bfc6f0b71f9b) · [复验代码 3fa2685](https://github.com/Live-yum/mini-scada/commit/3fa26852ab0e88319cb23ab485321a27875244ae) · 本地只读监控版。
 
-**5 连接 / 500 点已完成轮询三段对照。** 本轮从 `a15aca3` 继续；早期 Windows 与真库记录仍保留在下方，不可混为同一次验收。[Linux 基线及分轮数据](../performance/baseline.md) · [测试策略与七项开源对标](../testing/test-strategy.md) · [候选核验与未完成项](../verification/release-5160c58.md)。下一步优先核实依赖风险，专机复测大规模延迟，补共用网关整轮预算、真库对账与长稳。保留 `leafer-ui@2.3.4`，不因短测更换引擎。
+**早期基线：5 连接 / 500 点已完成轮询三段对照。** 本轮从 `a15aca3` 继续；早期 Windows 与真库记录仍保留在下方，不可混为同一次验收。[Linux 基线及分轮数据](../performance/baseline.md) · [测试策略与七项开源对标](../testing/test-strategy.md) · [候选核验与未完成项](../verification/release-5160c58.md)。下一步优先核实依赖风险，专机复测大规模延迟，补共用网关整轮预算、真库对账与长稳。保留 `leafer-ui@2.3.4`，不因短测更换引擎。
 
 [当前验证结果](#verified) · [M0 基线](#m0) · [M1 采集](#m1) · [M2 与 M5 数据和报警](#m25) · [M3 编辑器](#m3) · [M4 画布](#m4) · [Leafer 选型](#leafer) · [验证命令](#checks) · [M6 发布与回退](#m6)
 
@@ -25,7 +27,7 @@
 每个工作包先复跑已有测试，再为未覆盖的情形补最小复现。已有行为满足预期时，只补缺失测试或文档。修复、性能优化、依赖升级、数据库迁移、场景格式变更分别交付，避免一个回退动作牵连多项能力。
 
 <a id="verified"></a>
-## 当前验证结果
+## 早期验证结果（718c29f / 3fa2685）
 
 **测试修复已通过本机复验。** 下表中的主线自动检查、前端单元测试、原有负载与性能数据对应 `718c29f`。在与 `3fa2685` 对应的工作区重建服务并复跑 Go 全量、格式、静态检查、十页浏览器演练、双浏览器定向回归和真实 IoTDB 集成。详见[本地测试证据](../performance/results/2026-12-15-ms015-iotdb-local.json)以及 [M0-04 起的复验说明](#probe)。
 
@@ -148,7 +150,9 @@ Get-FileHash -Algorithm SHA256 go.sum,web/package-lock.json
 | 重启后读数 2，恢复 Sink | 当前为 `good/2` | 仅一次 `recovered`，引用 A | 按原行 ID 顺序重试，包含 12、终态、2。成功后核对出队计数 |
 | 再查实时和账本，重启服务并查询历史 | 补传不覆盖当前值，服务重启后等新观察 | 原三条记录不重放，重新激活应得到新序号 B | 真库读回按毫秒键比对，补验导出、聚合及重启后的可读性 |
 
-现有集成测试采用本机仿真、顺序双确认和合成 Sink。真实 IoTDB 专项已独立验证，还需在同一组输入上联测 HTTP 并发确认、真库补传、页面像素、持久库重启和长稳。下表列出必须保留的差异。
+更新：[隔离真库与浏览器对账](../verification/iotdb-loopback.md)已分别加入并发确认、真实库停写恢复、进程退出、同毫秒覆盖和批量重放。各用例不能合并宣称为一次生产端到端长稳。
+
+基线集成测试采用本机仿真、顺序双确认和合成 Sink。真实 IoTDB 专项已独立验证，还需在同一组输入上联测 HTTP 并发确认、真库补传、页面像素、持久库重启和长稳。下表列出必须保留的差异。
 
 ### M5　跨层契约与历史可靠性
 
@@ -237,7 +241,9 @@ Get-FileHash -Algorithm SHA256 go.sum,web/package-lock.json
 <a id="leafer"></a>
 ## Leafer UI　保留、升级或替换的决策
 
-本项目的 Leaf 指 [web/package.json](../../web/package.json) 与锁文件中的 `leafer-ui@2.3.4`。运行端在 `SceneCanvas.vue` 动态导入，复用 [sceneCanvas.ts](../../web/src/shared/scene/renderer/sceneCanvas.ts) 的节点、绘制和事件适配。编辑端 [SceneEditor.vue](../../web/src/features/screens/editor/components/SceneEditor.vue) 直接依赖形状、分组、指针、拖动和控制柄。原 3,000 点演练失败已定位至测量条件并修正，不能据此归因于引擎。先检查固定画板、视口过滤和绘制前的数据处理，再用独立绘制对照区分应用层与渲染器成本。
+以下是初始版本的选型记录。当前以[锁文件及构建闸门](../verification/leafer-build.md)为准，[原始 A/B](../performance/leafer-paired.md)与[实际发布矩阵](../verification/runtime-published-capacity.md)分别记录。
+
+当时的 Leaf 指 [web/package.json](../../web/package.json) 与锁文件中的 `leafer-ui@2.3.4`。运行端在 `SceneCanvas.vue` 动态导入，复用 [sceneCanvas.ts](../../web/src/shared/scene/renderer/sceneCanvas.ts) 的节点、绘制和事件适配。编辑端 [SceneEditor.vue](../../web/src/features/screens/editor/components/SceneEditor.vue) 直接依赖形状、分组、指针、拖动和控制柄。原 3,000 点演练失败已定位至测量条件并修正，不能据此归因于引擎。先检查固定画板、视口过滤和绘制前的数据处理，再用独立绘制对照区分应用层与渲染器成本。
 
 | 选择 | 启动条件与实施边界 | 决策标准与退路 |
 | --- | --- | --- |
@@ -410,7 +416,7 @@ $run.perClientMetrics | Select-Object raster,dpr,pointsPainted,painted,p95UpperM
 
 ### 分层检查表
 
-下表是目标安排。当前仅有前后端质量检查和条件触发的 Linux 离线冒烟三个工作流。新增的扫描、夜间性能、扩展 race 和长稳任务需另行落地，在此之前保留人工执行记录。
+下表是最初目标安排。基线时仅有前后端质量检查和条件触发的 Linux 离线冒烟三个工作流。新增的扫描、夜间性能、扩展 race 和长稳任务需另行落地，在此之前保留人工执行记录。
 
 | 层级 | 执行时机 | 证据与阻断条件 |
 | --- | --- | --- |
@@ -445,6 +451,8 @@ $run.perClientMetrics | Select-Object raster,dpr,pointsPainted,painted,p95UpperM
 
 ### 归档与下一轮执行清单
 
+以下复选框是 5160c58 阶段的快照。新证据按版本追加，见[226ce4e 的分层复核](../verification/release-226ce4e.md)。
+
 原始日志、数据库、临时服务、Playwright trace 和大体积压力样本存入本地 `verification/` 或受控 CI 工件。仓库只保留脱敏结果、生成脚本和小型合成夹具。后续产物按需建立，避免将空目录视为完成。
 
 | 交付项 | 位置与责任 |
@@ -470,3 +478,4 @@ $run.perClientMetrics | Select-Object raster,dpr,pointsPainted,painted,p95UpperM
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `718c29f` / `3fa2685` | M0 | 固定像素采样坐标，补齐测试表并等待真库可写 | Windows、仿真点、合成画面与独立 IoTDB | [验证范围](#verified) | [浏览器演练](#probe)，现场长稳待验 | 保留原始失败与各轮复验结果 | 采集负责人启动 M1-01 |
 | `a15aca3` / `5160c58` | M0–M6 实验室核验 | 超时轮转、分页竞态、事件确认、版本边界、回收与清单漏项 | [分轮结果](../performance/baseline.md) | [候选检查与阻断](../verification/release-5160c58.md) | 大档延迟、真库对账、长稳和现场未验完 | 按功能撤销并复跑，先保全事件与队列 | 发布负责人待指定；先处理 L5 |
+| `1b96fce` / `226ce4e` | M1 / M4 / M6 | 补齐混合全时窗、每窗分位数及接收计数 | Linux 隔离协议模拟、真实生产构建 | [12 组、14 档与 1 小时](../verification/release-226ce4e.md) | 非目标机；8 / 24 小时和 L7 未验 | 按检查工作包回退 | 交付负责人复验最终候选，现场签署待办 |
