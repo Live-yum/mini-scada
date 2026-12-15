@@ -1,0 +1,863 @@
+{
+  "baseline": "28bf0461dd0c98071d399561f119bafef1a34668",
+  "environment": {
+    "GOOS": "linux",
+    "GOARCH": "amd64",
+    "Go": "1.23.4",
+    "CPU": "Intel Xeon Platinum 8573C",
+    "GOMAXPROCS": 3
+  },
+  "fixture": "BenchmarkIdleOutboxFlush",
+  "sha256": {
+    "before": "91d1036ee46c3f01f229f589718d5f8bb6eae5a16ee8715c044d389a470aa153",
+    "after": "6d00cff6748111a7a3fce71de7a68839a9dada5b759e5a2f11d7ef126f170705"
+  },
+  "initial": [
+    {
+      "arm": "before",
+      "size": 1,
+      "medians": {
+        "ns": 8383,
+        "bytes": 672,
+        "allocations": 19
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "before",
+          "size": 1,
+          "n": 3000,
+          "ns": 8383,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 2,
+          "arm": "before",
+          "size": 1,
+          "n": 3000,
+          "ns": 8444,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 3,
+          "arm": "before",
+          "size": 1,
+          "n": 3000,
+          "ns": 8206,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 4,
+          "arm": "before",
+          "size": 1,
+          "n": 3000,
+          "ns": 8290,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 5,
+          "arm": "before",
+          "size": 1,
+          "n": 3000,
+          "ns": 12817,
+          "bytes": 672,
+          "allocations": 19
+        }
+      ]
+    },
+    {
+      "arm": "after",
+      "size": 1,
+      "medians": {
+        "ns": 8886,
+        "bytes": 528,
+        "allocations": 17
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "after",
+          "size": 1,
+          "n": 3000,
+          "ns": 8610,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 2,
+          "arm": "after",
+          "size": 1,
+          "n": 3000,
+          "ns": 9395,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 3,
+          "arm": "after",
+          "size": 1,
+          "n": 3000,
+          "ns": 8184,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 4,
+          "arm": "after",
+          "size": 1,
+          "n": 3000,
+          "ns": 8886,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 5,
+          "arm": "after",
+          "size": 1,
+          "n": 3000,
+          "ns": 9206,
+          "bytes": 528,
+          "allocations": 17
+        }
+      ]
+    },
+    {
+      "arm": "before",
+      "size": 500,
+      "medians": {
+        "ns": 36266,
+        "bytes": 74272,
+        "allocations": 21
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "before",
+          "size": 500,
+          "n": 3000,
+          "ns": 53946,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 2,
+          "arm": "before",
+          "size": 500,
+          "n": 3000,
+          "ns": 35052,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 3,
+          "arm": "before",
+          "size": 500,
+          "n": 3000,
+          "ns": 36266,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 4,
+          "arm": "before",
+          "size": 500,
+          "n": 3000,
+          "ns": 36148,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 5,
+          "arm": "before",
+          "size": 500,
+          "n": 3000,
+          "ns": 37187,
+          "bytes": 74272,
+          "allocations": 21
+        }
+      ]
+    },
+    {
+      "arm": "after",
+      "size": 500,
+      "medians": {
+        "ns": 8127,
+        "bytes": 544,
+        "allocations": 19
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "after",
+          "size": 500,
+          "n": 3000,
+          "ns": 8550,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 2,
+          "arm": "after",
+          "size": 500,
+          "n": 3000,
+          "ns": 8943,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 3,
+          "arm": "after",
+          "size": 500,
+          "n": 3000,
+          "ns": 8127,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 4,
+          "arm": "after",
+          "size": 500,
+          "n": 3000,
+          "ns": 7862,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 5,
+          "arm": "after",
+          "size": 500,
+          "n": 3000,
+          "ns": 8083,
+          "bytes": 544,
+          "allocations": 19
+        }
+      ]
+    }
+  ],
+  "confirmation": [
+    {
+      "arm": "before",
+      "size": 1,
+      "medians": {
+        "ns": 8767,
+        "bytes": 672,
+        "allocations": 19
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8484,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 2,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8896,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 3,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 10082,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 4,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8695,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 5,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8672,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 6,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8807,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 7,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8721,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 8,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 9006,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 9,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8668,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 10,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 15006,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 11,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8521,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 12,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 12210,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 13,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 9344,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 14,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8627,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 15,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8847,
+          "bytes": 672,
+          "allocations": 19
+        },
+        {
+          "pair": 16,
+          "arm": "before",
+          "size": 1,
+          "n": 12000,
+          "ns": 8727,
+          "bytes": 672,
+          "allocations": 19
+        }
+      ]
+    },
+    {
+      "arm": "after",
+      "size": 1,
+      "medians": {
+        "ns": 8772.5,
+        "bytes": 528,
+        "allocations": 17
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 9179,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 2,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8895,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 3,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8704,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 4,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 9567,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 5,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8267,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 6,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 14253,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 7,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8304,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 8,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8250,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 9,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 9623,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 10,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8384,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 11,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8503,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 12,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 11505,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 13,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8304,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 14,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8621,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 15,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 8841,
+          "bytes": 528,
+          "allocations": 17
+        },
+        {
+          "pair": 16,
+          "arm": "after",
+          "size": 1,
+          "n": 12000,
+          "ns": 9056,
+          "bytes": 528,
+          "allocations": 17
+        }
+      ]
+    },
+    {
+      "arm": "before",
+      "size": 500,
+      "medians": {
+        "ns": 37061.5,
+        "bytes": 74272,
+        "allocations": 21
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 41720,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 2,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 35338,
+          "bytes": 74273,
+          "allocations": 21
+        },
+        {
+          "pair": 3,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 37817,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 4,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 39857,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 5,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 36091,
+          "bytes": 74273,
+          "allocations": 21
+        },
+        {
+          "pair": 6,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 36947,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 7,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 37581,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 8,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 37176,
+          "bytes": 74273,
+          "allocations": 21
+        },
+        {
+          "pair": 9,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 34497,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 10,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 35527,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 11,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 36756,
+          "bytes": 74273,
+          "allocations": 21
+        },
+        {
+          "pair": 12,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 39620,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 13,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 35711,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 14,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 46499,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 15,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 34803,
+          "bytes": 74272,
+          "allocations": 21
+        },
+        {
+          "pair": 16,
+          "arm": "before",
+          "size": 500,
+          "n": 12000,
+          "ns": 47034,
+          "bytes": 74272,
+          "allocations": 21
+        }
+      ]
+    },
+    {
+      "arm": "after",
+      "size": 500,
+      "medians": {
+        "ns": 8963.5,
+        "bytes": 544,
+        "allocations": 19
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 15740,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 2,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 12019,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 3,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8172,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 4,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8497,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 5,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8981,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 6,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8982,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 7,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8640,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 8,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 12501,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 9,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8915,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 10,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8659,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 11,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 9879,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 12,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8946,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 13,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8313,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 14,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 9060,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 15,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 9436,
+          "bytes": 544,
+          "allocations": 19
+        },
+        {
+          "pair": 16,
+          "arm": "after",
+          "size": 500,
+          "n": 12000,
+          "ns": 8703,
+          "bytes": 544,
+          "allocations": 19
+        }
+      ]
+    }
+  ]
+}

@@ -237,6 +237,9 @@ func (h *EventHub) Run(ctx context.Context) error {
 	timer := time.NewTicker(time.Second)
 	defer timer.Stop()
 	seqs := map[string]eventSequence{}
+	// This single consumer owns the scratch. processBatch copies requests;
+	// no acceptor receives a view into these queue items.
+	var batch []eventItem
 	for {
 		select {
 		case <-ctx.Done():
@@ -246,7 +249,7 @@ func (h *EventHub) Run(ctx context.Context) error {
 				close(item.barrier)
 				continue
 			}
-			batch := []eventItem{item}
+			batch = append(batch[:0], item)
 			var barrier chan struct{}
 		collect:
 			for len(batch) < 256 {
@@ -262,6 +265,7 @@ func (h *EventHub) Run(ctx context.Context) error {
 				}
 			}
 			h.processBatch(ctx, batch, seqs)
+			clear(batch) // release references before a potentially long idle wait
 			if barrier != nil {
 				close(barrier)
 			}
