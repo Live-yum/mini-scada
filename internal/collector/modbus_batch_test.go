@@ -27,6 +27,7 @@ func modbusPoint(address uint16, typ string) modbus.Point {
 }
 
 type modbusTestRequest struct {
+	unit     byte
 	function byte
 	address  uint16
 	quantity uint16
@@ -62,7 +63,7 @@ func fakeModbusServer(t *testing.T, respond func(modbusTestRequest) ([]uint16, b
 					if _, e := io.ReadFull(c, pdu); e != nil {
 						return
 					}
-					req := modbusTestRequest{function: pdu[0]}
+					req := modbusTestRequest{unit: header[6], function: pdu[0]}
 					if len(pdu) >= 5 {
 						req.address = binary.BigEndian.Uint16(pdu[1:3])
 						req.quantity = binary.BigEndian.Uint16(pdu[3:5])
