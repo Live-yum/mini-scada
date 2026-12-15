@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { loadRuntime } from '../helpers/runtime'
 
 test('选区等间距以两端为锚，撤销重做及保存重开保持坐标',async({page})=>{
@@ -647,4 +647,125 @@ for(const pipeTool of ['直角管线','节点管道'] as const)test(pipeTool+'�
  expect(endpoints(runtimeRoute)).toEqual(endpoints(path))
  await page.goto(rt.baseURL+'/view/'+slug)
  await expect(page.locator('canvas').first()).toBeVisible()
+})
+
+// Two separate editors share a login, but neither may silently absorb or
+// overwrite the other tab's draft. Only ports used by the isolated E2E app.
+test('两个标签页并发编辑：中断重试、失去回执与切图都不覆盖草稿', async ({ page }) => {
+  const rt = loadRuntime()
+  const api = async (path: string, method = 'GET', body?: unknown) => {
+    const res = await fetch(rt.baseURL + '/api/v1' + path, {
+      method, headers: { Cookie: 'session=' + rt.session, Origin: rt.baseURL,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': rt.csrf }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const result = await res.json()
+    expect(res.ok, JSON.stringify(result)).toBe(true)
+    return result.data
+  }
+  const screen = await api('/screens', 'POST', {
+    name: '双标签草稿验收', slug: 'two-drafts-' + Date.now(), mode: 'editable',
+  })
+  const path = '/screens/' + screen.id
+  const draft = path + '/draft'
+  await api(draft, 'PUT', { expectedVersion: screen.version, scene: {
+    schemaVersion: 1, mode: 'editable', canvas: { width: 620, height: 440 }, layers: [{ id: 'main' }], assets: [],
+    objects: [{ id: 'draft-label', type: 'text', layerId: 'main', z: 0, transform: [1, 0, 0, 1, 60, 36],
+      geometry: { width: 140, height: 45, text: '双标签' },
+      style: { fill: '#123456', fontSize: 16 }, bindings: [], actions: [] }],
+  } })
+  const baseline = (await api(path)).version
+  const url = rt.baseURL + '/#' + path + '/edit'
+  const endpoint = rt.baseURL + '/api/v1' + draft
+  await page.context().addCookies([{ name: 'session', value: rt.session, domain: '127.0.0.1', path: '/' }])
+  const other = await page.context().newPage()
+  const field = (tab: Page) => tab.locator('[data-editor-key="draft-label:fontSize"]')
+  const state = (tab: Page) => tab.locator('.scada-editor-bar .editor-state')
+  const save = (tab: Page) => tab.getByRole('button', { name: '保存草稿', exact: true })
+  const conflict = (tab: Page) => tab.getByRole('alert').filter({ hasText: '草稿版本已变化' })
+  const edit = async (tab: Page, size: number) => {
+    await field(tab).fill(String(size))
+    await field(tab).blur()
+    await expect(state(tab)).toHaveText('未保存')
+  }
+  const persisted = async (size: number, delta: number) => {
+    const row = await api(path)
+    expect(row.version).toBe(baseline + delta)
+    expect(row.publishedVersionId || '').toBe('')
+    expect((await api(draft)).scene.objects[0].style.fontSize).toBe(size)
+  }
+  const submitted: number[][] = [[], []]
+  try {
+    for (const [index, tab] of [page, other].entries()) {
+      tab.on('request', r => {
+        if (r.method() === 'PUT' && r.url() === endpoint) submitted[index].push(r.postDataJSON().expectedVersion)
+      })
+      await tab.goto(url)
+      await tab.getByRole('checkbox', { name: '自动保存草稿' }).uncheck()
+      await tab.locator('.object-row[title="draft-label"]').click()
+      await expect(field(tab)).toHaveValue('16')
+    }
+    await edit(page, 21)
+    await edit(other, 25)
+    // No request reached the backend. Retry must use the same saved version.
+    await page.route(endpoint, route => route.abort('failed'), { times: 1 })
+    const failed = page.waitForEvent('requestfailed', r => r.method() === 'PUT' && r.url() === endpoint)
+    await save(page).click()
+    await failed
+    await expect(save(page)).toBeEnabled()
+    await expect(state(page)).toHaveText('未保存')
+    await expect(field(page)).toHaveValue('21')
+    await persisted(16, 0)
+    await save(page).click()
+    await expect(state(page)).toHaveText('有草稿')
+    await persisted(21, 1)
+
+    // The second tab holds a real stale snapshot. Dismissing navigation
+    // must leave its unsaved edit available, including the lazy JSON view.
+    const stale = other.waitForResponse(r => r.url() === endpoint && r.request().method() === 'PUT')
+    await save(other).click()
+    expect((await stale).status()).toBe(409)
+    await expect(conflict(other)).toBeVisible()
+    await expect(save(other)).toBeDisabled()
+    const dialog = other.waitForEvent('dialog').then(async d => {
+      const prompt = d.message()
+      await d.dismiss()
+      return prompt
+    })
+    await other.evaluate(() => { location.hash = '/screens' })
+    expect(await dialog).toContain('未保存')
+    await expect(other).toHaveURL(url)
+    await expect(field(other)).toHaveValue('25')
+    await other.getByRole('button', { name: '高级 JSON', exact: true }).click()
+    const raw = other.getByRole('textbox', { name: 'Scene JSON' })
+    await expect(raw).toBeVisible()
+    expect(JSON.parse(await raw.inputValue()).objects[0].style.fontSize).toBe(25)
+    await persisted(21, 1)
+
+    // This time the server committed but the response was lost. Never
+    // optimistically advance expectedVersion or duplicate a successful save.
+    await edit(page, 29)
+    let committed = false
+    await page.route(endpoint, async route => {
+      const response = await route.fetch({ maxRetries: 0 })
+      committed = response.ok()
+      await response.dispose()
+      await route.abort('failed')
+    }, { times: 1 })
+    const lost = page.waitForEvent('requestfailed', r => r.method() === 'PUT' && r.url() === endpoint)
+    await save(page).click()
+    await lost
+    expect(committed).toBe(true)
+    await expect(save(page)).toBeEnabled()
+    await expect(state(page)).toHaveText('未保存')
+    await persisted(29, 2)
+    await save(page).click()
+    await expect(conflict(page)).toBeVisible()
+    await expect(save(page)).toBeDisabled()
+    await expect(field(page)).toHaveValue('29')
+    await persisted(29, 2)
+    expect(submitted).toEqual([[baseline, baseline, baseline + 1, baseline + 1], [baseline]])
+  } finally {
+    await other.close()
+  }
 })
