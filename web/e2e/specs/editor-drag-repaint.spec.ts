@@ -121,7 +121,12 @@ test('多选组合与普通图元整体移动，含锁定对象时不发生部�
   await page.mouse.click(firstAgain.x,firstAgain.y)
   await page.keyboard.down('Shift');await page.mouse.click(locked.x,locked.y);await page.keyboard.up('Shift')
   await expect(page.getByText('已选择 2 个图元', {exact:false})).toBeVisible()
-  await page.mouse.move(firstAgain.x,firstAgain.y);await page.mouse.down();await page.mouse.move(endAgain.x,endAgain.y,{steps:6});await page.mouse.up()
+  const blockedDrag=page.getByText('选中对象包含无法安全移动的图元，未执行拖动')
+  await expect(blockedDrag).toHaveCount(0)
+  await page.mouse.move(firstAgain.x,firstAgain.y);await page.mouse.down()
+  await page.mouse.move(firstAgain.x+1,firstAgain.y+1)
+  await expect(blockedDrag).toHaveCount(0)
+  await page.mouse.move(endAgain.x,endAgain.y,{steps:6});await page.mouse.up()
   await expect(page.getByText('选中对象包含无法安全移动的图元，未执行拖动')).toBeVisible()
   await page.getByRole('button',{name:'保存草稿',exact:true}).click()
   const unchanged=(await api(endpoint+'/draft')).scene.objects

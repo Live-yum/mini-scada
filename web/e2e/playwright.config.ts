@@ -28,6 +28,8 @@ const projects = [
       '**/catalog-parameters.spec.ts',
       '**/editor-align-increment.spec.ts',
       '**/editor-canvas-p1.spec.ts',
+      '**/editor-drag-repaint.spec.ts',
+      '**/inline-canvas-text.spec.ts',
       '**/editor-canvas-settings-field-history.spec.ts',
       '**/editor-clipboard-increment.spec.ts',
       '**/editor-compact-publish-review.spec.ts',
