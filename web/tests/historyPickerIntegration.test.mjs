@@ -13,7 +13,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 const fake={
  'echarts/core':'export function use(){} export function init(){return {setOption(option){globalThis.__historyChart=option},resize(){},dispose(){}}}',
  'echarts/charts':'export const LineChart={}',
- 'echarts/components':'export const GridComponent={},TooltipComponent={},DataZoomComponent={},LegendComponent={}',
+ 'echarts/components':'export const GridComponent={},TooltipComponent={},DataZoomComponent={},LegendComponent={},AxisPointerComponent={}',
  'echarts/renderers':'export const CanvasRenderer={}',
  'api':'export function request(...args){return globalThis.__historyQueryRequest(...args)} export function download(){throw Error("unexpected download")}',
  'picker':`import {h} from 'vue';export default {props:['modelValue','disabled'],emits:['update:modelValue'],render(){return h('button',{type:'button',onClick:()=>this.$emit('update:modelValue',[globalThis.__historySelectedPoint||{id:'a'.repeat(32),code:'OLD',name:'旧测点',type:'float64',archived:true}])},'选择归档测点')}}`,
@@ -64,13 +64,18 @@ test('old history results retain their original point metadata after a new selec
  const host=new Node('root');let fail=false
  globalThis.__historyQueryRequest=async()=>{if(fail)throw Error('历史库不可用');return {items:[{pointId:'a'.repeat(32),samples:[{time:'2026-12-01T01:00:00Z',value:7,quality:'good'}]}],nextCursor:'cursor'}}
  const app=renderer.createApp(History)
+ const assertOldChart=()=>{
+  const chart=globalThis.__historyChart, series=chart.series[0]
+  assert.equal(series.id,'a'.repeat(32))
+  assert.match(chart.tooltip.formatter([{seriesId:series.id,value:[Date.UTC(2026,11,1,1),7]}]), /<strong>OLD<\/strong>/)
+ }
  try{
   app.mount(host);await settle()
   const choose=nodes(host,n=>n.type==='button'&&text(n)==='选择归档测点')[0];choose.props.onClick();await settle()
   const fields=nodes(host,n=>n.type==='input'&&n.props.type==='datetime-local')
   for(const [el,value] of fields.map((el,i)=>[el,i?'2026-12-02T00:00':'2026-12-01T00:00'])){el.value=value;el.listeners.input({target:el})}
   await settle();const form=nodes(host,n=>n.type==='form')[0];form.props.onSubmit({preventDefault(){}});await settle()
-  assert.equal(globalThis.__historyChart.series[0].name,'OLD')
+  assertOldChart()
   const next=nodes(host,n=>n.type==='button'&&text(n).trim()==='下一页')[0]
   assert.equal(next.props.disabled,false)
   // Even with the same point ID, a changed type makes the old cursor unsafe.
@@ -84,6 +89,6 @@ test('old history results retain their original point metadata after a new selec
   fail=true;form.props.onSubmit({preventDefault(){}});await settle()
   assert.match(text(host),/历史库不可用/);assert.match(entries()[0],/OLD/);assert.doesNotMatch(entries()[0],/NEW/)
   nodes(host,n=>n.type==='button'&&text(n).trim()==='趋势曲线')[0].props.onClick();await settle()
-  assert.equal(globalThis.__historyChart.series[0].name,'OLD')
+  assertOldChart()
  }finally{app.unmount();delete globalThis.__historyQueryRequest;delete globalThis.__historySelectedPoint;delete globalThis.__historyChart}
 })

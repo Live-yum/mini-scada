@@ -151,7 +151,12 @@ test.describe('粗指针只读运行', () => {
     const { publish } = syntheticScreens(rt)
     const slug = 'ux-tool-' + info.project.name + '-' + Date.now().toString(36)
     const target = await publish(slug + '-target', [], 390, 844)
-    const source = await publish(slug, [{ id: 'window-control-neighbor', type: 'rect', layerId: 'main',
+    const source = await publish(slug, [
+      // A full-size backplate keeps the runtime content bounds at the
+      // published page origin rather than optimizing to the target rect.
+      { id: 'backplate', type: 'rect', layerId: 'main', transform: [1, 0, 0, 1, 0, 0],
+        geometry: { width: 390, height: 844 }, style: { fill: '#ffffff' }, bindings: [], actions: [] },
+      { id: 'window-control-neighbor', type: 'rect', layerId: 'main',
       transform: [1, 0, 0, 1, 255, 705], geometry: { width: 70, height: 70 }, style: { fill: '#1565c0' }, bindings: [],
       actions: [{ type: 'navigate', trigger: 'click', targetScreenId: target.id }] }], 390, 844)
     const navigation: string[] = []
@@ -167,14 +172,20 @@ test.describe('粗指针只读运行', () => {
     const canvasHost = viewer.locator('.viewer .canvas').first()
     const canvas = canvasHost.locator('canvas').first()
     await expect(canvas).toBeVisible()
-    const pixel = () => canvas.evaluate((node: HTMLCanvasElement) => {
-      const view = node.getBoundingClientRect()
+    // Map the page's published coordinates into the actual, potentially
+    // windowed Leafer raster. A rect can be translated within this host.
+    const readWorld = [[286, 741], [8, 8]] as const
+    const pixel = () => canvas.evaluate((node: HTMLCanvasElement, points) => {
+      const raster = node.getBoundingClientRect()
       const drawing = node.closest('.canvas')!.getBoundingClientRect()
-      const read = (x: number, y: number) => [...node.getContext('2d')!.getImageData(
-        Math.floor((drawing.x + x - view.x) * node.width / view.width),
-        Math.floor((drawing.y + y - view.y) * node.height / view.height), 1, 1).data]
-      return [read(286, 741), read(8, 8)]
-    })
+      const context = node.getContext('2d')!
+      return points.map(([x, y]) => {
+        const px = Math.floor((drawing.x + (x / 390) * drawing.width - raster.x) * node.width / raster.width)
+        const py = Math.floor((drawing.y + (y / 844) * drawing.height - raster.y) * node.height / raster.height)
+        return px >= 0 && px < node.width && py >= 0 && py < node.height
+          ? [...context.getImageData(px, py, 1, 1).data] : null
+      })
+    }, readWorld)
     await expect.poll(pixel).toEqual([[21, 101, 192, 255], [255, 255, 255, 255]])
     await expect(overlay).toHaveCSS('opacity', '1')
     await expect(overlay).toHaveCSS('transition-duration', '0s')
@@ -203,7 +214,7 @@ test.describe('粗指针只读运行', () => {
     expect(navigation).toEqual([])
     const drawing = (await canvasHost.boundingBox())!
     const control = (await overlay.boundingBox())!
-    const hit = { x: drawing.x + 286, y: drawing.y + 741 }
+    const hit = { x: drawing.x + drawing.width * 286 / 390, y: drawing.y + drawing.height * 741 / 844 }
     expect(hit.y).toBeLessThan(control.y - 8)
     const padding = { x: control.x + 2, y: control.y + control.height / 2 }
     expect(await page.evaluate((points) => points.map(({ x, y }) =>

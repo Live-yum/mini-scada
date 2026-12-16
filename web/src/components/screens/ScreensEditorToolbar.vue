@@ -89,7 +89,9 @@ const importFile = () => emit('import')
 .editor-state span{white-space:nowrap}
 .editor-actions,.editor-action-strip{display:flex;align-items:center;gap:var(--ui-space-1);min-width:0}
 .editor-actions{margin-inline-start:auto;max-inline-size:100%}
-.editor-action-strip{overflow-x:auto;overscroll-behavior-inline:contain}
+/* Contain the absolutely positioned accessible names inside the scroller;
+   otherwise their static positions can extend the page past the strip. */
+.editor-action-strip{position:relative;overflow-x:auto;overscroll-behavior-inline:contain}
 .editor-actions button.outline{inline-size:32px;block-size:32px;flex:none;display:grid;place-items:center;padding:0;color:var(--ui-chrome);border:0;background:transparent}
 .editor-actions button svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .editor-actions button:hover:not(:disabled){background:var(--ui-glaze)}
@@ -116,7 +118,7 @@ const importFile = () => emit('import')
 }
 @media(max-width:740px){
  .scada-editor-bar{gap:var(--ui-space-1);padding-block:var(--ui-space-1)}
- .editor-actions{inline-size:100%;margin:0;gap:var(--ui-space-2)}
+ .editor-actions{display:grid;grid-template-columns:max-content minmax(0,1fr);inline-size:100%;margin:0;gap:var(--ui-space-2)}
  .editor-doc-tabs:not(.docked){max-width:65vw}
 }
 .editor-doc-tabs.docked{height:32px;max-width:100%;padding:0;gap:0;scrollbar-width:thin}

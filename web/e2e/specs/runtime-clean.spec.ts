@@ -29,8 +29,14 @@ async function open(page:Page,drawing:Published){
  await expect(page.getByRole('img',{name:'组态画面'}).locator('canvas').first()).toBeVisible()
  await expect(page.locator('.runtime-notices')).toHaveCount(0)
  await expect(page.locator('.runtime-shortcuts')).toHaveCount(0)
- await expect(page.locator('.view-controls')).toHaveCSS('opacity','0')
- await expect(page.locator('.view-controls')).toHaveCSS('pointer-events','none')
+ const touchVisible=await page.evaluate(()=>matchMedia('(pointer:coarse),(hover:none)').matches)
+ const controls=page.locator('.view-controls')
+ const toggle=controls.getByRole('button',{name:'视图工具',exact:true})
+ await expect(controls).toHaveCSS('opacity',touchVisible?'1':'0')
+ await expect(controls).toHaveCSS('pointer-events','none')
+ await expect(toggle).toHaveCSS('pointer-events',touchVisible?'auto':'none')
+ await expect(toggle).toHaveAttribute('aria-expanded','false')
+ await expect(controls.getByRole('button')).toHaveCount(1)
 }
 async function rejectToken(page:Page,drawing:Published){
  const exchange=page.waitForResponse(response=>response.url().endsWith(`/api/v1/runtime/${drawing.slug}/exchange`)&&response.request().method()==='POST')
