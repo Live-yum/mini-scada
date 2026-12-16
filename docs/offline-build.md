@@ -30,7 +30,9 @@ pwsh -NoProfile -File ./scripts/build-offline.ps1 -OutputDirectory D:\builds\min
 
 ## 产物及核验
 
-每种平台目录分别包含 `mini-scada` 服务与统一维护命令 `mini-scada-scadactl`（`backup`/`assets`/`outbox`/`retention`/`imports`/`mgp`/`mgp-ht-export` 子命令，替代此前独立的 backup/outboxctl/retentionctl/assetsctl/importctl/mgpconvert 程序）；Windows 文件带 `.exe`。`manifest.json` 标记每项仅完成编译，`SHA256SUMS` 记录各二进制的 SHA-256。只有脚本成功退出、`BUILD_INCOMPLETE.txt` 已移除，且清单和摘要文件存在时才可视为构建完成；缺少任一条件都不能使用该目录作为完整构建。
+已有生产前端构建物时，`scripts/package_release.ps1 -SkipWeb -GOOS <目标系统> -GOARCH <目标架构>` 另行生成单平台候选目录。保留服务文件名 `mini-scada-server`，并附 `mini-scada-scadactl`，Windows 两者均带 `.exe`。`release-manifest.json` 列出两个命令和全部随包说明／许可（含根 `LICENSE`）的字节数及 SHA-256；不自列摘要。该脚本不安装服务、不发布、不签名，也不代替下面的干净缓存离线构建。构建机须自行限制联网并准备依赖；每次为候选指定新的版本名和独立输出目录，不把已安装目录或回退副本作为输出。
+
+`build-offline.ps1` 的每种平台目录分别包含 `mini-scada` 服务与统一维护命令 `mini-scada-scadactl`（`backup`/`assets`/`outbox`/`retention`/`imports`/`mgp`/`mgp-ht-export` 子命令，替代此前独立的 backup/outboxctl/retentionctl/assetsctl/importctl/mgpconvert 程序）；Windows 文件带 `.exe`。`manifest.json` 标记每项仅完成编译，`SHA256SUMS` 记录各二进制的 SHA-256。只有脚本成功退出、`BUILD_INCOMPLETE.txt` 已移除，且清单和摘要文件存在时才可视为构建完成；缺少任一条件都不能使用该目录作为完整构建。
 
 Windows 校验示例：
 
