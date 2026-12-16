@@ -85,7 +85,10 @@ const importFile = () => emit('import')
 .editor-doc-tab > button[role=tab]{border:0;background:transparent;padding:3px 7px;color:var(--ui-chrome-sub);font-size:12px;white-space:nowrap}
 .editor-doc-tab.active > button[role=tab]{color:var(--c-primary-active);font-weight:600}
 .editor-doc-tab .doc-close{border:0;background:transparent;color:var(--ui-chrome-sub);padding:0 5px;font-size:13px;line-height:1}
-.editor-doc-tab .doc-close:hover{color:var(--c-bad)}.scada-editor-bar{height:52px;min-height:52px;padding:0 16px;gap:8px;background:var(--c-top-2);flex-wrap:nowrap}
+.editor-doc-tab.active .doc-close{color:var(--c-text-2)}
+.editor-doc-tab .doc-close:hover:not(:disabled){color:var(--c-bad);background:var(--c-bad-soft)}
+.editor-doc-tab .doc-close:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.scada-editor-bar{height:52px;min-height:52px;padding:0 16px;gap:8px;background:var(--c-top-2);flex-wrap:nowrap}
 .editor-back{padding:0;width:28px;flex:none}.editor-back svg{width:28px;height:28px}
 .editor-label{font-size:16px;font-weight:400;margin-right:16px}
 .editor-actions{flex-wrap:nowrap;gap:6px}
@@ -103,7 +106,9 @@ const importFile = () => emit('import')
 .docked .editor-doc-tab{height:100%;border:0;border-radius:0;background:var(--c-panel-2)}
 .docked .editor-doc-tab button[role=tab]{color:var(--c-text);max-width:210px;overflow:hidden;text-overflow:ellipsis}
 .docked .editor-doc-tab.active{background:var(--c-primary)}
+.docked .editor-doc-tab:not(.active) .doc-close{color:var(--c-text-2)}
 .docked .editor-doc-tab.active button{color:var(--ui-on-accent)}
+.docked .editor-doc-tab .doc-close:hover:not(:disabled){color:var(--c-bad)}
 .doc-menu-button{margin-left:auto}
 #doc-menu{inset:50px 12px auto auto;margin:0;border:1px solid var(--c-line);padding:4px;max-height:60vh;max-width:70vw}
 #doc-menu button{display:block;text-align:left;width:100%;padding:7px 12px;background:var(--c-panel);border:0}

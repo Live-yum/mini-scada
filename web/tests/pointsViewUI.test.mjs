@@ -1,5 +1,5 @@
 import {vueModuleURL} from './helpers/vueModuleURL.mjs'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {dirname,resolve} from 'node:path'
@@ -15,6 +15,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 class Node{
   constructor(type){this.type=type;this.tagName=String(type).toUpperCase();this.children=[];this.parent=null;this.text='';this.props={};this.style={};this.value='';this.listeners={}}
   get options(){return this.children.filter(child=>child.type==='option')}
+  getRootNode(){return this.parent?.getRootNode()||this}
   addEventListener(key,handler){(this.listeners[key]??=[]).push(handler)}
   removeEventListener(){}
   setAttribute(){}
@@ -162,7 +163,10 @@ test('batch toolbar submits point ids/versions with deviceLabel and supports cle
   }
 })
 
-test('create point drawer submits deviceLabel together with the new point', async () => {
+test('create point dialog submits deviceLabel through its native form', async () => {
+  // Vue's native input directive checks the DOM root classes when patching values.
+  vi.stubGlobal('Document',class {})
+  vi.stubGlobal('ShadowRoot',class {})
   const creates=[]
   globalThis.__pointsRequest=(path,method,body)=>{
     if(path.startsWith('/connections?'))return Promise.resolve(page([conn('c1','连接A')],{total:1}))
@@ -176,10 +180,12 @@ test('create point drawer submits deviceLabel together with the new point', asyn
     await settle()
     click(button(view.host,'新增测点'))
     await settle()
-    const drawer=nodes(view.host).find(node=>node.type==='aside'&&String(node.props.class||'').includes('drawer'))
-    assert.ok(drawer,'expected create drawer')
+    const modal=nodes(view.host).find(node=>node.type==='dialog'&&node.props['aria-label']==='新增测点')
+    assert.ok(modal,'expected labeled create dialog')
+    const form=nodes(modal).find(node=>node.type==='form')
+    assert.ok(form,'expected native create form')
     const field=(fragment)=>{
-      const label=nodes(drawer).find(node=>node.type==='label'&&text(node).includes(fragment))
+      const label=nodes(form).find(node=>node.type==='label'&&text(node).includes(fragment))
       assert.ok(label,'expected label '+fragment)
       return nodes(label).find(node=>node.type==='input'||node.type==='select')
     }
@@ -189,7 +195,8 @@ test('create point drawer submits deviceLabel together with the new point', asyn
     fireInput(field('测点名称'),'新测点')
     fireInput(field('设备标签'),'TI-100')
     await settle()
-    click(button(view.host,'创建测点'))
+    assert.equal(button(form,'创建测点')?.props.type,'submit')
+    await form.props.onSubmit({preventDefault(){}})
     await settle()
     assert.equal(creates.length,1)
     assert.equal(creates[0].code,'PT-NEW')
@@ -197,7 +204,7 @@ test('create point drawer submits deviceLabel together with the new point', asyn
     assert.equal(creates[0].connectionId,'c1')
     assert.equal(creates[0].deviceLabel,'TI-100')
     assert.ok(String(creates[0].source?.kind)==='constant','simulator source is built as before')
-  }finally{view.close()}
+  }finally{view.close();vi.unstubAllGlobals()}
 })
 
 test('changing the device scope aborts the old page and rejects a late result even if the API ignores abort',async()=>{

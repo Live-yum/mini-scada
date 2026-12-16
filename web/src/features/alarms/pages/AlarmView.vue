@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatInZone } from '../../../shared/time/time'
+import { configuredTimeZone } from '../../../shared/time/timeZone'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AlarmPointContext from './AlarmPointContext.vue'
 import ActiveAlarmsOverview from './ActiveAlarmsOverview.vue'
@@ -59,9 +61,8 @@ const errorMessage = (err: unknown) => err instanceof Error ? err.message : '请
 const health = (c: Comparator) => c === 'stale' || c === 'mqtt_link' || c === 'modbus_tcp_link' || c === 'opcua_link'
 const allowed = (point: Point) => !point.archived && (health(comparator.value) || (comparator.value === 'boolean' ? point.type === 'bool' : ['int32', 'float32', 'float64'].includes(point.type)))
 const rowText = (r: Rule) => health(r.comparator) ? labels[r.comparator] : labels[r.comparator] + ' ' + (r.comparator === 'boolean' ? (r.target ? '真' : '假') : String(r.threshold))
-const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' })
 const bySequence = (a: AlarmEvent, b: AlarmEvent) => a.sequence.length - b.sequence.length || a.sequence.localeCompare(b.sequence)
-const eventDate = (iso: string) => { const v = new Date(iso); return Number.isFinite(v.valueOf()) ? dateFormat.format(v) : '—' }
+const eventDate = (iso: string) => formatInZone(iso, configuredTimeZone.value)
 
 async function loadRules(append = false) {
   ruleRequest?.abort()

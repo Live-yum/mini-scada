@@ -139,6 +139,9 @@ export function checkFrontendBoundaries(root = webRoot) {
     } else if (isAuthoring(source)) {
       rule = 'authoring-to-runtime'
       forbidden = isRuntime
+    } else if (inside(source, 'features/connections')) {
+      rule = 'connections-to-published-runtime'
+      forbidden = isRuntime
     } else if (isRenderer(source)) {
       rule = 'renderer-to-workspace'
       forbidden = file => isFeature(file) || isAuthoring(file) || isApp(file)

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatInZone } from '../../../shared/time/time'
+import { configuredTimeZone } from '../../../shared/time/timeZone'
 import {onBeforeUnmount,ref} from 'vue'
 import {request} from '../../../shared/api/client'
 import {alarmSeverityLabel,type AlarmSeverity} from '../../../shared/presentation/alarmSeverity'
@@ -8,13 +10,9 @@ import type {ActiveAlarmRow} from './activeAlarmOverview'
 const emit=defineEmits<{inspect:[row:ActiveAlarmRow]}>()
 const opened=ref(false),busy=ref(false),error=ref(''),cursor=ref('')
 const severity=ref<AlarmSeverity|''>(''),ack=ref(''),rows=ref<ActiveAlarmRow[]>([])
-const date=new Intl.DateTimeFormat('zh-CN',{dateStyle:'short',timeStyle:'medium'})
 let requestHandle:AbortController|undefined
 onBeforeUnmount(()=>requestHandle?.abort())
-function local(iso:string){
-  const x=new Date(iso)
-  return Number.isFinite(x.valueOf())?date.format(x):'—'
-}
+const eventDate=(iso:string)=>formatInZone(iso,configuredTimeZone.value)
 async function load(append=false){
   requestHandle?.abort()
   const c=requestHandle=new AbortController()
@@ -60,7 +58,7 @@ function toggle(e:Event){
             <tr v-for="row in rows" :key="row.ruleId">
               <td><span class="severity" :data-severity="row.severity">{{alarmSeverityLabel(row.severity)}}</span></td>
               <td>{{row.pointCode}} · {{row.pointName}}{{row.pointArchived?'（点位已归档）':''}}</td>
-              <td>{{local(row.activatedAt)}}</td>
+              <td>{{eventDate(row.activatedAt)}}</td>
               <td>{{row.acknowledged?'已确认，仍在报警':'待确认'}}</td>
               <td><button class="text-button" type="button" @click="emit('inspect',row)">查看事件</button></td>
             </tr>

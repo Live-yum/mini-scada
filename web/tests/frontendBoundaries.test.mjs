@@ -61,6 +61,18 @@ describe('frontend workspace boundaries', () => {
     expect(problems.join('\n')).toContain('[runtime-to-authoring] @/components/screens/ScreenEditor.vue')
   })
 
+  it('keeps connection administration off published runtime modules, including through helpers', () => {
+    const paths={
+      'features/connections/Page.ts': "import './state'",
+      'features/connections/state.ts': "export * from '../runtime/request'",
+      'features/runtime/request.ts': "export * from '@/shared/api/requestGate'",
+      'shared/api/requestGate.ts': 'export const gate = 1',
+    }
+    expect(fixture(paths).join('\n')).toContain('[connections-to-published-runtime] ./state -> features/connections/state.ts -> features/runtime/request.ts')
+    paths['features/connections/state.ts']="export * from '@/shared/api/requestGate'"
+    expect(fixture(paths)).toEqual([])
+  })
+
   it('rejects a static router transitively loaded by the shared entrypoint', () => {
     const problems = fixture({
       'main.ts': "import App from './app/App.vue'",
