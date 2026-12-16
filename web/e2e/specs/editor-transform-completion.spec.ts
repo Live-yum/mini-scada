@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test'
 import {loadRuntime} from '../helpers/runtime'
 
-test('数据转换：函数外观、Tab 补全、直接选择规则、重新打开及运行像素',async({page})=>{
+test('数据转换：Tab 补全和缩进、规则直选、重新打开及运行像素',async({page})=>{
  const rt=loadRuntime()
  const api=async(path:string,method='GET',body?:unknown)=>{
   const response=await fetch(rt.baseURL+'/api/v1'+path,{method,headers:{Cookie:'session='+rt.session,Origin:rt.baseURL,
@@ -66,12 +66,24 @@ test('数据转换：函数外观、Tab 补全、直接选择规则、重新打�
  await expect(code).toHaveText('return value')
  await expect(code).toBeFocused()
  await expect(modal.getByRole('listbox')).toHaveCount(0)
+ const currentLine=code.locator('.cm-line').first()
+ await page.keyboard.press('Tab')
+ await expect.poll(()=>currentLine.textContent()).toBe('  return value')
+ await expect(code).toBeFocused()
+ await page.keyboard.press('Shift+Tab')
+ await expect.poll(()=>currentLine.textContent()).toBe('return value')
+ await expect(code).toBeFocused()
+
+ await page.keyboard.press('Escape')
+ await expect(modal).toBeVisible()
  await page.keyboard.press('Tab')
  await expect(rule).toBeFocused()
  await page.keyboard.press('Shift+Tab')
  await expect(code).toBeFocused()
+ await page.keyboard.press('Escape')
  await page.keyboard.press('Shift+Tab')
  await expect(modal.getByRole('button',{name:'数据转换',exact:true})).toBeFocused()
+ await expect.poll(()=>currentLine.textContent()).toBe('return value')
 
  await replace('return val')
  await expect(valueOption).toHaveAttribute('aria-selected','true')
@@ -112,6 +124,9 @@ test('数据转换：函数外观、Tab 补全、直接选择规则、重新打�
  await expect(modal.getByLabel('小数位数')).toHaveValue('3')
  await expect(modal.locator('.text-preview strong')).toHaveText(/^40[1-7]\.000$/)
  await code.focus()
+ await page.keyboard.press('Escape')
+ await page.keyboard.press('Tab')
+ await expect(rule).toBeFocused()
  await page.keyboard.press('Escape')
  await expect(modal).toHaveCount(0)
  await expect(bindingButton).toBeFocused()

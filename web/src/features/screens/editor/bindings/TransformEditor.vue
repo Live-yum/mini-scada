@@ -2,8 +2,8 @@
 import {onMounted,onBeforeUnmount,ref,useId,watch} from 'vue'
 import {Compartment,EditorState,Prec,Transaction} from '@codemirror/state'
 import {EditorView,keymap,highlightActiveLine,lineNumbers} from '@codemirror/view'
-import {history,historyKeymap,defaultKeymap} from '@codemirror/commands'
-import {acceptCompletion,autocompletion,completionKeymap,snippetKeymap} from '@codemirror/autocomplete'
+import {history,historyKeymap,defaultKeymap,indentWithTab,temporarilySetTabFocusMode} from '@codemirror/commands'
+import {acceptCompletion,autocompletion,closeCompletion,completionKeymap,snippetKeymap} from '@codemirror/autocomplete'
 import {setDiagnostics} from '@codemirror/lint'
 import {javascript} from '@codemirror/lang-javascript'
 import {syntaxHighlighting,HighlightStyle} from '@codemirror/language'
@@ -45,10 +45,15 @@ onMounted(()=>{
   // The popup is local and its options are synchronous. Once shown, Enter
   // must accept the selection even when the user presses it immediately.
   javascript(),history(),lineNumbers(),autocompletion({override:[completeTransform],defaultKeymap:false,interactionDelay:0}),
-  // acceptCompletion returns false if there is no selectable hint. Leave Tab
-  // and Shift-Tab to native focus navigation in that case, even in snippets.
-  snippetKeymap.of([]),Prec.high(keymap.of([{key:'Tab',run:acceptCompletion},...completionKeymap])),
-  keymap.of([...defaultKeymap,...historyKeymap]),
+  // Try completion before indentation. Escape closes even a pending hint and
+  // always arms temporary tab-focus mode without closing the surrounding modal.
+  snippetKeymap.of([]),
+  Prec.high(keymap.of([
+   {key:'Tab',run:acceptCompletion},
+   {key:'Escape',run:editor=>{closeCompletion(editor);return temporarilySetTabFocusMode(editor)}},
+   ...completionKeymap.filter(binding=>binding.key!=='Escape'),
+  ])),
+  keymap.of([indentWithTab,...defaultKeymap,...historyKeymap]),
   highlightActiveLine(),syntaxHighlighting(syntax),theme,
   editable.of(editability()),EditorView.lineWrapping,
   EditorView.contentAttributes.of(()=>({
@@ -69,7 +74,7 @@ onBeforeUnmount(()=>view?.destroy())
 </script>
 <template>
  <div class="script">
-  <p :id="hintId" class="visually-hidden">只编辑函数体，用 return 返回结果。输入前缀或按 Ctrl+空格查看提示，方向键选择，Tab 或 Enter 接受。</p>
+  <p :id="hintId" class="visually-hidden">只编辑函数体，用 return 返回结果。输入前缀或按 Ctrl+空格查看提示，方向键选择，Tab 或 Enter 接受。没有提示时 Tab 缩进，Shift+Tab 反缩进。按 Esc 后再按 Tab 或 Shift+Tab 移出编辑器。</p>
   <!-- The frame is display-only: only the body is saved and interpreted. -->
   <pre class="signature"><i>/**
  * @param {any} value - 测点值
@@ -79,7 +84,9 @@ onBeforeUnmount(()=>view?.destroy())
  */</i>
 <b>function</b> (value, quality, timestamp, data) {</pre>
   <div ref="host" class="body"></div>
-  <pre class="signature" aria-hidden="true">}</pre>
+  <div class="script-footer" aria-hidden="true">
+   <pre class="signature">}</pre><span><kbd>Tab</kbd> 补全或缩进；<kbd>Esc</kbd> 后按 <kbd>Tab</kbd> 离开</span>
+  </div>
   <p v-if="error" :id="errorId" class="status error" role="alert">{{error.message}}</p>
  </div>
 </template>
@@ -88,6 +95,9 @@ onBeforeUnmount(()=>view?.destroy())
 .signature{font:14px/22px Consolas,monospace;padding:5px 8px;margin:0;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 .signature i{color:var(--c-ok)}
 .signature b{font-weight:400;color:var(--c-primary)}
+.script-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-right:8px;gap:0 8px}
+.script-footer span{font-size:11px;color:var(--c-text-2);padding:3px 0}
+.script-footer kbd{font:inherit;border:1px solid var(--c-line);border-radius:3px;padding:0 2px}
 .status{padding:8px 12px;border-top:1px solid var(--c-line-light);margin:0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 .body{border-block:1px solid var(--c-line);font:14px/22px Consolas,monospace}
 .body :deep(.cm-editor){min-height:100px;max-height:160px;font:inherit}
