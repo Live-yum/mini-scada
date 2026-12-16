@@ -2,7 +2,8 @@
 //
 // 页面刻意保持 Vue 状态很薄：URL/查询构造、分页算术、请求代际守卫与样本归属/失效规则
 // 都放在这里，普通 Node 测试无需浏览器即可覆盖这些回归。
-import { createRuntimeRequestGate, type RuntimeRequestGate } from '../runtime/runtimeRequests'
+import { createRequestGate } from '../../shared/api/requestGate'
+export { createRequestGate }
 
 export const CONNECTIONS_PAGE_SIZE = 50
 export const POINTS_PAGE_SIZE = 50
@@ -70,7 +71,6 @@ export function pageInfo(total: number, page: number, pageSize: number): PageInf
 }
 
 // 更新的选择/请求使上一个失效并中止；current() 同时拒绝忽略 AbortSignal 的迟到完成。
-export const createRequestGate: () => RuntimeRequestGate = createRuntimeRequestGate
 
 export function isAbortError(error: unknown): boolean {
   return Boolean(error && typeof error === 'object' && (error as { name?: unknown }).name === 'AbortError')

@@ -223,6 +223,10 @@
 :root[data-ui-theme] .el-radio__input.is-checked .el-radio__inner::after { background-color: var(--ui-on-accent); }
 :root[data-ui-theme] .el-checkbox__input.is-checked .el-checkbox__inner::after { border-color: var(--ui-on-accent); }
 :root[data-ui-theme] .el-date-table td.current:not(.disabled) .el-date-table-cell__text { color: var(--ui-on-accent); }
+:root[data-ui-theme] .el-pagination.is-background .el-pager li.is-active:not(.is-disabled) { color: var(--ui-on-accent); }
+:root[data-ui-theme] .el-pagination.is-background .el-pager li.is-active:not(.is-disabled):focus-visible {
+  outline: 2px solid var(--ui-on-accent); outline-offset: -3px;
+}
 :root[data-ui-theme] .el-empty { --el-empty-fill-color-0: var(--c-panel); --el-empty-fill-color-1: var(--c-panel-2);
   --el-empty-fill-color-2: var(--c-fill); --el-empty-fill-color-3: var(--c-line-light); --el-empty-fill-color-4: var(--c-fill);
   --el-empty-fill-color-5: var(--c-line); --el-empty-fill-color-6: var(--c-line-light); --el-empty-fill-color-7: var(--c-line);

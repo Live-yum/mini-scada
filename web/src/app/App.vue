@@ -12,6 +12,8 @@ import LoginArtwork from '../components/LoginArtwork.vue'
 const route = useRoute()
 const initialized = ref(true), authenticated = ref(false), user = ref(''), loading = ref(true), busy = ref(false), error = ref('')
 const authTransition = ref(false)
+const bootError = ref('')
+let bootInFlight = false
 const login = reactive({ username: '', password: '', confirm: '' })
 const current = computed(() => resolveNav(route.path))
 const fullscreen = computed(() => route.meta.fullscreen === true)
@@ -36,18 +38,28 @@ function closeAccountMenu() { document.getElementById('account-menu')?.hidePopov
 
 function msg(e: unknown) { error.value = e instanceof Error ? e.message : '请求失败' }
 async function boot() {
+  if (bootInFlight) return
+  bootInFlight = true
+  bootError.value = ''
   loading.value = true
   try {
     const me = await request<{ initialized: boolean; authenticated: boolean; username?: string }>('/auth/me')
     initialized.value = me.initialized
-    authenticated.value = me.authenticated
-    user.value = me.username || ''
     if (me.authenticated) {
-      setCsrf((await request<{ csrfToken: string }>('/auth/csrf')).csrfToken)
-      // 时区来自服务端设置；登录后读取一次，失败时全局回退 UTC（与服务端默认一致）。
+      const session = await request<{ csrfToken: string }>('/auth/csrf')
+      if (typeof session.csrfToken !== 'string' || !session.csrfToken) throw Error('会话校验信息无效')
+      setCsrf(session.csrfToken)
+      // Don't expose a writable editor until its existing session is ready.
       void loadConfiguredTimeZone()
-    }
-  } catch (e) { msg(e) } finally { loading.value = false }
+    } else setCsrf('')
+    user.value = me.username || ''
+    authenticated.value = me.authenticated
+  } catch (e) {
+    setCsrf('')
+    authenticated.value = false
+    user.value = ''
+    bootError.value = e instanceof Error ? e.message : '请求失败'
+  } finally { loading.value = false; bootInFlight = false }
 }
 async function authenticate() {
   error.value = ''
@@ -83,6 +95,13 @@ onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewpo
 
 <template>
   <div v-if="loading" class="boot-screen" role="status">正在连接服务…</div>
+  <div v-else-if="bootError" class="boot-screen">
+    <section class="boot-retry" aria-label="会话恢复失败">
+      <h1>无法进入工作台</h1>
+      <p role="alert">{{bootError}}</p>
+      <button type="button" class="primary" @click="boot">重试连接</button>
+    </section>
+  </div>
   <div v-else-if="!authenticated" class="auth-shell">
     <AppearancePicker position="login" />
     <div class="auth-art">
@@ -183,3 +202,7 @@ onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewpo
     </div>
   </div>
 </template>
+
+<style scoped>
+.boot-retry { padding:24px;max-width:32rem;text-align:center; }
+</style>

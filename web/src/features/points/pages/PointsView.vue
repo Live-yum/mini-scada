@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { request, type Connection, type DeviceLabel, type Page, type Point } from '../../../shared/api/client'
 import {channelQuery,channelReturnLink,workspaceID,type ChannelReturn} from '../../connections/connectionWorkspace'
 import SimulatedPoints from '../../connections/components/SimulatedPoints.vue'
 import RecordEditor from '../components/RecordEditor.vue'
+import AppModal from '../../../components/ui/AppModal.vue'
 
 const props=defineProps<{channelContext?:ChannelReturn;maintenancePointId?:string}>()
 const returnToChannel=computed(()=>channelReturnLink(props.channelContext))
@@ -16,6 +17,8 @@ const pageSize = 20
 const loading = ref(false)
 const failed = ref(false)
 const error = ref('')
+const listError = ref('')
+const createError = ref('')
 const busy = ref(false)
 const searchInput = ref('')
 const appliedSearch = ref('')
@@ -44,13 +47,13 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 function connName(id: string) { return connections.value.find(c => c.id === id)?.name || id.slice(0, 8) }
 function msg(e: unknown) { error.value = e instanceof Error ? e.message : '请求失败' }
 function toggleAll(event: Event) {
-  if (loading.value || busy.value) return
+  if (loading.value || failed.value || busy.value) return
   selectionHint.value = ''
   const checked = (event.target as HTMLInputElement).checked
   selected.value = checked ? points.value.map(p => p.id) : []
 }
 function toggleOne(id: string) {
-  if (loading.value || busy.value) return
+  if (loading.value || failed.value || busy.value) return
   selectionHint.value = ''
   selected.value = selected.value.includes(id) ? selected.value.filter(x => x !== id) : [...selected.value, id]
 }
@@ -75,6 +78,7 @@ async function load() {
   listRequest = controller
   loading.value = true
   failed.value = false
+  listError.value = ''
   try {
     const result = await request<Page<Point>>('/points?' + queryString(), 'GET', undefined, controller.signal)
     if (listRequest !== controller) return
@@ -82,7 +86,7 @@ async function load() {
     total.value = result.total
     selected.value = selected.value.filter(id => result.items.some(p => p.id === id))
   } catch (e) {
-    if (listRequest === controller) { failed.value = true; msg(e) }
+    if (listRequest === controller) { failed.value = true; listError.value = e instanceof Error ? e.message : '测点列表读取失败' }
   } finally {
     if (listRequest === controller) { listRequest = undefined; loading.value = false }
   }
@@ -119,6 +123,7 @@ watch([filterConnection, filterType, filterEnabled, filterDevice], () => {
   filterTimer = setTimeout(() => { void load() }, 200)
 }, { flush: 'sync' })
 async function archive(p: Point) {
+  if (busy.value || loading.value || failed.value) return
   if (!confirm('确定归档测点「' + p.name + '」？历史将保留，已绑定画面时将被拒绝。')) return
   busy.value = true
   try { await request('/points/' + p.id, 'DELETE', { expectedVersion: p.version }); await load() } catch (e) { msg(e) } finally { busy.value = false }
@@ -134,7 +139,7 @@ function batchChangeText(change: { enabled?: boolean; historyMode?: string; hist
   return parts.join('；')
 }
 async function batchPoints(change: { enabled?: boolean; historyMode?: string; historyMs?: number; deviceLabel?: string }) {
-  if (loading.value || busy.value) return
+  if (loading.value || failed.value || busy.value) return
   const chosen = points.value.filter(p => selected.value.includes(p.id))
   if (!chosen.length) return
   if (!confirm('确定批量修改 ' + chosen.length + ' 个测点？\n' + batchChangeText(change) + '\n' + chosen.map(p => p.code + ' · ' + p.name).join('\n') + '\n采集配置将在保存后同步，期间可能仍产生旧配置的样本。')) return
@@ -165,6 +170,8 @@ const opcType = ref('float64')
 const simOpen=ref(false)
 const selectedConnection=computed(()=>connections.value.find(c=>c.id===point.connectionId))
 const selectedProtocol=computed(()=>selectedConnection.value?.protocol || '')
+function openCreate(){if(!busy.value){createError.value='';createOpen.value=true}}
+function closeCreate(){if(!busy.value&&!simOpen.value){createOpen.value=false;createError.value=''}}
 function simulatedCreated(){
   simOpen.value=false
   createOpen.value=false
@@ -189,8 +196,8 @@ function resetPoint() {
   simulation.kind = 'constant'
 }
 async function createPoint() {
-  if (busy.value) return
-  busy.value = true; error.value = ''
+  if (busy.value || !selectedConnection.value) return
+  busy.value = true; createError.value = ''
   try {
     const base = { ...point, value: point.value }
     const body = selectedProtocol.value === 'simulator'
@@ -200,10 +207,13 @@ async function createPoint() {
       : selectedProtocol.value === 'http' ? { ...base, source: httpSource, type: opcType.value }
       : base
     await request('/points', 'POST', body)
-    createOpen.value = false
     resetPoint()
     await Promise.all([load(), loadDeviceLabels()])
-  } catch (e) { msg(e) } finally { busy.value = false }
+    // The opener must be enabled when AppModal restores its focus.
+    busy.value = false
+    await nextTick()
+    createOpen.value = false
+  } catch (e) { createError.value = e instanceof Error ? e.message : '创建测点失败' } finally { busy.value = false }
 }
 onMounted(async () => {
   try { connections.value = (await request<{ items: Connection[] }>('/connections?page=1&pageSize=200')).items } catch { connections.value = [] }
@@ -224,7 +234,7 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
         <router-link class="outline link-button" :to="importLink">点表导入</router-link>
         <a class="outline link-button" href="/api/v1/points/template.xlsx">XLSX 模板</a>
         <a class="outline link-button" href="/api/v1/points/export.xlsx">导出</a>
-        <button class="primary" @click="createOpen = true">新增测点</button>
+        <button class="primary" :disabled="busy" @click="openCreate">新增测点</button>
       </div>
     </div>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
@@ -256,26 +266,26 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
         <span class="sub" style="margin-left: auto">共 {{ total }} 个测点</span>
       </div>
       <div class="toolbar" style="border: 0; border-bottom: 1px solid var(--c-line); border-radius: 0">
-        <label style="display: flex; align-items: center; gap: 6px"><input type="checkbox" :checked="allOnPageSelected" :disabled="loading || busy || !points.length" @change="toggleAll"> 本页全选</label>
+        <label style="display: flex; align-items: center; gap: 6px"><input type="checkbox" :checked="allOnPageSelected" :disabled="loading || failed || busy || !points.length" @change="toggleAll"> 本页全选</label>
         <span class="sub">已选 {{ selected.length }} 个（当前页；提交前会显示名单）</span>
         <span v-if="selectionHint" class="sub" role="status">{{ selectionHint }}</span>
-        <button class="outline" :disabled="busy || loading || !selected.length" @click="batchPoints({ enabled: true })">批量启用</button>
-        <button class="outline" :disabled="busy || loading || !selected.length" @click="batchPoints({ enabled: false })">批量停用</button>
+        <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ enabled: true })">批量启用</button>
+        <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ enabled: false })">批量停用</button>
         <label style="display: flex; align-items: center; gap: 5px">历史策略
           <select v-model="batchHistoryMode"><option v-for="(label, key) in historyLabels" :key="key" :value="key">{{ label }}</option></select>
         </label>
         <label style="display: flex; align-items: center; gap: 5px">间隔（毫秒）<input v-model.number="batchHistoryMS" type="number" min="100" max="86400000" style="width: 110px"></label>
-        <button class="outline" :disabled="busy || loading || !selected.length || !Number.isInteger(batchHistoryMS) || batchHistoryMS < 100 || batchHistoryMS > 86400000" @click="batchPoints({ historyMode: batchHistoryMode, historyMs: batchHistoryMS })">应用历史设置</button>
+        <button class="outline" :disabled="busy || loading || failed || !selected.length || !Number.isInteger(batchHistoryMS) || batchHistoryMS < 100 || batchHistoryMS > 86400000" @click="batchPoints({ historyMode: batchHistoryMode, historyMs: batchHistoryMS })">应用历史设置</button>
         <label style="display: flex; align-items: center; gap: 5px">设备标签
           <input v-model="batchDeviceLabel" maxlength="120" style="width: 150px" aria-label="批量设备标签" placeholder="留空=清除标签">
         </label>
-        <button class="outline" :disabled="busy || loading || !selected.length" @click="batchPoints({ deviceLabel: batchDeviceLabel.trim() })">设置设备标签</button>
+        <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ deviceLabel: batchDeviceLabel.trim() })">设置设备标签</button>
       </div>
       <div class="table-wrap" style="border: 0; border-radius: 0; flex: 1; min-height: 0">
         <table>
           <thead><tr><th style="width: 42px">选择</th><th>代码</th><th>名称</th><th>连接</th><th>设备</th><th>类型</th><th>单位</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
-            <tr v-for="p in points" :key="p.id">
+            <tr v-for="p in loading || failed ? [] : points" :key="p.id">
               <td><input type="checkbox" :checked="selected.includes(p.id)" :disabled="loading || busy" :aria-label="'选择测点 ' + p.name" @change="toggleOne(p.id)"></td>
               <td class="mono">{{ p.code }}</td>
               <td>{{ p.name }}</td>
@@ -289,27 +299,30 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
                 <button class="text-button danger-text" :disabled="busy" @click="archive(p)">归档</button>
               </td>
             </tr>
-            <tr v-if="!points.length"><td colspan="9" class="empty">{{ loading ? '正在读取…' : failed ? '读取失败' : '暂无测点' }}</td></tr>
+            <tr v-if="loading || failed || !points.length"><td colspan="9" class="empty">
+              <template v-if="failed"><span role="alert">读取失败：{{listError}}</span> <button type="button" class="text-button" :disabled="busy" @click="load">重试</button></template>
+              <span v-else role="status">{{loading ? '正在读取…' : '暂无测点'}}</span>
+            </td></tr>
           </tbody>
         </table>
       </div>
       <div class="pager" style="padding: 8px 12px; border-top: 1px solid var(--c-line)">
         <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条</span>
-        <button class="outline" :disabled="busy || loading || page <= 1" @click="changePage(-1)">上一页</button>
-        <button class="outline" :disabled="busy || loading || page >= totalPages" @click="changePage(1)">下一页</button>
+        <button class="outline" :disabled="busy || loading || failed || page <= 1" @click="changePage(-1)">上一页</button>
+        <button class="outline" :disabled="busy || loading || failed || page >= totalPages" @click="changePage(1)">下一页</button>
       </div>
     </section>
 
     <SimulatedPoints v-if="simOpen&&selectedConnection" :connection-id="selectedConnection.id" :connection-name="selectedConnection.name" :enabled="selectedConnection.enabled" @close="simOpen=false" @created="simulatedCreated"/>
     <RecordEditor v-if="editing" :key="editing" kind="points" :id="editing" @close="editing = ''" @saved="editing = ''; load()" />
 
-    <div v-if="createOpen" class="drawer-mask" role="dialog" aria-modal="true" aria-label="新增测点" @click.self="createOpen = false">
-      <aside class="drawer">
-        <header><h2>新增测点</h2><button class="text-button" @click="createOpen = false">关闭</button></header>
+    <AppModal v-if="createOpen" label="新增测点" class="points-create-modal" @dismiss="closeCreate">
+      <form class="drawer points-create" @submit.prevent="createPoint">
+        <header><h2>新增测点</h2><button type="button" class="text-button" :disabled="busy" @click="closeCreate">关闭</button></header>
         <div class="drawer-body">
-          <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-          <div class="form-grid">
-            <label>连接<select v-model="point.connectionId" required><option value="" disabled>请选择连接</option><option v-for="c in connections" :key="c.id" :value="c.id">{{ c.name }}（{{ protocolLabels[c.protocol] || c.protocol }}）</option></select></label>
+          <div v-if="createError" class="alert error" role="alert">{{ createError }}</div>
+          <fieldset class="form-grid create-fields" :disabled="busy">
+            <label>连接<select v-model="point.connectionId" required autofocus><option value="" disabled>请选择连接</option><option v-for="c in connections" :key="c.id" :value="c.id">{{ c.name }}（{{ protocolLabels[c.protocol] || c.protocol }}）</option></select></label>
             <label>测点代码<input v-model.trim="point.code" required maxlength="120"></label>
             <label>测点名称<input v-model.trim="point.name" required maxlength="120"></label>
             <label>设备标签<input v-model.trim="point.deviceLabel" maxlength="120" aria-label="设备标签" placeholder="可选，例如 TI-100"></label>
@@ -354,14 +367,25 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
             </template>
             <label>历史策略<select v-model="point.historyMode"><option value="off">关闭</option><option value="interval">定期</option><option value="change">变化</option><option value="all">全部</option></select></label>
             <label>历史间隔（毫秒）<input v-model.number="point.historyMs" type="number" min="100" max="86400000" required></label>
-          </div>
+          </fieldset>
         </div>
         <footer>
-          <button v-if="selectedProtocol==='simulator'" class="outline" :disabled="busy" @click="simOpen=true">批量创建模拟点</button>
-          <button class="outline" :disabled="busy" @click="createOpen = false">取消</button>
-          <button class="primary" :disabled="busy || !connections.length" @click="createPoint">{{ busy ? '创建中…' : '创建测点' }}</button>
+          <button type="button" v-if="selectedProtocol==='simulator'" class="outline" :disabled="busy" @click="simOpen=true">批量创建模拟点</button>
+          <button type="button" class="outline" :disabled="busy" @click="closeCreate">取消</button>
+          <button type="submit" class="primary" :disabled="busy || !connections.length">{{ busy ? '创建中…' : '创建测点' }}</button>
         </footer>
-      </aside>
-    </div>
+      </form>
+    </AppModal>
   </div>
 </template>
+
+<style scoped>
+.points-create-modal { padding:0; align-items:stretch; justify-content:flex-end; }
+.points-create footer { flex-wrap:wrap; }
+.create-fields { border:0; margin:0; padding:0; min-width:0; }
+.create-fields > label { min-width:0; }
+@media(max-width:560px){
+ .create-fields { grid-template-columns:minmax(0,1fr); }
+ .create-fields .span-2 { grid-column:1/-1; }
+}
+</style>
