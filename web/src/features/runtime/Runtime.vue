@@ -83,6 +83,7 @@ function scenePointIDs(value:unknown):readonly string[] {
 // Published scenes and validated sample maps are immutable snapshots. Recompute the
 // allowed points when a different scene loads, not for every stream/poll frame.
 const allowedScenePointIDs=computed(()=>scenePointIDs(scene.value))
+const denseRuntimeScope=()=>!!scene.value&&allowedScenePointIDs.value.length>1000
 const validateSceneSamples=computed(()=>createRealtimeSampleNormalizer(allowedScenePointIDs.value,PUBLISHED_SCENE_POINT_LIMIT))
 // Both transports share subscription and receipt-time validation.
 function normalizeSceneSamples(items:unknown, complete:boolean){
@@ -112,10 +113,10 @@ async function fetchScene(operation:Operation) {
  sampleFrames.discard()
  samples.value=empty; scene.value=data.data; version.value=id
 }
-function schedulePoll(){
+function schedulePoll(delay=3000){
  if(disposed||!authenticated.value||streamState.value==='live')return
  if(timer)clearTimeout(timer)
- timer=setTimeout(refresh,3000)
+ timer=setTimeout(refresh,delay)
 }
 // Bounded HTTP polling: the visible fallback while the stream is not live. It
 // stops as soon as a stream snapshot owns the values.
@@ -127,6 +128,13 @@ async function refresh() {
  try {
   if(!version.value)await fetchScene(operation)
   if(!current(operation))return
+  // A scoped WebSocket snapshot is the initial value load for a dense
+  // screen. Do not first download and project a second 20,000-point HTTP
+  // snapshot. Unsupported or failed sockets still enter the normal poll path.
+  if(!streamClient&&denseRuntimeScope()&&!browserOffline.value){
+   startStream()
+   return
+  }
   const {response,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/values?version=${encodeURIComponent(version.value)}`,{cache:'no-store'},operation.signal)
   if(!current(operation))return
   if(response.status===401||response.status===403){detailExpired();return}
@@ -201,8 +209,14 @@ function handleStreamState(state:string,detail:RuntimeStreamDetail){
   schedulePoll();return
  }
  if(state==='connecting'){
-  streamNotice.value='正在连接实时推送；连接完成前以有界 3 秒 HTTP 轮询显示数据。'
-  schedulePoll();return
+  if(denseRuntimeScope()){
+   streamNotice.value='正在连接实时推送；若未及时连接，将以有界 HTTP 轮询兜底。'
+   schedulePoll(8000)
+  }else{
+   streamNotice.value='正在连接实时推送；连接完成前以有界 3 秒 HTTP 轮询显示数据。'
+   schedulePoll()
+  }
+  return
  }
  if(state==='stopped'){streamNotice.value='';return}
  if(timer)clearTimeout(timer)
@@ -272,7 +286,7 @@ async function reloadScene(message:string){
   error.value=''
   streamNotice.value=''
   startStream()
-  void refresh()
+  if(!denseRuntimeScope())void refresh()
  }catch(e){if(current(operation)){streamState.value='idle';error.value=e instanceof Error?e.message:'画面重新加载失败';schedulePoll()}}
 }
 // A live WebSocket may run for days without making an HTTP request.

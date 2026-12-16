@@ -331,7 +331,10 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     scenario,palette,values,scene:fixtureScene(scenario,points.map((_,i)=>'point-'+i)).scene,
    })).digest('hex'):undefined
    const lockSHA256=detailed?createHash('sha256').update(readFileSync('package-lock.json')).digest('hex'):undefined
-   let pageErrors=0,failedRequests=0
+   let pageErrors=0,failedRequests=0,coldValueRequests=0,connecting=true
+   if(scenario.points>1000)page.on('request',request=>{
+    if(connecting&&new URL(request.url()).pathname.endsWith('/'+slug+'/values'))coldValueRequests++
+   })
    if(detailed){
     page.on('pageerror',()=>{pageErrors++})
     page.on('requestfailed',()=>{failedRequests++})
@@ -348,6 +351,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     if(large)console.log('[large-capacity-visible]',tag,visibleMs)
     await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live',{timeout:45_000})
     const startupMs=Date.now()-opened
+    connecting=false
     const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x=>[x.name,x.value]))
     const before=await metrics()
     finishGC=await collectBaselineGC(cdp,diagnosticGC)
@@ -476,7 +480,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
      }
      expect([pageErrors,failedRequests,observation.invalidClock]).toEqual([0,0,0])
     }
-    const details=detailed?{fixtureSHA256,lockSHA256,visibleMs,firstPixelAfterStartMs:observation.firstPixel-startRequest,
+    const details=detailed?{fixtureSHA256,lockSHA256,visibleMs,coldValueRequests,firstPixelAfterStartMs:observation.firstPixel-startRequest,
      heapSamples:heapSamples.length,heapSampleMaxBytes:Math.max(before.JSHeapUsedSize,...heapSamples,after.JSHeapUsedSize),
      pageErrors,failedRequests,observations}:undefined
     const result={revision,round:Number(process.env.SCADA_BASELINE_ROUND??info.repeatEachIndex+1),scenario,dynamic,complex,requestBytes,saveMs,publishMs,boundaryCoverage:complex||large?observation.coverage:null,viewportStress,tag,startupMs,sampleCount,details,browser:page.context().browser()?.version(),viewport:page.viewportSize(),
