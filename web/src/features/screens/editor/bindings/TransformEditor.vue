@@ -3,7 +3,7 @@ import {onMounted,onBeforeUnmount,ref,useId,watch} from 'vue'
 import {Compartment,EditorState,Prec,Transaction} from '@codemirror/state'
 import {EditorView,keymap,highlightActiveLine,lineNumbers} from '@codemirror/view'
 import {history,historyKeymap,defaultKeymap} from '@codemirror/commands'
-import {autocompletion,completionKeymap} from '@codemirror/autocomplete'
+import {acceptCompletion,autocompletion,completionKeymap,snippetKeymap} from '@codemirror/autocomplete'
 import {setDiagnostics} from '@codemirror/lint'
 import {javascript} from '@codemirror/lang-javascript'
 import {syntaxHighlighting,HighlightStyle} from '@codemirror/language'
@@ -45,7 +45,10 @@ onMounted(()=>{
   // The popup is local and its options are synchronous. Once shown, Enter
   // must accept the selection even when the user presses it immediately.
   javascript(),history(),lineNumbers(),autocompletion({override:[completeTransform],defaultKeymap:false,interactionDelay:0}),
-  Prec.high(keymap.of(completionKeymap)),keymap.of([...defaultKeymap,...historyKeymap]),
+  // acceptCompletion returns false if there is no selectable hint. Leave Tab
+  // and Shift-Tab to native focus navigation in that case, even in snippets.
+  snippetKeymap.of([]),Prec.high(keymap.of([{key:'Tab',run:acceptCompletion},...completionKeymap])),
+  keymap.of([...defaultKeymap,...historyKeymap]),
   highlightActiveLine(),syntaxHighlighting(syntax),theme,
   editable.of(editability()),EditorView.lineWrapping,
   EditorView.contentAttributes.of(()=>({
@@ -66,38 +69,31 @@ onBeforeUnmount(()=>view?.destroy())
 </script>
 <template>
  <div class="script">
-  <p :id="hintId" class="hint">在下方写转换语句，用 <code>return</code> 返回结果。输入前缀或按 <kbd>Ctrl</kbd>+<kbd>空格</kbd> 查看提示，方向键选择，<kbd>Enter</kbd> 接受。</p>
+  <p :id="hintId" class="visually-hidden">只编辑函数体，用 return 返回结果。输入前缀或按 Ctrl+空格查看提示，方向键选择，Tab 或 Enter 接受。</p>
+  <!-- The frame is display-only: only the body is saved and interpreted. -->
+  <pre class="signature"><i>/**
+ * @param {any} value - 测点值
+ * @param {number} quality - 质量码
+ * @param {string} timestamp - 时间戳
+ * @param {Object} data - 节点对象
+ */</i>
+<b>function</b> (value, quality, timestamp, data) {</pre>
   <div ref="host" class="body"></div>
+  <pre class="signature" aria-hidden="true">}</pre>
   <p v-if="error" :id="errorId" class="status error" role="alert">{{error.message}}</p>
-  <details class="help">
-   <summary>变量与示例</summary>
-   <dl>
-    <div><dt><code>value</code></dt><dd>测点值，可在本次转换内赋值</dd></div>
-    <div><dt><code>quality</code></dt><dd>质量码：好 192、不确定 64、坏 0</dd></div>
-    <div><dt><code>timestamp</code></dt><dd>采集接收时间</dd></div>
-    <div><dt><code>data</code></dt><dd>只读图元与原始测点信息，输入 <code>data.</code> 查看字段</dd></div>
-   </dl>
-   <p>示例：<code>return Math.max(0, value * 2);</code></p>
-   <p>仅支持受限表达式，不支持循环、网页对象或联网调用。</p>
-  </details>
  </div>
 </template>
 <style scoped>
 .script{min-width:0;border:1px solid var(--c-line);border-radius:var(--radius);color:var(--c-text-2);background:var(--c-panel)}
-.hint,.status,.help{padding:8px 12px;margin:0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
-.hint{color:var(--c-text-2)}
-kbd{font:inherit;background:var(--c-panel-2);border:1px solid var(--c-line);border-radius:3px;padding:0 2px}
+.signature{font:14px/22px Consolas,monospace;padding:5px 8px;margin:0;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.signature i{color:var(--c-ok)}
+.signature b{font-weight:400;color:var(--c-primary)}
+.status{padding:8px 12px;border-top:1px solid var(--c-line-light);margin:0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 .body{border-block:1px solid var(--c-line);font:14px/22px Consolas,monospace}
 .body :deep(.cm-editor){min-height:100px;max-height:160px;font:inherit}
 .body :deep(.cm-scroller){font:inherit;overflow:auto}
 .body :deep(.cm-content){padding:6px}
 .body :deep(.cm-activeLine){background:transparent;box-shadow:inset 0 0 0 1px var(--c-line)}
 .body :deep(.cm-focused){outline:1px solid var(--c-primary);outline-offset:-1px}
-.help{border-top:1px solid var(--c-line-light)}
-.help summary{cursor:pointer}
-.help p{padding:0;margin:4px 0}
-.help dl{margin:6px 0}
-.help dl div{display:flex;gap:8px;flex-wrap:wrap}
-.help dd{margin:0}
 .status.error{color:var(--c-bad)}
 </style>

@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test'
 import {loadRuntime} from '../helpers/runtime'
 
-test('数据转换：键盘补全、实际测点试算、保存发布及只读画布',async({page})=>{
+test('数据转换：函数外观、Tab 补全、直接选择规则、重新打开及运行像素',async({page})=>{
  const rt=loadRuntime()
  const api=async(path:string,method='GET',body?:unknown)=>{
   const response=await fetch(rt.baseURL+'/api/v1'+path,{method,headers:{Cookie:'session='+rt.session,Origin:rt.baseURL,
@@ -29,10 +29,23 @@ test('数据转换：键盘补全、实际测点试算、保存发布及只读�
  await expect(page.locator('.editor-center canvas').first()).toBeVisible()
  await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
  await page.locator('[data-object-id=conversion-readout]').click()
- await page.getByRole('button',{name:'绑定文本内容',exact:true}).click()
+ const bindingButton=page.getByRole('button',{name:'绑定文本内容',exact:true})
+ await bindingButton.click()
  const modal=page.getByRole('dialog',{name:'数据绑定'})
  const code=modal.getByLabel('转换脚本')
+ const rule=modal.getByRole('combobox',{name:'显示规则',exact:true})
  const save=modal.getByRole('button',{name:'确定',exact:true})
+ const header=modal.locator('pre.signature').first()
+ for(const line of [
+  '@param {any} value - 测点值','@param {number} quality - 质量码',
+  '@param {string} timestamp - 时间戳','@param {Object} data - 节点对象',
+  'function (value, quality, timestamp, data) {',
+ ])await expect(header).toContainText(line)
+ await expect(modal.locator('pre.signature').last()).toHaveText('}')
+ await expect(code).toHaveText('return value')
+ await expect(modal.getByText('变量与示例',{exact:true})).toHaveCount(0)
+ await expect(modal.locator('summary').filter({hasText:'显示规则'})).toHaveCount(0)
+ await expect(rule).toBeVisible()
  await modal.getByRole('button',{name:'测点选择'}).click()
  const picker=page.getByRole('dialog',{name:'点位选择'})
  await picker.getByText('默认分组',{exact:true}).click()
@@ -48,6 +61,19 @@ test('数据转换：键盘补全、实际测点试算、保存发布及只读�
  }
  await replace('return val')
  const valueOption=modal.getByRole('option',{name:/value/})
+ await expect(valueOption).toHaveAttribute('aria-selected','true')
+ await page.keyboard.press('Tab')
+ await expect(code).toHaveText('return value')
+ await expect(code).toBeFocused()
+ await expect(modal.getByRole('listbox')).toHaveCount(0)
+ await page.keyboard.press('Tab')
+ await expect(rule).toBeFocused()
+ await page.keyboard.press('Shift+Tab')
+ await expect(code).toBeFocused()
+ await page.keyboard.press('Shift+Tab')
+ await expect(modal.getByRole('button',{name:'数据转换',exact:true})).toBeFocused()
+
+ await replace('return val')
  await expect(valueOption).toHaveAttribute('aria-selected','true')
  await page.keyboard.press('Enter')
  await expect(code).toHaveText('return value')
@@ -66,27 +92,55 @@ test('数据转换：键盘补全、实际测点试算、保存发布及只读�
  await expect(save).toBeDisabled()
 
  const script='value = Number(value) + 400;\nreturn value;'
+ await rule.selectOption('formatNumber')
+ await modal.getByLabel('小数位数').fill('3')
  await replace(script)
- await expect(modal.locator('.text-preview strong')).toHaveText(/^40[1-7]$/)
+ await expect(modal.locator('.text-preview strong')).toHaveText(/^40[1-7]\.000$/)
  await expect(save).toBeEnabled()
  await save.click()
  await expect(modal).toHaveCount(0)
  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
- await expect.poll(async()=> (await api(path+'/draft')).scene.objects[0].bindings[0]?.transformScript).toBe(script)
+ await expect.poll(async()=> (await api(path+'/draft')).scene.objects[0].bindings[0]).toMatchObject({
+  transformScript:script,op:'formatNumber',params:{decimals:3},pointIds:[pt.id],
+ })
+ await page.reload({waitUntil:'domcontentloaded'})
+ await expect(page.locator('.editor-center canvas').first()).toBeVisible()
+ await page.locator('[data-object-id=conversion-readout]').click()
+ await bindingButton.click()
+ await expect(code).toHaveText(script,{useInnerText:true})
+ await expect(rule).toHaveValue('formatNumber')
+ await expect(modal.getByLabel('小数位数')).toHaveValue('3')
+ await expect(modal.locator('.text-preview strong')).toHaveText(/^40[1-7]\.000$/)
+ await code.focus()
+ await page.keyboard.press('Escape')
+ await expect(modal).toHaveCount(0)
+ await expect(bindingButton).toBeFocused()
  await api(path+'/publish','POST',{expectedVersion:(await api(path)).version,confirmWarnings:true})
  const {token}=await api(path+'/tokens','POST',{expiresInHours:1})
 
- // Record only the numeric text actually submitted to the viewer's Canvas2D.
+ // Observe the real native canvas draw, then sample its pixels in the only
+ // expected text color. The synthetic drawing contains no other colored shapes.
  await page.addInitScript(()=>{
-  const drawn:string[]=[]
-  Object.assign(window,{__convertedDrawn:drawn})
+  const evidence={text:'',painted:false}
+  Object.assign(window,{__convertedDrawn:evidence})
   const primitive=CanvasRenderingContext2D.prototype.fillText
   CanvasRenderingContext2D.prototype.fillText=function(text,x,y,maxWidth){
-   if(typeof text==='string'&&/^40[1-7]$/.test(text)&&drawn.length<20)drawn.push(text)
-   return maxWidth===undefined?primitive.call(this,text,x,y):primitive.call(this,text,x,y,maxWidth)
+   if(maxWidth===undefined)primitive.call(this,text,x,y)
+   else primitive.call(this,text,x,y,maxWidth)
+   if(evidence.painted||!/^40[1-7]\.000$/.test(text))return
+   evidence.text=text
+   const pixels=this.getImageData(0,0,this.canvas.width,this.canvas.height).data
+   for(let i=0;i<pixels.length;i+=4){
+    if(pixels[i]===17&&pixels[i+1]===96&&pixels[i+2]===93&&pixels[i+3]>=220){
+     evidence.painted=true
+     break
+    }
+   }
   }
  })
  await page.goto(rt.baseURL+'/view/'+slug+'#token='+token,{waitUntil:'domcontentloaded'})
  await expect(page.locator('canvas').first()).toBeVisible()
- await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'__convertedDrawn')?.length??0)).toBeGreaterThan(0)
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'__convertedDrawn'))).toMatchObject({
+  text:expect.stringMatching(/^40[1-7]\.000$/),painted:true,
+ })
 })

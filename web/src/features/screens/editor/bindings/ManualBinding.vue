@@ -227,16 +227,15 @@ onMounted(async()=>{
    <button v-else-if="presetObjectId" type="button" class="outline" :disabled="disabled||busy" @click="picking=true">点位选择</button>
    <BindingPointPicker v-if="!local&&picking" :initial="selectedPoint" @choose="choose" @cancel="picking=false"/>
    <form v-if="!local" class="inline-form" @submit.prevent="searchPoints"><label>搜索测点<input v-model="pointSearch" maxlength="120" :disabled="disabled||busy||loading"></label><button type="submit" class="outline" :disabled="disabled||busy||loading">搜索绑定测点</button></form>
-   <component v-if="!layoutField(property)&&(!local||colorProperty||rangeSpec||['position','text','flow'].includes(property))" :is="local?'details':'div'" :class="{rules:local}" :open="property!=='text'||op!=='identity'">
-    <summary v-if="local">显示规则</summary>
-   <div class="inline-form">
+   <div v-if="!layoutField(property)&&(!local||colorProperty||rangeSpec||['position','text','flow'].includes(property))" :class="{rules:local}">
+   <div v-if="!local||!presetProperty||colorProperty||property==='text'||property==='flow'" class="inline-form">
     <template v-if="!presetProperty">
      <label>图元<select v-model="object" :disabled="disabled||busy"><option value="">请选择</option><option v-for="o in objects" :key="o.id" :value="o.id">{{o.id}} · {{o.type}}</option></select></label>
      <label>属性<select v-model="property" :disabled="disabled||busy"><option v-for="entry in authorableProperties" :key="entry.key" :value="entry.key">{{entry.label}}</option></select></label>
     </template>
-    <label v-if="property==='flow'">流向规则<select v-model="op" :disabled="disabled||busy"><option value="bool">布尔启停</option><option value="signedFlow" title="正值正向、负值反向、零或坏质量停止">数值正反向</option></select></label>
-    <label v-if="property==='text'" :style="local?{order:1}:{}">文本规则<select v-model="op" :disabled="disabled||busy"><option value="identity">原值</option><option value="formatNumber">数值格式</option><option value="enumText">枚举文本</option></select></label>
-    <label v-if="property==='fill'||property==='stroke'" :style="local?{order:1}:{}">颜色规则<select v-model="op" :disabled="disabled||busy"><option value="rangeColor">数值区间</option><option value="enumColor">布尔颜色</option></select></label>
+    <label v-if="property==='flow'">{{local?'显示规则':'流向规则'}}<select v-model="op" :aria-label="local?'显示规则':undefined" :disabled="disabled||busy"><option value="bool">布尔启停</option><option value="signedFlow" title="正值正向、负值反向、零或坏质量停止">数值正反向</option></select></label>
+    <label v-if="property==='text'">{{local?'显示规则':'文本规则'}}<select v-model="op" :aria-label="local?'显示规则':undefined" :disabled="disabled||busy"><option value="identity">原值</option><option value="formatNumber">数值格式</option><option value="enumText">枚举文本</option></select></label>
+    <label v-if="property==='fill'||property==='stroke'">{{local?'显示规则':'颜色规则'}}<select v-model="op" :aria-label="local?'显示规则':undefined" :disabled="disabled||busy"><option value="rangeColor">数值区间</option><option value="enumColor">布尔颜色</option></select></label>
     <label v-if="!local">测点<select aria-label="测点" v-model="point" :disabled="disabled||busy||loading"><option value="">{{loading?'正在读取…':error&&!items.length?'读取失败':!items.length?'没有匹配测点':'请选择'}}</option><option v-if="linked&&!items.some(p=>p.id===linked?.id)" :value="linked.id">{{linked.name}} · {{linked.code}}</option><option v-for="p in items" :key="p.id" :value="p.id">{{p.name}} · {{p.code}} · {{p.type}}{{local?'':' · '+p.connectionId}}</option></select></label>
    </div>
    <div v-if="!local" class="quick compact"><button class="outline" :disabled="disabled||busy||loading||page<=1" @click="load(page-1)">上一页测点</button><span>{{page}} 页 · {{total}} 点</span><button class="outline" :disabled="disabled||busy||loading||page*100>=total" @click="load(page+1)">下一页测点</button></div>
@@ -259,7 +258,7 @@ onMounted(async()=>{
    </fieldset>
    <div v-else-if="local&&op==='formatNumber'" class="inline-form numeric-fields"><label>小数位数<input v-model.number="decimals" type="number" min="0" max="6"></label><label>单位后缀<input v-model="suffix" maxlength="64"></label></div>
    <label v-else-if="!['identity','bool','signedFlow'].includes(op)" :title="ruleHints[op]">规则参数（JSON）<textarea v-model="paramsJSON" :disabled="disabled||busy" rows="4" spellcheck="false" class="binding-json"></textarea></label>
-   </component>
+   </div>
    <Teleport v-if="local" :to="footerId ? '#'+footerId : 'body'" :disabled="!footerId" defer>
    <div class="binding-actions">
     <span v-if="selectedPoint" class="text-preview">预览 <strong>{{textPreview}}</strong></span>
@@ -309,11 +308,10 @@ onMounted(async()=>{
 .convert [role=alert]{color:var(--c-bad)}
 .conversion-live{font-size:12px;margin:8px 0 12px}
 .rules{font-size:13px;min-width:0}
-.rules summary{cursor:pointer}
-.rules[open] summary{margin-bottom:10px}
 .rules .inline-form{margin:6px 0}
 .preset-binding>div:not(.binding-actions):not(.convert):not(.point-field)>.inline-form{display:grid;gap:8px}
 .preset-binding>div>.inline-form>label{display:grid;min-width:0;gap:4px}
+.preset-binding>.rules>.inline-form>label{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px}
 .binding-actions{border:none;gap:12px;align-items:center;padding:0;flex-wrap:wrap;background:var(--c-panel)}
 .binding-actions button{min-width:60px;height:32px;border-radius:2px;padding:0 12px;flex:none;font-size:14px}
 .binding-actions button.primary{background:var(--c-primary);border-color:var(--c-primary);width:auto}
