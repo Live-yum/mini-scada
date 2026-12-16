@@ -33,6 +33,13 @@ const loginIssue = ref<'password'|'confirmation'|''>('')
 const setupPassword = ref<HTMLInputElement|null>(null)
 const confirmPassword = ref<HTMLInputElement|null>(null)
 function clearLoginError() { error.value = ''; loginIssue.value = '' }
+function recheckInitialization() {
+  if (busy.value || initialized.value) return
+  clearLoginError()
+  login.password = ''
+  login.confirm = ''
+  void boot()
+}
 const current = computed(() => resolveNav(route.path))
 const fullscreen = computed(() => route.meta.fullscreen === true)
 const showDetailCrumb = computed(() => !!current.value.detail)
@@ -109,7 +116,7 @@ async function authenticate() {
   clearLoginError()
   if (!initialized.value && login.password !== login.confirm) {
     loginIssue.value = 'confirmation'
-    error.value = '两次密码不一致'
+    // The dedicated live hint is already associated with this field.
     confirmPassword.value?.focus()
     return
   }
@@ -121,9 +128,15 @@ async function authenticate() {
     return
   }
   busy.value = true
+  let setupCompleted = false
   try {
     const data = { username: login.username, password: login.password }
-    if (!initialized.value) { await request('/auth/setup', 'POST', data); initialized.value = true }
+    if (!initialized.value) {
+      await request('/auth/setup', 'POST', data)
+      setupCompleted = true
+      initialized.value = true
+      login.confirm = ''
+    }
     const session = await request<{ csrfToken: string; username: string }>('/auth/login', 'POST', data)
     if (typeof session.csrfToken !== 'string' || !session.csrfToken) throw Error('会话校验信息无效')
     setCsrf(session.csrfToken)
@@ -132,7 +145,10 @@ async function authenticate() {
     authenticated.value = true
     login.password = ''
     login.confirm = ''
-  } catch (e) { msg(e) } finally { busy.value = false }
+  } catch (e) {
+    msg(e)
+    if (setupCompleted) error.value = '管理员已创建，尚未登录：' + error.value
+  } finally { busy.value = false }
 }
 function skipToMain() { const main = document.getElementById('main-content'); if (main) { main.focus({ preventScroll: false }); main.scrollIntoView({ block: 'start' }) } }
 async function logout() {
@@ -179,14 +195,15 @@ onUnmounted(() => {
       <div class="auth-card auth-access-card">
         <p class="auth-context">Mini SCADA · 管理工作台</p>
         <h2>{{ initialized ? '账号登录' : '初始化管理员' }}</h2>
-        <p v-if="!initialized" class="hint" id="setup-password-hint">仅允许在本机初始化，密码至少 12 字节。</p>
+        <p v-if="!initialized" class="hint" id="setup-password-hint">仅允许在本机初始化，密码需为 12 至 256 字节。</p>
         <p v-else class="auth-purpose">登录后进入监测与组态工作台。</p>
         <div v-if="error" id="auth-error" class="alert error" role="alert">{{ error }}</div>
+        <button v-if="!initialized && error && !loginIssue" class="text-button auth-recheck" type="button" :disabled="busy" @click="recheckInitialization">重新读取初始化状态</button>
         <form :aria-busy="busy||undefined" @submit.prevent="authenticate" @input="clearLoginError">
-          <label><span>用户名</span><input v-model.trim="login.username" autofocus placeholder="用户名" required maxlength="64" autocomplete="username"></label>
-          <label><span>密码</span><input ref="setupPassword" v-model="login.password" placeholder="密码" required maxlength="256" type="password" :autocomplete="initialized ? 'current-password' : 'new-password'"
+          <label><span>用户名</span><input v-model.trim="login.username" autofocus :readonly="busy" placeholder="用户名" required maxlength="64" autocomplete="username"></label>
+          <label><span>密码</span><input ref="setupPassword" v-model="login.password" :readonly="busy" placeholder="密码" required maxlength="256" type="password" :autocomplete="initialized ? 'current-password' : 'new-password'"
             :aria-invalid="loginIssue==='password'||undefined" :aria-describedby="!initialized ? (loginIssue==='password' ? 'setup-password-hint auth-error' : 'setup-password-hint') : undefined"></label>
-          <label v-if="!initialized"><span>确认密码</span><input ref="confirmPassword" v-model="login.confirm" :aria-invalid="!!login.confirm && login.confirm!==login.password" aria-describedby="confirm-hint" placeholder="确认密码" required maxlength="256" type="password" autocomplete="new-password"></label>
+          <label v-if="!initialized"><span>确认密码</span><input ref="confirmPassword" v-model="login.confirm" :readonly="busy" :aria-invalid="!!login.confirm && login.confirm!==login.password" aria-describedby="confirm-hint" placeholder="确认密码" required maxlength="256" type="password" autocomplete="new-password"></label>
           <small v-if="!initialized" id="confirm-hint" role="status">{{login.confirm && login.confirm!==login.password ? '两次密码不一致' : '请再次输入管理员密码'}}</small>
           <button type="submit" class="primary wide" :disabled="busy || !login.username || !login.password || (!initialized && !login.confirm)">{{ busy ? '处理中…' : initialized ? '登录' : '创建管理员' }}</button>
         </form>
@@ -296,6 +313,7 @@ onUnmounted(() => {
 .auth-access-card .auth-context{margin:0 0 8px;color:var(--c-text-2);font-size:12px;font-weight:600}
 .auth-access-card :is(.hint,.auth-purpose){margin:0 0 16px;color:var(--c-text-2);font-size:13px}
 .auth-access-card form{gap:13px}
+.auth-recheck{min-height:32px;margin:0 0 10px;text-align:start}
 .auth-access-card label{display:grid;gap:5px;font-weight:600;min-inline-size:0}
 .auth-access-card small{margin-block-start:-7px;color:var(--c-text-2)}
 .auth-access-card input{color:var(--c-text)}

@@ -133,9 +133,10 @@ const retryableCount=computed(()=>retryableCommitScreens(commitRecord.value).len
 function saveCommitRecord(record:CommitRecord|null){commitRecord.value=record;storeCommitRecord(commitStorage(),record);perScreenResults.value=record?record.screens:[]}
 function dismissCommitRecord(){commitStateError.value='';saveCommitRecord(null)}
 
-async function restoreStageNow(id:string):Promise<void>{
+async function restoreStageNow(id:string, signal?:AbortSignal):Promise<void>{
  if(!isValidBatchId(id))throw Error('暂存批次 ID 无效')
- const result=await request<Stage>(`/imports/${id}`)
+ const result=await request<Stage>(`/imports/${id}`,'GET',undefined,signal)
+ if(signal?.aborted)return
  const restored=normalizeStage(validateRestoredStage(result,id))
  stage.value=restored;stageUncertain.value=false;stageEpoch.value++
  const record=commitRecord.value
@@ -300,7 +301,7 @@ watch(()=>stage.value?.id,()=>{clearStageHighlights();clearStageCandidates();if(
   stage, stageWriteBusy, stageUncertain, stageEpoch, importFolderId,
   stageCandidateIds, stageCandidateScopes, stageCandidateTotals, stageCandidateTotal,
   clearStageCandidates, onMarqueeSelect, onStageCandidateSelection, onStageCandidatePage, loadStageCandidateTotals,
-  restoreStage, pick, inspect, pickVersion, importVersionZip, stageImport,
+  restoreStage, restoreRouteStage:restoreStageNow, pick, inspect, pickVersion, importVersionZip, stageImport,
   perScreenResults, perScreenNotice, commitPerScreen, commitImport, cancelStageScreen, retryFailedScreen, cancelImport,
   commitRecord, commitCounts, commitStateBusy, commitStateError, resumableCount, retryableCount,
   refreshCommitState, resumeCommit, dismissCommitRecord,

@@ -2,7 +2,7 @@
 // Import workspace: file selection, conversion preview, staged batches, candidate
 // mapping, per-screen results and version re-import. State and requests live in
 // useScreensStage; presentation does not change the staging or commit contract.
-import { computed, inject, onMounted, ref, useId } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, useId } from 'vue'
 import { ArrowRight, Document, Download, Files, FolderOpened, Upload } from '@element-plus/icons-vue'
 import { formatInZone } from '../../shared/time/time'
 import { configuredTimeZone } from '../../shared/time/timeZone'
@@ -14,6 +14,8 @@ import {drawingImportAccept,drawingImportModes} from '../../features/screens/dra
 import ScenePreview from '../../shared/scene/renderer/ScenePreview.vue'
 import StageScenePreview from '../../features/imports/components/StageScenePreview.vue'
 
+const props=defineProps<{batchId?:string;batchLoading?:boolean;batchError?:string;pendingLoading?:boolean;pendingError?:string;versionSource?:string}>()
+const emit=defineEmits<{ 'open-batch':[id:string]; 'retry-batches':[] }>()
 const host = inject(screensContextKey)!
 const flow = host.flow
 const busy = host.busy
@@ -43,10 +45,19 @@ const hasCustomConflictPolicy = computed(() => !!flow.stage?.screens.some(screen
 const ids = useId()
 const drawingInput = ref<HTMLInputElement>()
 const versionInput = ref<HTMLInputElement>()
+const versionHeading = ref<HTMLElement>()
+const returnToVersion = computed(()=>/^[a-f0-9]{32}$/.test(props.versionSource??'')?'/screens/'+props.versionSource+'/versions':'')
+const currentStage=computed(()=>!props.batchLoading&&!props.batchError&&(!props.batchId||flow.stage?.id===props.batchId)?flow.stage:null)
+function openBatch(id:string){if(props.batchId)emit('open-batch',id);else void flow.restoreStage(id)}
+async function retryScreen(item:Parameters<typeof flow.retryFailedScreen>[0]){
+  await flow.retryFailedScreen(item)
+  if(props.batchId&&flow.stage&&flow.stage.id!==props.batchId)emit('open-batch',flow.stage.id)
+}
 const fileCount = computed(() => flow.importFiles.length)
 const selectedScreenCount = computed(() => flow.stage?.screens.filter(screen => screen.include).length ?? 0)
 const stageDiagnosticCount = computed(() => flow.stage?.screens.reduce((count, screen) => count + screen.diagnostics.length, 0) ?? 0)
 const importDisabled = computed(() => busy.value || flow.stageWriteBusy)
+const commitRecordWriteDisabled = computed(() => importDisabled.value || !!(props.batchId && !currentStage.value))
 const versionDisabled = computed(() => importDisabled.value || flow.versionStageBusy)
 const batchKindLabel = (kind: string) => ({
   mgp: 'MGP', ht: 'HT / JSON', json: 'JSON', zip: 'ZIP', version: '版本 ZIP',
@@ -54,11 +65,14 @@ const batchKindLabel = (kind: string) => ({
 
 // A persisted partial result is reconciled with GET /imports/:id after a reload so
 // the failure list/retry entry never depends on the transient stage object.
-onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
+onMounted(() => {
+  if (flow.commitRecord) void flow.refreshCommitState()
+  if(!props.batchId&&returnToVersion.value)void nextTick(()=>versionHeading.value?.focus())
+})
 </script>
 <template>
  <div class="import-workspace">
-  <section class="panel import-section" :aria-labelledby="ids+'-prepare'">
+  <section v-if="!props.batchId" class="panel import-section" :aria-labelledby="ids+'-prepare'">
    <div class="import-section-head">
     <span class="import-icon"><Upload aria-hidden="true"/></span>
     <div><h2 :id="ids+'-prepare'">导入预览</h2><p>选择源文件开始转换，或打开版本导出包恢复草稿。</p></div>
@@ -91,7 +105,7 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
     </section>
     <section class="import-choice" :aria-labelledby="ids+'-version'">
      <header class="import-card-head">
-      <Files aria-hidden="true"/><div><h3 :id="ids+'-version'">回导版本 ZIP</h3><p>只接受从单个画面导出的版本 ZIP。回导仅暂存，不改变已发布画面。</p></div>
+      <Files aria-hidden="true"/><div><h3 ref="versionHeading" :id="ids+'-version'" tabindex="-1">回导版本 ZIP</h3><p>只接受从单个画面导出的版本 ZIP。回导仅暂存，不改变已发布画面。</p></div>
      </header>
      <div class="import-picker">
       <input ref="versionInput" class="visually-hidden" tabindex="-1" aria-hidden="true" type="file" aria-label="回导版本 ZIP（单画面版本导出包）" accept=".zip" :disabled="versionDisabled" @change="flow.pickVersion">
@@ -100,6 +114,7 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
      </div>
      <div class="import-actions">
       <button type="button" class="outline" :disabled="versionDisabled||!flow.versionFile" @click="flow.importVersionZip">{{flow.versionStageBusy?'正在暂存…':'暂存回导版本'}}</button>
+      <router-link v-if="returnToVersion" class="text-button" :to="returnToVersion">返回原画面版本与发布</router-link>
      </div>
     </section>
    </div>
@@ -114,36 +129,44 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
     <span class="import-icon"><Files aria-hidden="true"/></span>
     <div><h2 :id="ids+'-batches'">暂存批次</h2><p>恢复转换结果、画面诊断和已保存的候选映射。</p></div>
    </div>
-   <p v-if="!pending.length" class="import-empty">暂无可恢复的暂存批次。</p>
+   <p v-if="props.pendingLoading" class="import-empty" role="status">正在读取暂存批次…</p>
+   <p v-else-if="props.pendingError" class="alert error" role="alert">{{props.pendingError}} <button type="button" class="text-button" :disabled="importDisabled" @click="emit('retry-batches')">重试批次列表</button></p>
+   <p v-else-if="!pending.length" class="import-empty">暂无可恢复的暂存批次。</p>
    <ul v-else class="import-batches">
     <li v-for="batch in pending" :key="batch.id">
-     <button type="button" class="import-batch" :disabled="importDisabled" :aria-current="flow.stage?.id===batch.id?'true':undefined" @click="flow.restoreStage(batch.id)">
+     <button type="button" class="import-batch" :disabled="importDisabled" :aria-current="currentStage?.id===batch.id?'true':undefined" @click="openBatch(batch.id)">
       <span class="import-chip">{{batchKindLabel(batch.kind)}}</span>
       <span class="batch-time">{{formatInZone(batch.createdMs, configuredTimeZone)}}</span>
-      <code>{{batch.id.slice(0,8)}}</code><span class="batch-open">{{flow.stage?.id===batch.id?'当前批次':'恢复批次'}}</span><ArrowRight aria-hidden="true"/>
+      <code>{{batch.id.slice(0,8)}}</code><span class="batch-open">{{currentStage?.id===batch.id?'当前批次':'恢复批次'}}</span><ArrowRight aria-hidden="true"/>
      </button>
     </li>
    </ul>
-   <div v-if="flow.multiStageResults.length" class="table-wrap batch-results"><table><caption>本次多文件暂存结果</caption><thead><tr><th scope="col">文件</th><th scope="col">结果</th><th scope="col">操作</th></tr></thead><tbody><tr v-for="(item,index) in flow.multiStageResults" :key="index"><td>{{item.file}}</td><td>{{item.error?('失败：'+item.error):('已暂存 · '+(item.screens||0)+' 个画面')}}</td><td><button v-if="item.id" type="button" class="text-button" :disabled="importDisabled" @click="item.id && flow.restoreStage(item.id)">打开批次</button></td></tr></tbody></table></div>
+   <div v-if="!props.batchId&&flow.multiStageResults.length" class="table-wrap batch-results"><table><caption>本次多文件暂存结果</caption><thead><tr><th scope="col">文件</th><th scope="col">结果</th><th scope="col">操作</th></tr></thead><tbody><tr v-for="(item,index) in flow.multiStageResults" :key="index"><td>{{item.file}}</td><td>{{item.error?('失败：'+item.error):('已暂存 · '+(item.screens||0)+' 个画面')}}</td><td><button v-if="item.id" type="button" class="text-button" :disabled="importDisabled" @click="item.id && openBatch(item.id)">打开批次</button></td></tr></tbody></table></div>
   </section>
 
-  <section v-if="flow.stage" class="panel import-section import-stage" :aria-labelledby="ids+'-stage'">
+  <div v-if="props.batchId&&!currentStage" class="panel import-section">
+   <p v-if="props.batchLoading" role="status">正在读取指定的暂存批次…</p>
+   <p v-else-if="props.batchError" class="alert error" role="alert">{{props.batchError}} <button type="button" class="text-button" :disabled="importDisabled" @click="emit('open-batch',props.batchId)">重试读取批次</button></p>
+   <p v-else class="sub">当前没有可操作的暂存预览。</p>
+   <router-link to="/imports">返回导入任务</router-link>
+  </div>
+  <section v-if="currentStage" class="panel import-section import-stage" :aria-labelledby="ids+'-stage'">
    <div class="import-section-head stage-heading">
     <span class="import-icon"><Document aria-hidden="true"/></span>
-    <div><h2 :id="ids+'-stage'">暂存预览</h2><p>批次 {{flow.stage.id.slice(0,8)}} · 版本 {{flow.stage.version}} · <router-link :to="'/imports/'+flow.stage.id">打开批次详情</router-link></p></div>
-    <div class="stage-metrics"><span class="import-chip">{{selectedScreenCount}} / {{flow.stage.screens.length}} 个画面已选择</span><span class="import-chip">{{stageDiagnosticCount}} 条画面诊断</span></div>
+    <div><h2 :id="ids+'-stage'">暂存预览</h2><p>批次 {{currentStage.id.slice(0,8)}} · 版本 {{currentStage.version}} · <router-link v-if="!props.batchId" :to="'/imports/'+currentStage.id">打开批次详情</router-link><router-link v-else to="/imports">返回导入任务</router-link></p></div>
+    <div class="stage-metrics"><span class="import-chip">{{selectedScreenCount}} / {{currentStage.screens.length}} 个画面已选择</span><span class="import-chip">{{stageDiagnosticCount}} 条画面诊断</span></div>
    </div>
    <p class="import-note"><strong>提交仅生成草稿，不会发布。</strong> 已保存的候选映射可随批次恢复，当前勾选和预览位置不会保存。</p>
-   <p v-if="flow.stage.status==='partial'" class="alert warning">转换结果为部分结果：候选点 {{flow.stage.candidateCount||0}} 个待人工确认（问题 {{flow.stage.candidateIssueCount||0}} 条），动态绑定不会自动恢复；请在候选面板逐项确认后再提交或使用。<template v-if="flow.stage.converterVersion"> 转换版本 {{flow.stage.converterVersion}}。</template><template v-if="flow.stage.engine"> 引擎 {{flow.stage.engine}}<template v-if="flow.stage.isolation"> / {{flow.stage.isolation}}</template>。</template></p>
+   <p v-if="currentStage.status==='partial'" class="alert warning">转换结果为部分结果：候选点 {{currentStage.candidateCount||0}} 个待人工确认（问题 {{currentStage.candidateIssueCount||0}} 条），动态绑定不会自动恢复；请在候选面板逐项确认后再提交或使用。<template v-if="currentStage.converterVersion"> 转换版本 {{currentStage.converterVersion}}。</template><template v-if="currentStage.engine"> 引擎 {{currentStage.engine}}<template v-if="currentStage.isolation"> / {{currentStage.isolation}}</template>。</template></p>
    <div class="stage-tools">
-    <label>目标目录<select v-model="flow.importFolderId"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
+    <label>目标目录<select v-model="flow.importFolderId" :disabled="importDisabled"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
     <div class="import-actions import-downloads">
-     <a class="outline link-button" :href="'/api/v1/imports/'+flow.stage.id+'/original'"><Download aria-hidden="true"/>下载原始导入文件</a>
-     <a class="outline link-button" :href="'/api/v1/imports/'+flow.stage.id+'/report'"><Download aria-hidden="true"/>下载导入报告 JSON</a>
+     <a class="outline link-button" :href="'/api/v1/imports/'+currentStage.id+'/original'"><Download aria-hidden="true"/>下载原始导入文件</a>
+     <a class="outline link-button" :href="'/api/v1/imports/'+currentStage.id+'/report'"><Download aria-hidden="true"/>下载导入报告 JSON</a>
     </div>
    </div>
    <p v-if="flow.stageUncertain" class="alert warning">候选映射或版本状态需要核对，请从上方重新恢复暂存批次。</p>
-   <article v-for="screen in flow.stage.screens" :key="flow.stage.id + screen.id" class="import-drawing" :class="{'is-included':screen.include}">
+   <article v-for="screen in currentStage.screens" :key="currentStage.id + screen.id" class="import-drawing" :class="{'is-included':screen.include}">
     <div class="drawing-header">
      <label class="drawing-select"><input v-model="screen.include" type="checkbox" :aria-label="'选择画面 '+screen.sourcePath" :disabled="importDisabled">纳入提交</label>
      <div class="drawing-source"><h3>{{screen.sourcePath}}</h3><p>{{screen.objectCount}} 对象 · {{screen.diagnostics.length}} 条诊断</p></div>
@@ -157,16 +180,16 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
      <label>访问标识<input v-model.trim="screen.slug" :disabled="importDisabled" required pattern="[a-z0-9][a-z0-9-]*"></label>
      <label>冲突策略（逐画面提交）<select v-model="screen.conflict" aria-label="冲突策略（逐画面提交）" :disabled="importDisabled"><option value="fail">失败（默认）</option><option value="skip">跳过</option><option value="rename">自动改名</option><option value="overwrite">覆盖同 slug 画面草稿</option></select></label>
     </div>
-    <ImportCandidates :key="flow.stage.id + screen.id + flow.stageEpoch" :batch-id="flow.stage.id" :screen-id="screen.id" :version="flow.stage.version" :selected-candidate-ids="flow.stageCandidateIds[screen.id]||[]" :candidate-total="candidateTotalOf(screen.id)" :disabled="busy||flow.stageWriteBusy||flow.stageUncertain" @busy-change="flow.onStageMappingBusy" @version-change="flow.onStageMappingVersion" @uncertain="flow.onStageMappingUncertain" @highlight="flow.onCandidateHighlight(screen.id,$event)" @candidates-page="flow.onStageCandidatePage(screen.id,$event)" @selection-change="flow.onStageCandidateSelection(screen.id,$event)"/>
+    <ImportCandidates :key="currentStage.id + screen.id + flow.stageEpoch" :batch-id="currentStage.id" :screen-id="screen.id" :version="currentStage.version" :selected-candidate-ids="flow.stageCandidateIds[screen.id]||[]" :candidate-total="candidateTotalOf(screen.id)" :disabled="busy||flow.stageWriteBusy||flow.stageUncertain" @busy-change="flow.onStageMappingBusy" @version-change="flow.onStageMappingVersion" @uncertain="flow.onStageMappingUncertain" @highlight="flow.onCandidateHighlight(screen.id,$event)" @candidates-page="flow.onStageCandidatePage(screen.id,$event)" @selection-change="flow.onStageCandidateSelection(screen.id,$event)"/>
     <details class="import-details"><summary>查看诊断</summary><pre class="diagnostics">{{JSON.stringify(screen.diagnostics,null,2)}}</pre></details>
-    <StageScenePreview :key="flow.stage.id + screen.id" :batch-id="flow.stage.id" :screen-id="screen.id" :initial-scene="screen.scene" :highlight="flow.stageHighlights[screen.id]||null" :candidates="flow.stageCandidateScopes[screen.id]?.items||[]" :selected-candidate-ids="flow.stageCandidateIds[screen.id]||[]" @select-candidates="flow.onMarqueeSelect(screen.id,$event)"/>
+    <StageScenePreview :key="currentStage.id + screen.id" :batch-id="currentStage.id" :screen-id="screen.id" :initial-scene="screen.scene" :highlight="flow.stageHighlights[screen.id]||null" :candidates="flow.stageCandidateScopes[screen.id]?.items||[]" :selected-candidate-ids="flow.stageCandidateIds[screen.id]||[]" @select-candidates="flow.onMarqueeSelect(screen.id,$event)"/>
     <p class="sub">候选标注范围：{{candidateScopeText(screen.id)}}<template v-if="flow.stageCandidateTotal!==null"> · 本批次共 {{flow.stageCandidateTotal}} 个候选（按页加载，不一次性全部拉取）</template></p>
    </article>
    <p v-if="hasCustomConflictPolicy" class="sub">已选自定义冲突策略，请使用逐画面提交。</p>
    <div class="import-actions stage-submit"><button class="primary" :disabled="busy||flow.stageWriteBusy||flow.stageUncertain||hasCustomConflictPolicy" @click="flow.commitImport">确认创建草稿（整批）</button><button class="outline" :disabled="busy||flow.stageWriteBusy||flow.stageUncertain" @click="flow.commitPerScreen">逐画面提交（允许部分成功）</button><button class="outline" :disabled="busy||flow.stageWriteBusy||flow.stageUncertain" @click="flow.cancelImport">取消暂存</button></div>
   </section>
 
-  <section v-if="flow.commitRecord" class="panel import-section commit-result" data-import-commit-result>
+  <section v-if="flow.commitRecord&&(!props.batchId||flow.commitRecord.batchId===props.batchId)" class="panel import-section commit-result" data-import-commit-result>
    <h3>最近一次逐画面提交结果</h3>
    <p class="sub">批次 {{flow.commitRecord.batchId.slice(0,8)}} · 版本 {{flow.commitRecord.version}} · {{commitServerLabel}} · 成功 {{flow.commitCounts.committed}} 个 · 失败 {{flow.commitCounts.failed}} 个 · 跳过 {{flow.commitCounts.skipped}} 个<template v-if="flow.commitCounts.retried"> · 已重试 {{flow.commitCounts.retried}} 个</template></p>
    <p v-if="flow.perScreenNotice" class="sub">{{flow.perScreenNotice}}</p>
@@ -174,11 +197,11 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
    <p v-if="flow.commitRecord.stale" class="alert warning">本地记录可能落后于服务端，请点击“刷新服务端状态”核对，成功画面不会被重复创建。</p>
    <p v-if="flow.commitStateError" class="alert error" role="alert">{{flow.commitStateError}}</p>
    <p v-if="flow.retryableCount" class="alert warning">失败画面可按行重试：重试只为失败画面生成新的暂存批次，已成功画面不会重复创建。</p>
-   <div class="quick"><button type="button" class="outline" :disabled="busy||flow.commitStateBusy" @click="flow.refreshCommitState">{{flow.commitStateBusy?'刷新中…':'刷新服务端状态'}}</button><button v-if="flow.commitRecord.serverStatus==='staged'&&flow.resumableCount" type="button" class="outline" :disabled="busy||flow.stageWriteBusy||flow.stageUncertain" @click="flow.resumeCommit">继续提交剩余 {{flow.resumableCount}} 个画面</button><button v-if="flow.commitRecord.serverStatus==='staged'" type="button" class="outline" :disabled="busy||flow.stageWriteBusy" @click="flow.restoreStage(flow.commitRecord.batchId)">恢复该批次检查</button><button type="button" class="text-button" :disabled="busy" @click="flow.dismissCommitRecord">隐藏结果</button></div>
-   <div class="table-wrap"><table><thead><tr><th>画面</th><th>来源</th><th>结果</th><th>说明</th></tr></thead><tbody><tr v-for="item in flow.commitRecord.screens" :key="item.id"><td>{{item.name||item.id.slice(0,8)}}</td><td>{{item.sourcePath||'—'}}</td><td>{{commitScreenLabel(item.status)}}</td><td>{{item.message||'—'}}<template v-if="item.status==='committed'&&item.screenId"> · 草稿 {{item.screenId.slice(0,8)}}</template><button v-if="commitRetryable(item.status)" type="button" class="text-button" :disabled="busy||flow.stageWriteBusy" @click="flow.retryFailedScreen(item)">重试</button></td></tr></tbody></table></div>
+   <div class="quick"><button type="button" class="outline" :disabled="busy||flow.commitStateBusy" @click="flow.refreshCommitState">{{flow.commitStateBusy?'刷新中…':'刷新服务端状态'}}</button><button v-if="flow.commitRecord.serverStatus==='staged'&&flow.resumableCount" type="button" class="outline" :disabled="commitRecordWriteDisabled||flow.stageUncertain" @click="flow.resumeCommit">继续提交剩余 {{flow.resumableCount}} 个画面</button><button v-if="flow.commitRecord.serverStatus==='staged'" type="button" class="outline" :disabled="busy||flow.stageWriteBusy" @click="openBatch(flow.commitRecord.batchId)">恢复该批次检查</button><button type="button" class="text-button" :disabled="busy" @click="flow.dismissCommitRecord">隐藏结果</button></div>
+   <div class="table-wrap"><table><thead><tr><th>画面</th><th>来源</th><th>结果</th><th>说明</th></tr></thead><tbody><tr v-for="item in flow.commitRecord.screens" :key="item.id"><td>{{item.name||item.id.slice(0,8)}}</td><td>{{item.sourcePath||'—'}}</td><td>{{commitScreenLabel(item.status)}}</td><td>{{item.message||'—'}}<template v-if="item.status==='committed'&&item.screenId"> · 草稿 {{item.screenId.slice(0,8)}}</template><button v-if="commitRetryable(item.status)" type="button" class="text-button" :disabled="commitRecordWriteDisabled" @click="retryScreen(item)">重试</button></td></tr></tbody></table></div>
   </section>
 
-  <section v-if="flow.importScreens.length" class="panel import-section"><label>画面<select v-model.number="flow.importIndex"><option v-for="(item,index) in flow.importScreens" :key="item.path" :value="index">{{item.path}}</option></select></label><ScenePreview :scene="flow.importScreens[flow.importIndex]?.result.scene"/><p class="sub">{{flow.importScreens[flow.importIndex]?.result.objectCount}} 个对象，{{flow.importScreens[flow.importIndex]?.result.diagnostics.length}} 项画面诊断。</p><details><summary>画面诊断</summary><pre class="diagnostics">{{JSON.stringify(flow.importScreens[flow.importIndex]?.result.diagnostics,null,2)}}</pre></details><details v-if="flow.importDiagnostics!=='[]'"><summary>文件诊断</summary><pre class="diagnostics">{{flow.importDiagnostics}}</pre></details></section>
+  <section v-if="!props.batchId&&flow.importScreens.length" class="panel import-section"><label>画面<select v-model.number="flow.importIndex"><option v-for="(item,index) in flow.importScreens" :key="item.path" :value="index">{{item.path}}</option></select></label><ScenePreview :scene="flow.importScreens[flow.importIndex]?.result.scene"/><p class="sub">{{flow.importScreens[flow.importIndex]?.result.objectCount}} 个对象，{{flow.importScreens[flow.importIndex]?.result.diagnostics.length}} 项画面诊断。</p><details><summary>画面诊断</summary><pre class="diagnostics">{{JSON.stringify(flow.importScreens[flow.importIndex]?.result.diagnostics,null,2)}}</pre></details><details v-if="flow.importDiagnostics!=='[]'"><summary>文件诊断</summary><pre class="diagnostics">{{flow.importDiagnostics}}</pre></details></section>
  </div>
 </template>
 

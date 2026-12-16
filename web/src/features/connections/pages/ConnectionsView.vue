@@ -27,7 +27,11 @@ const router = useRouter()
 
 type Conn = Connection & { groupName?: string; lastTransition?: { timeMs: number; state: string; reason: string } | null }
 type ConnStatus = { id?: string; enabled?: boolean; state?: string; pointCount?: number; lastTransition?: { timeMs: number; state: string; reason: string } | null }
-type Tab = ChannelTab
+type Tab = Exclude<ChannelTab, 'browse'>
+const detailTabs: readonly { id: Tab; label: string }[] = [
+  { id: 'basic', label: '基本信息' }, { id: 'points', label: '点位' }, { id: 'realtime', label: '实时数据' },
+  { id: 'logs', label: '实时日志' }, { id: 'status', label: '状态记录' },
+]
 
 // ---- 连接树（服务端搜索 + 分页） ----
 const connections = ref<Conn[]>([])
@@ -69,7 +73,9 @@ const selected = computed<Conn | null>(() => {
 
 // ---- 详情状态（点位/样本/日志/实时） ----
 const tab = ref<Tab>('basic')
-const detailError = ref('')
+const tabFocus = ref<Tab>('basic')
+const statusError = ref('')
+const pointsError = ref('')
 const detailPoints = ref<Point[]>([])
 const pointsTotal = ref(0)
 const pointsPage = ref(parseRoutePage(route.query.pointsPage))
@@ -78,6 +84,8 @@ const pointsSearchInput = ref(routeParam(route.query.pointsQ))
 const pointsSearchApplied = ref(routeParam(route.query.pointsQ))
 const pointsLoading = ref(false)
 const pointsFailed = ref(false)
+const knownPointPage = computed(() => !pointsLoading.value && !pointsFailed.value)
+const visiblePoints = computed(() => knownPointPage.value ? detailPoints.value : [])
 const detailLoading = computed(() => statusLoading.value || pointsLoading.value)
 const pointsInfo = computed(() => pageInfo(pointsTotal.value, pointsPage.value, pointsPageSize))
 const detailSamples = ref<Record<string, Sample & { connectionState?: string }>>({})
@@ -94,6 +102,8 @@ const logs = ref<Array<{ id: string; timeMs: number; state: string; reason: stri
 const logsNext = ref<string | null>(null)
 const logsLoading = ref(false)
 const logsError = ref('')
+const logsLoaded = ref(false)
+const logsRetryMore = ref(false)
 const eventTab = (value: Tab) => value === 'logs' || value === 'status'
 const browsing = ref(false)
 const browseEntry = ref<HTMLButtonElement | null>(null)
@@ -235,7 +245,8 @@ function clearDetail() {
   logsGate.cancel()
   status.value = null
   detached.value = null
-  detailError.value = ''
+  statusError.value = ''
+  pointsError.value = ''
   statusLoading.value = false
   detailPoints.value = []
   pointsTotal.value = 0
@@ -245,6 +256,8 @@ function clearDetail() {
   logsNext.value = null
   logsLoading.value = false
   logsError.value = ''
+  logsLoaded.value = false
+  logsRetryMore.value = false
   resetSamples()
   pointsPage.value = parseRoutePage(route.query.pointsPage)
   pointsSearchInput.value = routeQueryValue('pointsQ')
@@ -254,7 +267,7 @@ function openSelection() {
   clearDetail()
   if (!selectedId.value) return
   const requestedTab=channelTab(route.query.channelTab)
-  tab.value=requestedTab==='browse'?'basic':requestedTab
+  tab.value=tabFocus.value=requestedTab==='browse'?'basic':requestedTab
   statusLoading.value = true
   void loadStatus()
   void loadPoints()
@@ -265,8 +278,7 @@ function simCreated(){
   simOpen.value=false
   pointsSearchInput.value=pointsSearchApplied.value=''
   pointsPage.value=1
-  if(tab.value==='points')syncPointsQuery()
-  else switchTab('points')
+  void router.replace({ path: route.path, query: buildQuery({ channelTab: 'points', pointsQ: '', pointsPage: '' }) })
   refreshDetail()
   void loadConnections()
 }
@@ -288,15 +300,16 @@ async function loadStatus() {
       request<ConnStatus>('/connections/' + encodeURIComponent(id) + '/status', 'GET', undefined, ticket.signal),
     ])
     if (!ticket.current() || selectedId.value !== id) return
-    if (st?.id && st.id !== id) { detailError.value = '连接状态响应归属不一致，已丢弃'; return }
+    if (st?.id && st.id !== id) { statusError.value = '连接状态响应归属不一致，已丢弃'; return }
     if (conn) {
-      if (conn.id !== id) { detailError.value = '连接信息响应归属不一致，已丢弃'; return }
+      if (conn.id !== id) { statusError.value = '连接信息响应归属不一致，已丢弃'; return }
       detached.value = conn
     }
     status.value = st
+    statusError.value = ''
   } catch (e) {
     if (!ticket.current() || selectedId.value !== id || isAbortError(e)) return
-    detailError.value = e instanceof Error ? e.message : '读取连接状态失败'
+    statusError.value = e instanceof Error ? e.message : '读取连接状态失败'
   } finally {
     if (ticket.current()) statusLoading.value = false
   }
@@ -307,6 +320,7 @@ async function loadPoints() {
   const ticket = pointsGate.begin()
   pointsLoading.value = true
   pointsFailed.value = false
+  pointsError.value = ''
   stopPolling()
   resetSamples()
   try {
@@ -316,7 +330,8 @@ async function loadPoints() {
     if (foreign.length) {
       detailPoints.value = []
       pointsTotal.value = 0
-      detailError.value = '点位响应归属不一致，已丢弃'
+      pointsFailed.value = true
+      pointsError.value = '点位响应归属不一致，已丢弃'
       return
     }
     const info = pageInfo(result.total, result.page || pointsPage.value, result.pageSize || pointsPageSize)
@@ -335,7 +350,7 @@ async function loadPoints() {
     pointsFailed.value = true
     detailPoints.value = []
     pointsTotal.value = 0
-    detailError.value = e instanceof Error ? e.message : '读取连接点位失败'
+    pointsError.value = e instanceof Error ? e.message : '读取连接点位失败'
   } finally {
     if (ticket.current()) pointsLoading.value = false
   }
@@ -356,8 +371,8 @@ function onPointsSearchInput(event: Event) {
 }
 function applyPointsSearch() {
   const checked = validateSearchTerm(pointsSearchInput.value)
-  if (!checked.ok) { detailError.value = checked.error; return }
-  detailError.value = ''
+  if (!checked.ok) { pointsError.value = checked.error; return }
+  pointsError.value = ''
   pointsSearchApplied.value = checked.term
   pointsPage.value = 1
   syncPointsQuery()
@@ -449,9 +464,12 @@ function startStatusPolling() {
   statusPoll = setInterval(() => { if (!statusLoading.value) void loadStatus() }, props.statusIntervalMs || 15000)
 }
 function switchTab(next: Tab) {
+  if (channelTab(route.query.channelTab) === next) return
+  void router.replace({ path: route.path, query: buildQuery({ channelTab: next === 'basic' ? '' : next }) })
+}
+function activateTab(next: Tab) {
   if (tab.value === next) return
-  tab.value = next
-  detailError.value = ''
+  tab.value = tabFocus.value = next
   if (eventTab(next)) void loadLogs()
   else {
     logsGate.cancel()
@@ -463,7 +481,23 @@ function switchTab(next: Tab) {
     if (!statusLoading.value) void loadStatus()
   }
   startStatusPolling()
-  void router.replace({ path: route.path, query: buildQuery({ channelTab: next === 'basic' ? '' : next }) })
+}
+function onTabKey(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const index = detailTabs.findIndex(item => item.id === tabFocus.value)
+  const last = detailTabs.length - 1
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? last :
+    event.key === 'ArrowLeft' ? (index + last) % detailTabs.length :
+    event.key === 'ArrowRight' ? (index + 1) % detailTabs.length : -1
+  if (next < 0) return
+  const list = event.currentTarget as HTMLElement
+  const control = list.querySelector<HTMLButtonElement>(`#channel-tab-${detailTabs[next].id}`)
+  if (!control) return
+  event.preventDefault()
+  control.focus()
+}
+function onTabFocusOut(event: FocusEvent) {
+  if (!(event.relatedTarget instanceof Node) || !(event.currentTarget as HTMLElement).contains(event.relatedTarget)) tabFocus.value = tab.value
 }
 
 // ---- 实时日志 ----
@@ -473,12 +507,14 @@ async function loadLogs(more = false) {
   const ticket = logsGate.begin()
   logsLoading.value = true
   logsError.value = ''
+  logsRetryMore.value = more
   try {
     const suffix = more && logsNext.value ? '&before=' + encodeURIComponent(logsNext.value) : ''
     const result = await request<{ items: Array<{ id: string; timeMs: number; state: string; reason: string }>; next?: string | null }>('/connections/' + encodeURIComponent(id) + '/logs?limit=50' + suffix, 'GET', undefined, ticket.signal)
     if (!ticket.current() || selectedId.value !== id) return
     logs.value = more ? [...logs.value, ...result.items] : result.items
     logsNext.value = result.next || null
+    logsLoaded.value = true
   } catch (e) {
     if (ticket.current() && selectedId.value === id && !isAbortError(e)) logsError.value = e instanceof Error ? e.message : '读取通道事件失败'
   } finally {
@@ -512,7 +548,7 @@ function select(c: Conn) {
   if (selectedId.value === c.id) return
   showList.value=false
   savedChannel=undefined
-  tab.value = 'basic'
+  tabFocus.value = 'basic'
   void router.push({ path: '/connections/' + encodeURIComponent(c.id), query: buildQuery({ treePage: treePage.value > 1 ? String(treePage.value) : '', treeQ: treeQuery.value, pointsPage: '', pointsQ: '',channelTab:'' }) })
 }
 function switchAccessView(list: boolean) {
@@ -728,6 +764,33 @@ watch(selectedId, (id, previous) => {
   tested.value=''
   openSelection()
 })
+// React to inbound context even when Vue Router reuses the same connection.
+watch(() => [selectedId.value, route.query.treeQ, route.query.treePage, route.query.pointsQ, route.query.pointsPage, route.query.channelTab] as const,
+  ([id, treeQ, requestedTreePage, pointsQ, requestedPointsPage, requestedTab], [priorId, priorTreeQ, priorTreePage, priorPointsQ, priorPointsPage, priorTab]) => {
+    if (treeQ !== priorTreeQ || requestedTreePage !== priorTreePage) {
+      const q = routeParam(treeQ), page = parseRoutePage(requestedTreePage)
+      if (treeQuery.value !== q || treePage.value !== page) {
+        if (treeSearchTimer) clearTimeout(treeSearchTimer)
+        treeQuery.value = treeSearchApplied.value = treeSearchInput.value = q
+        treePage.value = page
+        void loadConnections()
+      }
+    }
+    if (!id || id !== priorId) return
+    if (pointsQ !== priorPointsQ || requestedPointsPage !== priorPointsPage) {
+      const q = routeParam(pointsQ), page = parseRoutePage(requestedPointsPage)
+      if (pointsSearchApplied.value !== q || pointsPage.value !== page) {
+        pointsSearchApplied.value = pointsSearchInput.value = q
+        pointsPage.value = page
+        void loadPoints()
+      }
+    }
+    const next = channelTab(requestedTab)
+    if (next !== 'browse') {
+      if (channelTab(priorTab) === 'browse') browsing.value = false
+      activateTab(next)
+    }
+  })
 // The former browse tab is a compatibility deep link to the single dialog.
 // Opening the dialog doesn't contact a node until the operator chooses Browse.
 watch([() => selected.value?.id, () => selected.value?.protocol, () => route.query.channelTab], ([, protocol, queryTab]) => {
@@ -796,7 +859,7 @@ onUnmounted(() => {
             </button>
           </details>
         </div>
-        <div v-if="treeInfo.pageCount > 1 || treePage > 1" class="pager">
+        <div v-if="!loading && !connectionsError && (treeInfo.pageCount > 1 || treePage > 1)" class="pager">
           <span>第 {{ treeInfo.page }} / {{ treeInfo.pageCount }} 页 · 共 {{ connectionsTotal }} 个</span>
           <button class="outline" :disabled="loading || !treeInfo.hasPrev" @click="changeTreePage(-1)">上一页</button>
           <button class="outline" :disabled="loading || !treeInfo.hasNext" @click="changeTreePage(1)">下一页</button>
@@ -825,22 +888,30 @@ onUnmounted(() => {
                 <div class="channel-operation-group" role="group" aria-label="危险操作"><button class="danger" :disabled="busy" @click="remove(selected)">删除</button></div>
               </div>
             </div>
-            <div class="tabs channel-detail-tabs" role="tablist" aria-label="通道详情">
-              <button role="tab" :aria-selected="tab === 'basic'" :class="{ active: tab === 'basic' }" @click="switchTab('basic')">基本信息</button>
-              <button role="tab" :aria-selected="tab === 'points'" :class="{ active: tab === 'points' }" @click="switchTab('points')">点位</button>
-              <button role="tab" :aria-selected="tab === 'realtime'" :class="{ active: tab === 'realtime' }" @click="switchTab('realtime')">实时数据</button>
-              <button role="tab" :aria-selected="tab === 'logs'" :class="{ active: tab === 'logs' }" @click="switchTab('logs')">实时日志</button>
-              <button role="tab" :aria-selected="tab === 'status'" :class="{ active: tab === 'status' }" @click="switchTab('status')">状态记录</button>
+            <div class="tabs channel-detail-tabs" role="tablist" aria-label="通道详情"
+              @keydown="onTabKey" @focusout="onTabFocusOut">
+              <button v-for="item in detailTabs" :id="'channel-tab-' + item.id" :key="item.id" type="button" role="tab"
+                :aria-selected="tab === item.id" :aria-controls="'channel-panel-' + item.id"
+                :tabindex="tabFocus === item.id ? 0 : -1" :class="{ active: tab === item.id }"
+                @focus="tabFocus = item.id" @click="switchTab(item.id)">{{ item.label }}</button>
             </div>
-            <div v-if="detailError" class="alert error" style="margin-top: 10px" role="alert">{{ detailError }}</div>
-            <div style="margin-top: 12px">
+            <div v-for="item in detailTabs" v-show="tab === item.id" :id="'channel-panel-' + item.id" :key="item.id"
+              role="tabpanel" :aria-labelledby="'channel-tab-' + item.id" tabindex="0" class="channel-detail-panel">
+              <template v-if="tab === item.id">
+              <div v-if="statusError && (tab === 'basic' || tab === 'status' || tab === 'realtime')" class="alert warning" role="alert">
+                {{ statusError }}<template v-if="status">；状态栏仍显示上次成功读取的状态。</template>
+                <button type="button" class="text-button" :disabled="statusLoading" @click="loadStatus">重试连接状态</button>
+              </div>
+              <div v-if="pointsError && (tab === 'points' || tab === 'realtime')" class="alert error" role="alert">
+                {{ pointsError }}<button v-if="pointsFailed" type="button" class="text-button" :disabled="pointsLoading" @click="loadPoints">重试读取点位</button>
+              </div>
               <template v-if="tab === 'basic'">
                 <dl class="kv">
                   <dt>连接 ID</dt><dd class="mono">{{ selected.id }}</dd>
                   <dt>协议</dt><dd>{{ protocolText(selected.protocol) }}</dd>
                   <dt>分组</dt><dd>{{ selected.groupName || '默认分组' }}</dd>
                   <dt>备注</dt><dd>{{ selected.description || '—' }}</dd>
-                  <dt>用量</dt><dd>{{ status?.pointCount ?? pointsTotal }} 个点位</dd>
+                  <dt>用量</dt><dd>{{ status?.pointCount ?? (knownPointPage && !pointsSearchApplied ? pointsTotal : '—') }} 个点位</dd>
                   <dt>最近状态变化</dt><dd>{{ status?.lastTransition ? formatTime(status.lastTransition.timeMs) + ' · ' + connectionStateLabel(status.lastTransition.state) + (status.lastTransition.reason ? '（' + connectionReasonLabel(status.lastTransition.reason) + '）' : '') : '—' }}</dd>
                 </dl>
                 <p class="sub" style="margin-top: 12px">只读边界：本系统不提供控制写入、下发或任意脚本；测试连接只做只读探测。</p>
@@ -851,21 +922,21 @@ onUnmounted(() => {
                     <input :value="pointsSearchInput" class="search" maxlength="120" aria-label="搜索本连接点位代码或名称" placeholder="服务端搜索本连接点位代码或名称" @input="onPointsSearchInput">
                     <button type="submit" class="outline" :disabled="pointsLoading">搜索</button>
                   </form>
-                  <span class="sub" style="margin-left: auto">共 {{ pointsTotal }} 个点位 · 第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页</span>
+                  <span v-if="knownPointPage" class="sub" style="margin-left: auto">共 {{ pointsTotal }} 个点位 · 第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页</span>
                 </div>
                 <div class="table-wrap">
                   <table>
                     <thead><tr><th>代码</th><th>名称</th><th>类型</th><th>单位</th><th>状态</th><th>操作</th></tr></thead>
                     <tbody>
-                      <tr v-for="p in detailPoints" :key="p.id"><td class="mono">{{ p.code }}</td><td>{{ p.name }}</td><td>{{ p.type }}</td><td>{{ p.unit || '—' }}</td><td>{{ p.enabled ? '启用' : '停用' }}</td><td><router-link class="text-button" :to="pointMaintenance(p.id)">在测点管理中维护</router-link></td></tr>
-                      <tr v-if="!detailPoints.length"><td colspan="6" class="empty">{{ pointsLoading ? '正在读取…' : pointsFailed ? '点位读取失败' : pointsSearchApplied ? '没有匹配的点位' : '该连接暂无点位' }}</td></tr>
+                      <tr v-for="p in visiblePoints" :key="p.id"><td class="mono">{{ p.code }}</td><td>{{ p.name }}</td><td>{{ p.type }}</td><td>{{ p.unit || '—' }}</td><td>{{ p.enabled ? '启用' : '停用' }}</td><td><router-link class="text-button" :to="pointMaintenance(p.id)">在测点管理中维护</router-link></td></tr>
+                      <tr v-if="!visiblePoints.length"><td colspan="6" class="empty">{{ pointsLoading ? '正在读取…' : pointsFailed ? '点位读取失败' : pointsSearchApplied ? '没有匹配的点位' : '该连接暂无点位' }}</td></tr>
                     </tbody>
                   </table>
                 </div>
                 <div class="pager" style="justify-content: flex-start">
-                  <span>第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
-                  <button class="outline" :disabled="pointsLoading || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页点位</button>
-                  <button class="outline" :disabled="pointsLoading || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页点位</button>
+                  <span v-if="knownPointPage">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
+                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页点位</button>
+                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页点位</button>
                 </div>
               </template>
               <template v-else-if="tab === 'realtime'">
@@ -885,14 +956,14 @@ onUnmounted(() => {
                   <table>
                     <thead><tr><th>代码</th><th>名称</th><th>值</th><th>质量</th><th>接收时间</th><th>最后有效时间</th></tr></thead>
                     <tbody>
-                      <tr v-for="p in detailPoints" :key="p.id">
+                      <tr v-for="p in visiblePoints" :key="p.id">
                         <td class="mono">{{ p.code }}</td><td>{{ p.name }}</td>
                         <td>{{ sampleValueText(p) }}</td>
                         <td><span :class="sampleQualityTag(p.id)">{{ sampleQualityText(p.id) }}<template v-if="sampleOf(p.id)?.source === 'simulator'">（仿真）</template></span></td>
                         <td>{{ formatTime(sampleOf(p.id)?.receivedTime) }}</td>
                         <td>{{ formatTime(sampleOf(p.id)?.lastGoodTime) }}</td>
                       </tr>
-                      <tr v-if="!detailPoints.length"><td colspan="6" class="empty">{{ pointsLoading ? '正在读取…' : pointsFailed ? '点位读取失败' : '暂无点位可显示' }}</td></tr>
+                      <tr v-if="!visiblePoints.length"><td colspan="6" class="empty">{{ pointsLoading ? '正在读取…' : pointsFailed ? '点位读取失败' : '暂无点位可显示' }}</td></tr>
                       <tr v-else-if="!hasAnySample"><td colspan="6" class="empty">{{ live.state === 'failed' ? '实时数据不可用：首次读取失败，未显示任何旧值' : live.state === 'loading' ? '正在读取实时数据…' : '暂无实时数据' }}</td></tr>
                     </tbody>
                   </table>
@@ -900,9 +971,9 @@ onUnmounted(() => {
                 <div v-if="live.state === 'failed'" class="alert warning" role="status">{{ liveStatusText }}</div>
                 <p v-else-if="liveStatusText" class="sub">{{ liveStatusText }}</p>
                 <div class="pager" style="justify-content: flex-start">
-                  <span>第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
-                  <button class="outline" :disabled="pointsLoading || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页点位</button>
-                  <button class="outline" :disabled="pointsLoading || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页点位</button>
+                  <span v-if="knownPointPage">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
+                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页点位</button>
+                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页点位</button>
                 </div>
               </template>
               <template v-else-if="eventTab(tab)">
@@ -915,7 +986,10 @@ onUnmounted(() => {
                   <h3>{{ tab === 'status' ? '状态变化时间线' : '通道事件日志' }}</h3>
                   <button type="button" class="outline" :disabled="logsLoading" @click="loadLogs(false)">刷新记录</button>
                 </div>
-                <p v-if="logsError" role="alert" class="alert warning">{{ logsError }}</p>
+                <div v-if="logsError" role="alert" class="alert warning">
+                  {{ logsError }}<template v-if="logsLoaded">；下方仍为此通道上次成功读取的记录。</template>
+                  <button type="button" class="text-button" @click="loadLogs(logsRetryMore)">重试记录</button>
+                </div>
                 <div class="table-wrap">
                   <table :aria-label="tab === 'status' ? '状态变化时间线' : '通道事件日志'" :aria-busy="logsLoading">
                     <thead><tr><th>时间</th><th>状态</th><th>原因</th></tr></thead>
@@ -925,15 +999,16 @@ onUnmounted(() => {
                     </tbody>
                   </table>
                 </div>
-                <div class="quick"><button class="outline" :disabled="!logsNext || logsLoading" @click="loadLogs(true)">{{ logsNext ? '加载更早记录' : '没有更早记录' }}</button></div>
+                <div class="quick"><button class="outline" :disabled="!logsNext || logsLoading || !!logsError" @click="loadLogs(true)">{{ logsNext ? '加载更早记录' : '没有更早记录' }}</button></div>
                 <p v-if="tab === 'logs'" class="sub">记录通道状态事件，不是测点历史。</p>
+              </template>
               </template>
             </div>
           </section>
         </template>
         <section v-else-if="selectedId" class="panel">
           <div class="panel-head"><div><h2>连接详情</h2><p class="sub">按连接 ID 加载；选中的连接可能不在连接树当前页。</p></div></div>
-          <div v-if="detailError" class="alert error" role="alert">{{ detailError }}</div>
+          <div v-if="statusError" class="alert error" role="alert">{{ statusError }} <button type="button" class="text-button" @click="loadStatus">重试连接状态</button></div>
           <p v-else class="empty">{{ detailLoading ? '正在读取连接…' : '连接不存在或已被删除' }}</p>
           <div class="quick"><button class="outline" @click="goAllConnections">返回连接列表</button></div>
         </section>
@@ -1101,6 +1176,8 @@ onUnmounted(() => {
 .access-import :deep(input) { max-width: 100%; }
 .access-workspace .tabs { background: var(--c-panel-2); margin: 0 -16px; border-top: 1px solid var(--c-line); }
 .access-workspace .tabs button { height: 40px; padding: 0 18px; }
+.channel-detail-panel { margin-top: 12px; min-width: 0; }
+.channel-detail-panel:focus-visible { outline: 2px solid var(--c-text); outline-offset: -2px; }
 .access-workspace .tabs button.active { background: var(--c-panel); color: var(--c-accent); border-bottom: 0; }
 /* The list width is the central pane, not the browser: a visible tree and
    navigation can make the register narrow even on a desktop. */

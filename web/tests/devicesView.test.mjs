@@ -167,7 +167,7 @@ test('device page renders the aggregated list and the selected device points fro
     const labelsCall=calls.find(path=>path.startsWith('/points/device-labels?'))
     assert.ok(labelsCall,'expected device label request')
     assert.equal(new URL(labelsCall,'http://local').searchParams.get('pageSize'),String(DEVICES_PAGE_SIZE))
-    assert.ok(linkIncluding(view.host,'批量设置标签'),'expected batch label entry to the points page')
+    assert.ok(linkIncluding(view.host,'在测点管理中维护标签'),'expected the canonical label maintenance entry')
 
     click(buttonIncluding(view.host,'泵站A'))
     await settle()
@@ -177,6 +177,7 @@ test('device page renders the aggregated list and the selected device points fro
     assert.equal(query.get('deviceLabel'),'泵站A')
     assert.equal(query.get('page'),'1')
     assert.equal(query.get('pageSize'),String(DEVICE_POINTS_PAGE_SIZE))
+    assert.equal(nodes(view.host).filter(node=>node.type==='a'&&text(node).includes('维护')).length,1)
     const detail=text(view.host)
     assert.match(detail,/PT-001/)
     assert.match(detail,/入口温度/)
@@ -332,4 +333,34 @@ test('device paging cannot race the search timer even when both totals are 251',
     assert.equal(next().props.disabled,false)
     assert.equal(queries.length,3)
   }finally{vi.useRealTimers();view.close()}
+})
+
+test('device point failures do not relabel the last successful page and retry the exact requested page', async () => {
+  const scopes=[]
+  let retries=0
+  globalThis.__devicesRequest=async path=>{
+    if(path.startsWith('/connections?'))return page([])
+    if(path.startsWith('/points/device-labels?'))return page([{...labels[0],count:51}])
+    const query=new URL(path,'http://local').searchParams
+    const number=Number(query.get('page'))
+    scopes.push([query.get('deviceLabel'),number])
+    if(number===2 && !retries++)throw Error('模拟第二页失败')
+    return page(number===1?[pointA1]:[pointA2],{total:51,pageNumber:number})
+  }
+  const view=await mountDevicesView()
+  try{
+    await settle()
+    click(buttonIncluding(view.host,'泵站A'));await settle()
+    assert.match(text(view.host),/PT-001/)
+    click(button(view.host,'下一页测点'));await settle()
+    assert.match(text(view.host),/第 2 页测点读取失败/)
+    assert.match(text(view.host),/仍显示第 1 页/)
+    assert.match(text(view.host),/PT-001/)
+    assert.doesNotMatch(text(view.host),/PT-002/)
+    assert.equal(button(view.host,'下一页测点').props.disabled,true)
+    click(button(view.host,'重试'));await settle()
+    assert.match(text(view.host),/PT-002/)
+    assert.doesNotMatch(text(view.host),/PT-001/)
+    assert.deepEqual(scopes,[['泵站A',1],['泵站A',2],['泵站A',2]])
+  }finally{view.close()}
 })

@@ -43,7 +43,17 @@ const cardAccessIcon='M20.5 13a2.5 2.5 0 0 1 2.5 2.5v.5a1 1 0 0 1 1 1v4a1 1 0 0 
 const cardViewIcon = 'M2 3h20v15h-9v2h5v2H6v-2h5v-2H2zm2 2v11h16V5zm5 2 7 3.5L9 14z'
 const cardEditIcon = 'M3 2h12l5 5v3h-2V8h-5V4H5v16h5v2H3zm9 16 8-8 3 3-8 8-4 1z'
 
+const workspace=ref<HTMLElement|null>(null)
+const editorTrigger=ref<HTMLButtonElement|null>(null)
+const directoryTrigger=ref<HTMLButtonElement|null>(null)
 const foldersDialog = ref<HTMLDialogElement | null>(null)
+const folderNameInput=ref<HTMLInputElement|null>(null)
+let directoryReturn:HTMLElement|null=null
+function focusAvailable(element:HTMLElement|null|undefined){
+  if(!element?.isConnected||!element.getClientRects().length||element.matches(':disabled')||element.closest('[inert]'))return false
+  element.focus({preventScroll:true})
+  return document.activeElement===element
+}
 const directoryOpen = ref(true)
 async function refreshDirectory() {
   await execute(async () => {
@@ -51,13 +61,22 @@ async function refreshDirectory() {
     if (folderFilter.value && !folders.value.some(folder => folder.id === folderFilter.value)) folderFilter.value = ''
   })
 }
-function openFoldersDialog() {
+function openFoldersDialog(event?:MouseEvent) {
+  if(busy.value)return
+  directoryReturn=(event?.currentTarget as HTMLElement|null)??directoryTrigger.value
   newFolderParent.value = folderFilter.value
-  error.value = ''
+  error.value = '';notice.value=''
   foldersDialog.value?.showModal()
 }
-function closeFoldersDialog() { foldersDialog.value?.close() }
-function openCreateDialog() { emit('new-drawing',folderFilter.value) }
+function closeFoldersDialog() { if(!busy.value)foldersDialog.value?.close() }
+async function afterDirectoryClose(){
+  if(foldersDialog.value?.open)return
+  const opener=directoryReturn
+  directoryReturn=null
+  await nextTick()
+  if(!focusAvailable(opener))focusAvailable(directoryTrigger.value)
+}
+function openCreateDialog() { if(!busy.value)emit('new-drawing',folderFilter.value) }
 // 卡片/表格只是列表展示偏好：localStorage 持久化，不改变搜索、目录筛选与空态语义。
 const viewMode = ref(loadScreensViewMode())
 function setViewMode(mode: 'cards' | 'table') { viewMode.value = persistScreensViewMode(normalizeScreensViewMode(mode)) }
@@ -84,6 +103,7 @@ const localFilteredScreens=computed(()=>{
   return matches.filter(screen=>!!screen.publishedVersionId===(publication.value==='published'))
 })
 async function chooseEditor(){
+  if(busy.value||choosingEditor.value)return
   choosingEditor.value=true
   editorChoice.value=visibleScreens.value[0]?.id??''
   await nextTick()
@@ -110,14 +130,16 @@ function leaveMenu(event:FocusEvent){
   if(!menu.contains(event.relatedTarget as Node|null))menu.open=false
 }
 function editChoice(){
+  if(busy.value||listPending.value||listError.value||!editorDialog.value?.open)return
   const screen=editorChoices.value.find(item=>item.id===editorChoice.value)
   if(!screen)return
   editorDialog.value?.close()
   openEditor(screen)
 }
-function manageFolder(id:string){
+function manageFolder(id:string,event:MouseEvent){
+  if(busy.value)return
   folderFilter.value=id
-  openFoldersDialog()
+  openFoldersDialog(event)
 }
 const page=ref(1),pageSize=ref(10)
 watch([screenSearch,folderFilter,pageSize,publication],()=>{page.value=1},{flush:'sync'})
@@ -136,9 +158,9 @@ watch(editorChoices,rows=>{
 function load(){return props.serverPaging?refreshPage():loadLegacy()}
 defineExpose({refreshPage:load})
 const folderLabel=(id?:string)=>folderLabelOf(folders.value,id)
-async function createFolder(){const name=newFolderName.value.trim();if(!name)return;await execute(async()=>{await request('/screens/folders','POST',folderCreateBody(name,newFolderParent.value));newFolderName.value='';await loadFolders();notice.value='文件夹已创建'})}
+async function createFolder(){const name=newFolderName.value.trim();if(!name||busy.value)return;await execute(async()=>{await request('/screens/folders','POST',folderCreateBody(name,newFolderParent.value));newFolderName.value='';await loadFolders();notice.value='文件夹已创建'})}
 async function renameFolder(f:Folder){const next=prompt('文件夹新名称',f.name);if(next===null)return;const trimmed=next.trim();if(!trimmed||trimmed===f.name)return;await execute(async()=>{await request(`/screens/folders/${f.id}`,'PATCH',folderPatchBody(f.version,{name:trimmed}));await loadFolders();await load();notice.value='文件夹已重命名'})}
-function moveFolder(f: Folder) { openMoveDialog({ kind: 'folder', item: f }, f.parentId || '') }
+function moveFolder(f:Folder,event:MouseEvent){openMoveDialog({kind:'folder',item:f},f.parentId||'',event)}
 async function deleteFolder(f:Folder){if(!confirm(`删除文件夹「${f.name}」？仅空文件夹可删除。`))return;await execute(async()=>{await request(`/screens/folders/${f.id}`,'DELETE',{expectedVersion:f.version});await loadFolders();if(folderFilter.value===f.id)folderFilter.value='';notice.value='文件夹已删除'})}
 async function renameScreen(s:Screen){const next=prompt('新画面名称',s.name);if(next===null)return;const trimmed=next.trim();if(!trimmed||trimmed===s.name)return;await execute(async()=>{await request(`/screens/${s.id}`,'PATCH',screenPatchBody(s.version,{name:trimmed}));await load();notice.value='画面已重命名'})}
 function startDrag(type:'screen'|'folder',id:string){dragging.value={type,id}}
@@ -153,54 +175,98 @@ async function dropOnFolder(targetId:string){const drag=dragging.value;dragging.
  const screen=(props.serverPaging?visibleScreens.value:screens.value).find(s=>s.id===drag.id);if(!screen)return
  await execute(async()=>{await request(`/screens/${screen.id}`,'PATCH',screenPatchBody(screen.version,{folderId:targetId}));await Promise.all([load(),loadFolders()]);notice.value='画面已移动'})
 }
-function moveScreen(s: Screen) { openMoveDialog({ kind: 'screen', item: s }, s.folderId || '') }
+function moveScreen(s:Screen,event:MouseEvent){openMoveDialog({kind:'screen',item:s},s.folderId||'',event)}
 type MoveTarget = { kind: 'screen'; item: Screen } | { kind: 'folder'; item: Folder }
 const moveDialog = ref<HTMLDialogElement | null>(null)
 const moveTarget = ref<MoveTarget | null>(null)
 const moveDestination = ref('')
+const moveError=ref(''), moveLocked=ref(false)
+let moveReturn:HTMLElement|null=null
+const moveAllowed=computed(()=>!!moveTarget.value&&(!moveDestination.value||moveDestinations.value.some(folder=>folder.id===moveDestination.value)))
 const moveDestinations = computed(() => {
   const target = moveTarget.value
   return target?.kind === 'folder'
     ? folders.value.filter(folder => folderDropAllowed(folders.value, target.item.id, folder.id))
     : folders.value
 })
-function openMoveDialog(target: MoveTarget, currentFolder: string) {
-  moveTarget.value = target
-  moveDestination.value = currentFolder
-  error.value = ''
+function openMoveDialog(target:MoveTarget,currentFolder:string,event:MouseEvent) {
+  if(busy.value||moveDialog.value?.open)return
+  const opener=event.currentTarget as HTMLElement
+  const popover=opener.closest('[popover]')
+  const cardMenu=opener.closest('details')
+  // The menu itself closes when selecting Move. Restore the visible trigger,
+  // or the original row button inside a directory dialog that stays open.
+  const popoverButton=popover&&Array.from(workspace.value?.querySelectorAll<HTMLButtonElement>('button[popovertarget]')??[])
+    .find(button=>button.popoverTargetElement===popover)
+  moveReturn=popoverButton||cardMenu?.querySelector('summary')||opener
+  moveTarget.value=target
+  moveDestination.value=currentFolder
+  moveError.value='';moveLocked.value=false;error.value=''
   moveDialog.value?.showModal()
 }
-function closeMoveDialog() { moveDialog.value?.close() }
-async function confirmMove() {
-  const target = moveTarget.value
-  if (!target) return
-  const destination = moveDestination.value
-  await execute(async () => {
-    if (target.kind === 'folder') {
-      if (!folderDropAllowed(folders.value, target.item.id, destination)) throw Error('不能把文件夹移动到自身或子目录')
-      await request(`/screens/folders/${target.item.id}`, 'PATCH', folderPatchBody(target.item.version, { parentId: destination }))
-      await loadFolders()
-    } else {
-      await request(`/screens/${target.item.id}`, 'PATCH', screenPatchBody(target.item.version, { folderId: destination }))
+function closeMoveDialog(){if(!busy.value)moveDialog.value?.close()}
+async function afterMoveClose(){
+  if(moveDialog.value?.open)return
+  const opener=moveReturn
+  moveReturn=null;moveTarget.value=null
+  await nextTick()
+  if(focusAvailable(opener))return
+  focusAvailable(foldersDialog.value?.open?folderNameInput.value:editorTrigger.value)
+}
+async function confirmMove(){
+  const target=moveTarget.value
+  if(!target||busy.value||moveLocked.value||!moveAllowed.value||!moveDialog.value?.open)return
+  const destination=moveDestination.value
+  let written=false
+  moveError.value=''
+  await execute(async()=>{
+    try {
+      if(target.kind==='folder'){
+        if(!folderDropAllowed(folders.value,target.item.id,destination))throw Error('不能把文件夹移动到自身或子目录')
+        await request(`/screens/folders/${target.item.id}`,'PATCH',folderPatchBody(target.item.version,{parentId:destination}))
+        written=true
+        await loadFolders()
+      }else{
+        await request(`/screens/${target.item.id}`,'PATCH',screenPatchBody(target.item.version,{folderId:destination}))
+        written=true
+      }
+      await load()
+      notice.value=target.kind==='folder'?'文件夹已移动':'画面已移动'
+      moveDialog.value?.close()
+    }catch(e){
+      const status=(e as {status?:number}|null)?.status
+      if(written||status===409){
+        moveLocked.value=true
+        moveError.value=written?'移动已提交，但列表未能刷新。请关闭后核对。':'目录或图纸已变化。请关闭、刷新列表后重新选择，再尝试移动。'
+      }else{
+        moveLocked.value=typeof status!=='number'||status>=500
+        const message=e instanceof Error?e.message:'移动请求失败'
+        moveError.value=moveLocked.value?message+'。请关闭后刷新核对，避免重复提交。':message
+      }
     }
-    await load()
-    notice.value = target.kind === 'folder' ? '文件夹已移动' : '画面已移动'
-    closeMoveDialog()
   })
 }
 async function duplicateScreen(s:Screen){const nextName=prompt('副本名称',s.name+' 副本');if(nextName===null)return;const nextSlug=prompt('副本访问标识（小写字母、数字、短横线）',s.slug+'-copy');if(nextSlug===null)return;await execute(async()=>{await request(`/screens/${s.id}/duplicate`,'POST',screenDuplicateBody(nextName,nextSlug));await load();notice.value='副本已创建为未发布画面'})}
 async function deleteScreen(s:Screen){if(!confirm(`删除画面「${s.name}」？仅未发布且未被其他画面跳转引用的画面可删除。`))return;await execute(async()=>{await request(`/screens/${s.id}`,'DELETE',{expectedVersion:s.version});if(selected.value?.id===s.id)selected.value=null;await load();notice.value='画面已删除'})}
 function openEditor(s: Screen) { emit('open', s) }
-function createFromFiles() { emit('create-from-files',folderFilter.value) }
+function closePickerAnd(act:()=>void){
+  if(busy.value)return
+  editorDialog.value?.close()
+  focusAvailable(editorTrigger.value)
+  // Do not await before opening the OS file chooser: it needs the click/Enter
+  // user activation, and its modal return target has just been restored.
+  act()
+}
+function createFromFiles() { if(!busy.value)emit('create-from-files',folderFilter.value) }
 
 </script>
 <template>
   <h1 class="visually-hidden">画面管理</h1>
- <div class="split screen-workspace">
+ <div ref="workspace" class="split screen-workspace">
   <aside v-show="directoryOpen" class="pane-tree" aria-label="画面目录" id="screen-directory">
     <div class="pane-head"><strong>画面目录</strong><span>
       <button type="button" class="iot-icon" :disabled="busy" title="刷新目录" aria-label="刷新目录" @click="refreshDirectory"><RefreshRight/></button>
-      <button type="button" class="iot-icon" :disabled="busy" title="目录管理" aria-label="目录管理" @click="openFoldersDialog"><Plus/></button>
+      <button ref="directoryTrigger" type="button" class="iot-icon" :disabled="busy" title="目录管理" aria-label="目录管理" @click="openFoldersDialog"><Plus/></button>
     </span></div>
     <div class="screen-folder-search iot-search"><Search aria-hidden="true"/><input v-model="folderSearch" maxlength="120" type="search" aria-label="搜索画面目录" placeholder="搜索"></div>
     <div class="pane-body folder-tree">
@@ -209,7 +275,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
         <button v-if="row.hasChildren" type="button" class="folder-expander" :aria-label="(row.expanded?'收起':'展开')+row.name" :aria-expanded="row.expanded" :disabled="!!folderSearch.trim()" @click.stop="toggleFolder(row.id)"><svg viewBox="0 0 16 16" aria-hidden="true" :class="{expanded:row.expanded}"><path d="M6 3.5 10.5 8 6 12.5z"/></svg></button><span v-else class="folder-expander-spacer" aria-hidden="true"></span>
         <button type="button" class="text-button folder-select" :aria-pressed="folderFilter===row.id" :title="row.name" @click="folderFilter=row.id"><span>{{row.name}}</span></button>
         <span class="folder-info" :title="folderLabel(row.id)"><InfoFilled/></span>
-        <button type="button" class="folder-options" :aria-label="'管理目录 '+row.name" title="管理目录" @click="manageFolder(row.id)"><MoreFilled/></button>
+        <button type="button" class="folder-options" :aria-label="'管理目录 '+row.name" title="管理目录" @click="manageFolder(row.id,$event)"><MoreFilled/></button>
       </div>
     </div>
   </aside>
@@ -230,48 +296,48 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
           </div>
           <div class="screen-name-search iot-search"><Search aria-hidden="true"/><input v-model="screenSearch" maxlength="120" type="search" aria-label="搜索画面名称或标识" placeholder="搜索图纸名称"></div>
           <button type="button" class="iot-icon refresh-screens" :disabled="busy" title="刷新画面" aria-label="刷新画面" @click="execute(load)"><RefreshRight/></button>
-          <button type="button" class="outline open-editor" :disabled="busy" @click="chooseEditor">打开编辑器</button>
+          <button ref="editorTrigger" type="button" class="outline open-editor" :disabled="busy" @click="chooseEditor">打开编辑器</button>
           <button class="primary" :disabled="busy" @click="openCreateDialog">新建图纸</button>
         </div>
       </div>
-      <dialog ref="editorDialog" @keydown.esc.prevent="editorDialog?.close()" @close="choosingEditor=false" class="screen-create-dialog" aria-labelledby="open-editor-title">
+      <dialog ref="editorDialog"  @close="choosingEditor=false" class="screen-create-dialog" aria-labelledby="open-editor-title">
         <form v-if="choosingEditor" @submit.prevent="editChoice">
           <header><h2 id="open-editor-title">打开编辑器</h2><button type="button" class="text-button" aria-label="关闭" @click="editorDialog?.close()">×</button></header>
           <label v-if="serverPaging">搜索图纸<input v-model="screenSearch" type="search" maxlength="120" autofocus></label>
           <p v-if="listPending" role="status">正在读取画面…</p>
           <p v-else-if="listError" class="alert error" role="alert">{{listError}} <button type="button" class="text-button" @click="load()">重试</button></p>
-          <label v-else-if="editorChoices.length">选择图纸<select v-model="editorChoice" :autofocus="!serverPaging"><option v-for="item in editorChoices" :key="item.id" :value="item.id">{{item.name}}</option></select></label>
+          <label v-else-if="editorChoices.length">选择图纸<select v-model="editorChoice" :autofocus="!serverPaging" :disabled="busy"><option v-for="item in editorChoices" :key="item.id" :value="item.id">{{item.name}}</option></select></label>
           <p v-else>当前筛选下没有图纸。</p>
           <div v-if="serverPaging&&pageCount>1" class="screen-picker-page">
             <button type="button" class="outline" :disabled="page<=1||listPending" @click="page--">上一页</button>
             <span>{{page}} / {{pageCount}}</span>
             <button type="button" class="outline" :disabled="page>=pageCount||listPending" @click="page++">下一页</button>
           </div>
-          <footer><button type="button" class="outline create-from-files" title="选择多个 MGP/HT/ZIP 文件" @click="editorDialog?.close();createFromFiles()">从文件新建</button>
-            <button v-if="editorChoices.length" class="primary" :disabled="busy||listPending||!editorChoice">打开</button>
-            <button v-else-if="!listPending&&!listError" type="button" class="primary" @click="editorDialog?.close();openCreateDialog()">新建图纸</button></footer>
+          <footer><button type="button" class="outline create-from-files" title="选择多个 MGP、JSON 或 ZIP 文件" :disabled="busy" @click="closePickerAnd(createFromFiles)">从文件新建</button>
+            <button v-if="editorChoices.length" class="primary" :disabled="busy||listPending||!!listError||!editorChoice">打开</button>
+            <button v-else-if="!listPending&&!listError" type="button" class="primary" @click="closePickerAnd(openCreateDialog)">新建图纸</button></footer>
         </form>
       </dialog>
-      <dialog ref="foldersDialog" class="screen-create-dialog screen-folders-dialog" aria-labelledby="screen-folders-title" @cancel="busy && $event.preventDefault()">
+      <dialog ref="foldersDialog" class="screen-create-dialog screen-folders-dialog" aria-labelledby="screen-folders-title" :aria-busy="busy" @close="afterDirectoryClose" @cancel="busy && $event.preventDefault()">
         <div class="folder-dialog-body"><header><h2 id="screen-folders-title">目录管理</h2><button type="button" class="text-button" aria-label="关闭" :disabled="busy" @click="closeFoldersDialog">×</button></header>
         <p v-if="error" class="alert error" role="alert">{{error}}</p>
-        <p v-else-if="notice" class="visually-hidden" role="status">{{notice}}</p>
+        <p v-else-if="notice" class="alert" role="status">{{notice}}</p>
         <form class="folder-create-form" @submit.prevent="createFolder">
-          <label>新文件夹名称<input v-model.trim="newFolderName" required maxlength="120" autofocus></label>
-          <label>父文件夹<select v-model="newFolderParent"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
+          <label>新文件夹名称<input ref="folderNameInput" v-model.trim="newFolderName" :disabled="busy" required maxlength="120" autofocus></label>
+          <label>父文件夹<select v-model="newFolderParent" :disabled="busy"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
           <button class="outline" :disabled="busy">新建文件夹</button>
         </form>
-        <div v-if="folders.length" class="table-wrap"><table><thead><tr><th>名称</th><th>路径</th><th>操作</th></tr></thead><tbody><tr v-for="f in folders" :key="f.id"><td>{{f.name}}</td><td class="sub">{{folderLabel(f.parentId)}}</td><td><button class="text-button" :disabled="busy" @click="renameFolder(f)">重命名</button> <button class="text-button" :disabled="busy" @click="moveFolder(f)">移动</button> <button class="text-button danger-text" :disabled="busy" @click="deleteFolder(f)">删除</button></td></tr></tbody></table></div>
+        <div v-if="folders.length" class="table-wrap"><table><thead><tr><th>名称</th><th>路径</th><th>操作</th></tr></thead><tbody><tr v-for="f in folders" :key="f.id"><td>{{f.name}}</td><td class="sub">{{folderLabel(f.parentId)}}</td><td><button class="text-button" :disabled="busy" @click="renameFolder(f)">重命名</button> <button class="text-button" :disabled="busy" @click="moveFolder(f,$event)">移动</button> <button class="text-button danger-text" :disabled="busy" @click="deleteFolder(f)">删除</button></td></tr></tbody></table></div>
         <p v-else class="sub">暂无文件夹。</p>
         </div>
       </dialog>
-      <dialog ref="moveDialog" class="screen-create-dialog" aria-labelledby="move-dialog-title" @cancel="busy && $event.preventDefault()">
+      <dialog ref="moveDialog" class="screen-create-dialog" aria-labelledby="move-dialog-title" :aria-busy="busy" @close="afterMoveClose" @cancel="busy && $event.preventDefault()">
         <form @submit.prevent="confirmMove">
           <header><h2 id="move-dialog-title">移动{{moveTarget?.kind==='folder'?'文件夹':'画面'}}</h2><button type="button" class="text-button" aria-label="关闭" :disabled="busy" @click="closeMoveDialog">×</button></header>
-          <p v-if="error" class="alert error" role="alert">{{error}}</p>
+          <p v-if="moveError" class="alert error" role="alert">{{moveError}}</p>
           <strong v-if="moveTarget">{{moveTarget.item.name}}</strong>
-          <label>目标目录<select v-model="moveDestination" autofocus><option value="">根目录</option><option v-for="f in moveDestinations" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
-          <footer><button type="button" class="outline" :disabled="busy" @click="closeMoveDialog">取消</button><button class="primary" :disabled="busy">确定移动</button></footer>
+          <label>目标目录<select v-model="moveDestination" :disabled="busy||moveLocked" autofocus><option value="">根目录</option><option v-for="f in moveDestinations" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
+          <footer><button type="button" class="outline" :disabled="busy" @click="closeMoveDialog">取消</button><button class="primary" :disabled="busy||moveLocked||!moveAllowed">{{busy?'正在移动…':'确定移动'}}</button></footer>
         </form>
       </dialog>
       <p v-if="listPending" class="empty-state" role="status">正在读取画面…</p>
@@ -299,7 +365,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
                 <button type="button" class="table-more" :popovertarget="'screen-options-'+s.id" title="更多操作" aria-label="更多" @click="positionOptions"><MoreFilled/></button>
                 <div class="screen-options" popover="auto" :id="'screen-options-'+s.id" @click="dismissOptions">
                     <button type="button" class="text-button" :disabled="busy" @click="renameScreen(s)">重命名</button>
-                    <button type="button" class="text-button" :disabled="busy" @click="moveScreen(s)">移动</button>
+                    <button type="button" class="text-button" :disabled="busy" @click="moveScreen(s,$event)">移动</button>
                     <button type="button" class="text-button" :disabled="busy" @click="duplicateScreen(s)">复制</button>
                     <button type="button" class="text-button danger-text" :disabled="busy" @click="deleteScreen(s)">删除</button>
                 </div></div>
@@ -330,7 +396,7 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
               <summary title="更多操作"><MoreFilled/><span class="visually-hidden">更多</span></summary>
               <div class="screen-action-extra" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
                 <button type="button" class="text-button" :disabled="busy" @click="renameScreen(s)">重命名</button>
-                <button type="button" class="text-button" :disabled="busy" @click="moveScreen(s)">移动</button>
+                <button type="button" class="text-button" :disabled="busy" @click="moveScreen(s,$event)">移动</button>
                 <button type="button" class="text-button" :disabled="busy" @click="duplicateScreen(s)">复制</button>
               </div>
             </details>

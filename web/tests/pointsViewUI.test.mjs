@@ -54,8 +54,9 @@ const p1=point('p1','PT-001','入口温度','泵站A'),p2=point('p2','PT-002','�
 async function mountPointsView(){
   const bundle=await build({entryPoints:[resolve(root,'src/features/points/pages/PointsView.vue')],bundle:true,write:false,format:'esm',platform:'node',external:['vue'],logLevel:'silent',plugins:[{name:'points-ui',setup(builder){
     builder.onResolve({filter:/api\/client$/},()=>({path:'api',namespace:'stub'}))
+    builder.onResolve({filter:/^vue-router$/},()=>({path:'router',namespace:'stub'}))
     builder.onResolve({filter:/RecordEditor\.vue$/},()=>({path:'empty',namespace:'stub'}))
-    builder.onLoad({filter:/.*/,namespace:'stub'},args=>({contents:args.path==='api'?'export function request(...args){return globalThis.__pointsRequest(...args)}':"import {h} from 'vue';export default {render(){return h('div')}}",loader:'js'}))
+    builder.onLoad({filter:/.*/,namespace:'stub'},args=>({contents:args.path==='api'?'export class ApiError extends Error{}; export function request(...args){return globalThis.__pointsRequest(...args)}':args.path==='router'?'export const useRoute=()=>({query:{}}), useRouter=()=>({replace(){}}), onBeforeRouteLeave=()=>{}, onBeforeRouteUpdate=()=>{}':"import {h} from 'vue';export default {render(){return h('div')}}",loader:'js'}))
     builder.onLoad({filter:/\.vue$/},async args=>{const descriptor=parse(await readFile(args.path,'utf8'),{filename:args.path}).descriptor;return {contents:compileScript(descriptor,{id:args.path,inlineTemplate:true}).content,loader:'ts',resolveDir:dirname(args.path)}})
   }}]})
   const code=bundle.outputFiles[0].text.replaceAll('from "vue"','from '+JSON.stringify(vueModuleURL()))
@@ -234,4 +235,44 @@ test('changing the device scope aborts the old page and rejects a late result ev
     assert.match(text(view.host),/PT-004/)
     assert.doesNotMatch(text(view.host),/PT-001|PT-002/)
   }finally{view.close()}
+})
+
+
+test('failed next page never shows stale rows or total, retry keeps page, archive clamps back once', async () => {
+  const reads=[]
+  let added=true,failNext=true
+  globalThis.__pointsRequest=(path,method,body)=>{
+    if(path.startsWith('/connections?'))return Promise.resolve(page([conn('c1','连接A')]))
+    if(path.startsWith('/points/device-labels?'))return Promise.resolve(page(labels))
+    if(path==='/points/p3'&&method==='DELETE'){
+      assert.deepEqual(body,{expectedVersion:3});added=false;return Promise.resolve({})
+    }
+    if(path.startsWith('/points?')){
+      const n=Number(pointsQuery(path).get('page'));reads.push(n)
+      if(n===2&&failNext){failNext=false;return Promise.reject(Error('暂不可用'))}
+      return Promise.resolve(page(n===1?[p1,p2]:added?[p3]:[],{total:added?21:20,pageNumber:n,pageSize:20}))
+    }
+    throw Error(path)
+  }
+  const previousConfirm=globalThis.confirm;globalThis.confirm=()=>true
+  const view=await mountPointsView()
+  try{
+    await settle()
+    assert.match(text(view.host),/第 1 \/ 2 页 · 共 21 条/)
+    click(button(view.host,'下一页'));await settle()
+    assert.match(text(view.host),/第 2 页读取失败/)
+    assert.match(text(view.host),/暂不可用/)
+    assert.doesNotMatch(text(view.host),/PT-001|共 21 条/)
+    assert.equal(button(view.host,'下一页').props.disabled,true)
+    click(button(view.host,'重试'));await settle()
+    assert.match(text(view.host),/第 2 \/ 2 页 · 共 21 条/)
+    assert.match(text(view.host),/PT-003/)
+    click(button(view.host,'归档'));await settle()
+    assert.match(text(view.host),/第 1 \/ 1 页 · 共 20 条/)
+    assert.doesNotMatch(text(view.host),/PT-003/)
+    assert.deepEqual(reads,[1,2,2,2,1])
+  }finally{
+    view.close()
+    if(previousConfirm===undefined)delete globalThis.confirm;else globalThis.confirm=previousConfirm
+  }
 })

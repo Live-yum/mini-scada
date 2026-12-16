@@ -104,6 +104,15 @@ jobs:
           e2e/specs/ux-shell-stage1.spec.ts
           e2e/specs/global-point-search.spec.ts
           e2e/specs/ux-core-stage2.spec.ts
+          e2e/specs/ux-first-setup-stage4.spec.ts
+          e2e/specs/ux-config-matrix-stage4.spec.ts
+          e2e/specs/ux-screens-stage4.spec.ts
+          e2e/specs/connection-device-read-scopes.spec.ts
+          e2e/specs/workbench-channel-realtime.spec.ts
+          e2e/specs/login-layout.spec.ts
+          e2e/specs/workbench-settings.spec.ts
+          e2e/specs/workbench-channel-create.spec.ts
+          e2e/specs/screen-search-layout.spec.ts
           e2e/specs/ux-modal-stage3.spec.ts
           e2e/specs/ux-screen-overlays-stage3.spec.ts
           e2e/specs/channel-template-import-modal.spec.ts

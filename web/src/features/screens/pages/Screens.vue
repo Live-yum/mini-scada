@@ -44,7 +44,7 @@ const ScreensEditorPanel = defineAsyncComponent({
 const EditorVersionDrawer = defineAsyncComponent(() => import('../../../components/screens/EditorVersionDrawer.vue'))
 const versionDrawerOpen = ref(false)
 
-const props=defineProps<{section?:'all'|'manage'|'import'|'versions'|'editor';screenId?:string;batchId?:string}>()
+const props=defineProps<{section?:'all'|'manage'|'import'|'versions'|'editor';screenId?:string;batchId?:string;versionSource?:string}>()
 const mode=computed(()=>props.section||'all')
 const showAll=computed(()=>mode.value==='all')
 const showManage=computed(()=>showAll.value||mode.value==='manage')
@@ -136,6 +136,10 @@ const editorSelectedIds=ref<string[]>([])
 const presetBindingObjectId=computed(()=>editorSelectedIds.value.length===1?editorSelectedIds.value[0]:'')
 function onEditorSelection(ids:string[]){editorSelectedIds.value=Array.isArray(ids)?ids:[]}
 const pending=ref<PendingBatch[]>([])
+const pendingLoading=ref(false), pendingError=ref('')
+let pendingRequest=0
+const batchLoading=ref(false), batchError=ref('')
+let batchReader:AbortController|undefined
 const screenManager=ref<{refreshPage:()=>Promise<void>}|null>(null)
 async function refreshCurrentScreenList(){
   if(mode.value==='manage'){await screenManager.value?.refreshPage();return}
@@ -143,8 +147,43 @@ async function refreshCurrentScreenList(){
 }
 let pendingRestore:RestoredVersion|null=null
 let pendingManual:RestoredVersion|null=null
-async function loadPending(){pending.value=(await request<{items:PendingBatch[]}>('/imports')).items}
+async function loadPending(){
+  const sequence=++pendingRequest
+  pendingLoading.value=true;pendingError.value=''
+  try {
+    const result=await request<{items:PendingBatch[]}>('/imports')
+    if(sequence===pendingRequest)pending.value=result.items
+  }catch(e){
+    if(sequence===pendingRequest)pendingError.value=e instanceof Error?e.message:'无法读取暂存批次'
+    throw e
+  }finally{if(sequence===pendingRequest)pendingLoading.value=false}
+}
 const stageFlow = useScreensStage({ busy, execute, load, loadPending, notice, error, screenVersionBySlug: slug => screens.value.find(s => s.slug === slug)?.version })
+async function loadRouteBatch(force=false){
+  batchReader?.abort();batchReader=undefined
+  const id=props.batchId
+  batchError.value=''
+  if(!id||!showImport.value||(!force&&stageFlow.stage?.id===id)){batchLoading.value=false;return}
+  const reader=new AbortController()
+  batchReader=reader;batchLoading.value=true
+  try{await stageFlow.restoreRouteStage(id,reader.signal)}
+  catch(e){if(!reader.signal.aborted)batchError.value=e instanceof Error?e.message:'无法读取暂存批次'}
+  finally{if(batchReader===reader){batchReader=undefined;batchLoading.value=false}}
+}
+function openImportBatch(id:string){
+  if(busy.value||stageFlow.stageWriteBusy||stageFlow.versionStageBusy)return
+  if(id===props.batchId){void loadRouteBatch(true);return}
+  void router.push('/imports/'+encodeURIComponent(id))
+}
+const versionSelection=computed(()=>!props.screenId||selected.value?.id===props.screenId?selected.value:null)
+const editorAddressUnresolved=ref(false)
+const editorSelection=computed(()=>editorAddressUnresolved.value?null:selected.value)
+async function openAddressedEditor(id:string){
+  if(activeDoc.value?.id===id){editorAddressUnresolved.value=false;return}
+  editorAddressUnresolved.value=true
+  await openDocById(id)
+  if(props.screenId===id)editorAddressUnresolved.value=activeDocId.value!==id
+}
 const screenImport = useScreenImport()
 const batchInput=ref<HTMLInputElement|null>(null)
 type ImportChoice={files:File[];folderId:string;opener?:HTMLElement|null}
@@ -235,7 +274,15 @@ function onManualSaved(result:RestoredVersion){if(selected.value?.id===result.sc
 function onManualUncertain(id:string){if(selected.value?.id===id){versionStale.value=true;error.value='绑定结果需要核对，请重新选择画面'}}
 function onManualBusy(value:boolean){busy.value=value;if(!value&&pendingManual){const result=pendingManual;pendingManual=null;void finishRestore(result,'绑定已保存为新草稿，已发布画面未改变')}}
 function warnBeforeUnload(event:BeforeUnloadEvent){if(busy.value||hasUnsavedChanges.value){event.preventDefault();event.returnValue=''}}
-const removeNavigationGuard=router.beforeEach((to,from)=>to.fullPath===from.fullPath||(!(mode.value==='editor'&&busy.value)&&(docs.isAuthorizedDocumentRoute(to.fullPath)||confirmDiscardScene())))
+const removeNavigationGuard=router.beforeEach((to,from)=>{
+  if(to.fullPath===from.fullPath)return true
+  if(mode.value==='import'&&(busy.value||stageFlow.stageWriteBusy||stageFlow.versionStageBusy)){
+    notice.value='当前导入操作仍在处理，请等待结果后再切换批次或离开。'
+    return false
+  }
+  if((mode.value==='editor'||mode.value==='versions')&&busy.value)return false
+  return docs.isAuthorizedDocumentRoute(to.fullPath)||confirmDiscardScene()
+})
 const catalogIncomplete = ref(false)
 let catalogController: AbortController | undefined
 let leaving = false
@@ -253,10 +300,11 @@ async function loadEditorCatalog() {
   catalogIncomplete.value = results.some(result => result.status === 'rejected')
 }
 
+watch(()=>props.batchId,()=>void loadRouteBatch(),{immediate:true})
 watch(()=>props.screenId,async id=>{
   if(!id)return
   if(mode.value==='editor'){
-    if(activeDoc.value?.id!==id) await openDocById(id)
+    await openAddressedEditor(id)
     return
   }
   if(selected.value?.id===id)return
@@ -271,20 +319,19 @@ onMounted(async()=>{
     void importEditorSurface().catch(()=>{})
     // A known ID opens through the detail/draft API, never the whole project list.
     // Discovery is independent so slow pages do not hold the editor busy.
-    await openDocById(props.screenId)
+    await openAddressedEditor(props.screenId)
     if(!leaving) void loadEditorCatalog()
     return
   }
   if(mode.value==='manage'){await execute(loadFolders);return}
   await execute(async()=>{
-    await Promise.all([load(),loadFolders(),...(showImport.value||showAll.value?[loadPending()]:[])])
+    await Promise.all([load(),loadFolders(),...(showImport.value||showAll.value?[loadPending().catch(()=>{})]:[])])
   })
   if(showImport.value)void stageFlow.loadMgpCapability()
-  if(props.batchId)await stageFlow.restoreStage(props.batchId)
   if(props.screenId)await choose(props.screenId)
 })
 onBeforeUnmount(()=>{
-  leaving=true;catalogController?.abort()
+  leaving=true;catalogController?.abort();batchReader?.abort();pendingRequest++
   window.removeEventListener('beforeunload',warnBeforeUnload)
   removeNavigationGuard();sceneDraftDirty.value=false
 })
@@ -293,27 +340,29 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
 </script>
 <template>
  <div v-if="mode==='editor' && (error || catalogIncomplete || importBusy)" class="editor-feedback">
-  <div v-if="error && !newDrawing" class="alert error" role="alert">{{error}} <button type="button" class="text-button" @click="error=''">关闭</button></div>
+  <div v-if="error && !newDrawing" class="alert error" role="alert">{{error}} <router-link v-if="editorAddressUnresolved" to="/screens">返回画面管理</router-link><button v-else type="button" class="text-button" @click="error=''">关闭</button></div>
   <div v-if="catalogIncomplete" class="alert warning" role="status">项目目录加载不全。 <button type="button" class="text-button" @click="loadEditorCatalog">重试</button></div>
   <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" :disabled="screenImport.cancelling.value" @click="cancelScreenImport">停止等待</button><small>会尝试取消任务，不会撤销已生成的草稿。</small></div>
  </div>
  <template v-if="mode!=='editor'">
  <div v-if="error && !newDrawing" class="alert error" role="alert">{{error}}</div>
- <div v-if="notice" class="visually-hidden" role="status">{{notice}}</div>
+ <div v-if="notice" class="alert" role="status">{{notice}}</div>
  <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" :disabled="screenImport.cancelling.value" @click="cancelScreenImport">停止等待</button><small>会尝试取消任务，不会撤销已生成的草稿。</small></div>
  </template>
- <ScreensEditorToolbar v-if="mode==='editor'" v-model:auto-save="autoSave" :active-draft-dirty="draftDirty||editorPending" :json-open="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :draft-available="draftAvailable" :open-docs="openDocs" :active-doc-id="activeDocId" :selected="selected" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @switch-doc="switchDoc" @close-doc="closeDoc" @show-draft="openDraftPreview" @show-published="openPublishedPreview" @save="save" @publish="publish" @check-publish="openPublishCheck" @unpublish="unpublish" @open-advanced="advancedOpen = true" @open-versions="versionDrawerOpen = true" @import="openImportPicker">
+ <ScreensEditorToolbar v-if="mode==='editor'" v-model:auto-save="autoSave" :active-draft-dirty="draftDirty||editorPending" :json-open="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :draft-available="!!editorSelection&&draftAvailable" :open-docs="openDocs" :active-doc-id="activeDocId" :selected="editorSelection" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @switch-doc="switchDoc" @close-doc="closeDoc" @show-draft="openDraftPreview" @show-published="openPublishedPreview" @save="save" @publish="publish" @check-publish="openPublishCheck" @unpublish="unpublish" @open-advanced="advancedOpen = true" @open-versions="versionDrawerOpen = true" @import="openImportPicker">
  </ScreensEditorToolbar>
- <div v-if="showVersions && !selected" class="page-head"><div><h1>版本与发布</h1><p class="sub">选择画面查看版本历史、回滚、发布与只读令牌。</p></div></div>
- <EditorPreviewDialog v-if="selected && previewMode" :mode="previewMode" :title="selected.name" :id="selected.id" :slug="selected.slug" :draft-version="selected.draftVersionId" :published-version="selected.publishedVersionId" :draft="draftAvailable ? draftPreview : null" :published="publishedPreview" :busy="busy" :error="error" :dirty="draftDirty" @draft="openDraftPreview" @published="openPublishedPreview" @close="closePreview" />
- <EditorVersionDrawer v-if="mode==='editor' && selected && versionDrawerOpen" :key="selected.id" :screen="selected" :busy="busy" :stale="versionStale" :unsaved="draftDirty||editorPending||jsonDirty" @dismiss="versionDrawerOpen=false" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" />
- <DrawingImportDialog v-if="importChoice" :files="importChoice.files" :folders="folders" :folder-id="importChoice.folderId" :editor="mode==='editor'" :busy="busy" :opener="importChoice.opener" @cancel="!busy&&(importChoice=null)" @submit="submitDrawingImport"/>
- <PublishCheckDialog v-if="checkedDraft" :result="checkedDraft" @dismiss="checkedDraft=null" @locate="locatePublishFinding" />
- <ScreensImportPanel v-if="showImport" />
+ <div v-if="showVersions && !props.screenId && !versionSelection" class="page-head"><div><h1>版本与发布</h1><p class="sub">选择画面查看版本历史、回滚、发布与只读令牌。</p></div></div>
+ <EditorPreviewDialog v-if="selected && previewMode && !editorAddressUnresolved && (mode!=='versions'||!!versionSelection)" :mode="previewMode" :title="selected.name" :id="selected.id" :slug="selected.slug" :draft-version="selected.draftVersionId" :published-version="selected.publishedVersionId" :draft="draftAvailable ? draftPreview : null" :published="publishedPreview" :busy="busy" :error="error" :dirty="draftDirty" @draft="openDraftPreview" @published="openPublishedPreview" @close="closePreview" />
+ <EditorVersionDrawer v-if="mode==='editor' && editorSelection && versionDrawerOpen" :key="editorSelection.id" :screen="editorSelection" :busy="busy" :stale="versionStale" :unsaved="draftDirty||editorPending||jsonDirty" @dismiss="versionDrawerOpen=false" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" />
+ <DrawingImportDialog v-if="importChoice&&!editorAddressUnresolved" :files="importChoice.files" :folders="folders" :folder-id="importChoice.folderId" :editor="mode==='editor'" :busy="busy" :opener="importChoice.opener" @cancel="!busy&&(importChoice=null)" @submit="submitDrawingImport"/>
+ <PublishCheckDialog v-if="checkedDraft&&!editorAddressUnresolved" :result="checkedDraft" @dismiss="checkedDraft=null" @locate="locatePublishFinding" />
+ <ScreensImportPanel v-if="showImport" :batch-id="props.batchId" :batch-loading="batchLoading" :batch-error="batchError"
+  :pending-loading="pendingLoading" :pending-error="pendingError" :version-source="props.versionSource"
+  @open-batch="openImportBatch" @retry-batches="loadPending().catch(()=>{})" />
  <ScreensListPanel v-if="showManage" ref="screenManager" :server-paging="mode==='manage'" @open="openEditor" @create-from-files="openBatchPicker" @new-drawing="openNewDrawing" />
- <ScreensVersionsPanel v-if="showVersions" :selected="selected" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @publish="publish" @unpublish="unpublish" @show-published="openPublishedPreview" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" @choose="choose" />
+ <ScreensVersionsPanel v-if="showVersions" :selected="versionSelection" :addressed="!!props.screenId" :load-error="error" @retry="props.screenId&&choose(props.screenId)" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @publish="publish" @unpublish="unpublish" @show-published="openPublishedPreview" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" />
  <ScreensCreateDialog v-if="newDrawing" :folders="folders" :folder-id="newDrawing.folderId" :initial-name="newDrawing.initialName" :busy="busy" :error="error" @dismiss="newDrawing=null" @create="createDrawing"/>
- <ScreensEditorPanel :notice="mode==='editor' ? notice : ''" v-if="selected && showEditor" ref="editorPanel" :text="(jsonOpen||jsonDirty) ? draftApi.displayText.value : ''" @update:text="text=$event" v-model:json-dirty="jsonDirty" :show-json="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :selected="currentScreen" :show-all="showAll" :draft-preview="draftPreview" :published-preview="publishedPreview" :pending-inputs="[...pendingInputs]" :editor-pending="editorPending" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" :active-draft-dirty="draftDirty" :screen-options="screenOptions" :folders="folders" :active-doc-id="activeDocId" @change="editorChange" @selection-change="onEditorSelection" @open-advanced="onOpenAdvanced" @open-screen="openDocById" @import-file="importDroppedDrawing" @binding-saved="onManualSaved" @binding-uncertain="onManualUncertain" @binding-busy="onManualBusy" @mark-input="markEditorInput" @render-draft="renderDraft" @save="save" @publish="publish" @unpublish="unpublish" @show-published="showPublished" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy"  >
+ <ScreensEditorPanel :notice="mode==='editor' ? notice : ''" v-if="editorSelection && showEditor" ref="editorPanel" :text="(jsonOpen||jsonDirty) ? draftApi.displayText.value : ''" @update:text="text=$event" v-model:json-dirty="jsonDirty" :show-json="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :selected="currentScreen" :show-all="showAll" :draft-preview="draftPreview" :published-preview="publishedPreview" :pending-inputs="[...pendingInputs]" :editor-pending="editorPending" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" :active-draft-dirty="draftDirty" :screen-options="screenOptions" :folders="folders" :active-doc-id="activeDocId" @change="editorChange" @selection-change="onEditorSelection" @open-advanced="onOpenAdvanced" @open-screen="openDocById" @import-file="importDroppedDrawing" @binding-saved="onManualSaved" @binding-uncertain="onManualUncertain" @binding-busy="onManualBusy" @mark-input="markEditorInput" @render-draft="renderDraft" @save="save" @publish="publish" @unpublish="unpublish" @show-published="showPublished" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy"  >
   <template #file-menu>
    <button type="button" :disabled="busy" @click="openNewDrawingFromEditor">新建图纸</button>
    <button v-if="showAll" type="button" :disabled="busy||versionStale" @click="openImportPicker">导入</button>
@@ -329,7 +378,7 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
    </button>
   </template>
  </ScreensEditorPanel>
- <ScreensAdvancedPanel v-if="selected&&showEditor&&advancedOpen" :selected="currentScreen" :draft-preview="draftPreview" :screens="screens" :busy="busy" :version-stale="versionStale" :json-dirty="jsonDirty" :editor-pending="editorPending" :preset-object-id="presetBindingObjectId" @change="editorChange" @close="advancedOpen=false"/>
+ <ScreensAdvancedPanel v-if="editorSelection&&showEditor&&advancedOpen" :selected="currentScreen" :draft-preview="draftPreview" :screens="screens" :busy="busy" :version-stale="versionStale" :json-dirty="jsonDirty" :editor-pending="editorPending" :preset-object-id="presetBindingObjectId" @change="editorChange" @close="advancedOpen=false"/>
  <input ref='batchInput' type="file" :accept="drawingImportAccept" multiple style="display:none" @change="onBatchFilesPicked">
 </template>
 

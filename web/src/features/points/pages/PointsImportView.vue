@@ -1,10 +1,20 @@
 <script setup lang="ts">
-import {computed} from 'vue'
-import {useRoute} from 'vue-router'
+import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
+import {onBeforeRouteLeave,onBeforeRouteUpdate,useRoute} from 'vue-router'
 import PointImport from '../components/PointImport.vue'
 import {channelReturn,channelReturnLink} from '../../connections/connectionWorkspace'
 
 const route=useRoute()
+const committing=ref(false)
+const canLeave=()=>!committing.value
+onBeforeRouteLeave(canLeave)
+onBeforeRouteUpdate(canLeave)
+function preventSyncExit(event:BeforeUnloadEvent){
+  if(!committing.value)return
+  event.preventDefault();event.returnValue=''
+}
+onMounted(()=>window.addEventListener('beforeunload',preventSyncExit))
+onBeforeUnmount(()=>window.removeEventListener('beforeunload',preventSyncExit))
 const context=computed(()=>channelReturn(route.query))
 const returnTo=computed(()=>context.value?.id?channelReturnLink(context.value):{path:'/points'})
 </script>
@@ -17,10 +27,11 @@ const returnTo=computed(()=>context.value?.id?channelReturnLink(context.value):{
         <p class="sub">预检不创建测点。只有确认提交才会写入配置，不向设备写数据。</p>
       </div>
       <div class="page-head-actions">
-        <router-link class="outline link-button" :to="returnTo">{{ context?.id?'返回通道点位':'返回测点管理' }}</router-link>
+        <span v-if="committing" class="sub">提交完成后可返回</span>
+        <router-link v-else class="outline link-button" :to="returnTo">{{ context?.id?'返回通道点位':'返回测点管理' }}</router-link>
       </div>
     </div>
-    <PointImport />
+    <PointImport @committing="committing=$event" />
     <details class="panel">
       <summary>查看格式与安全限制</summary>
       <ul class="sub">

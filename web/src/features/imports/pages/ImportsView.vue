@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { ArrowLeft, Files } from '@element-plus/icons-vue'
 import Screens from '../../screens/pages/Screens.vue'
 
 const props = defineProps<{ id?: string }>()
+const route=useRoute()
+const versionSource=computed(()=>typeof route.query.versionOf==='string'&&/^[a-f0-9]{32}$/.test(route.query.versionOf)?route.query.versionOf:undefined)
 </script>
 
 <template>
@@ -23,7 +27,7 @@ const props = defineProps<{ id?: string }>()
         <li><span aria-hidden="true">4</span>提交草稿</li>
       </ol>
     </header>
-    <Screens section="import" :batch-id="props.id" />
+    <Screens section="import" :batch-id="props.id" :version-source="versionSource" />
   </div>
 </template>
 

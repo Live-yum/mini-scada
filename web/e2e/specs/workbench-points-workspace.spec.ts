@@ -222,3 +222,113 @@ test('导入六页设备后按末页真实点位发布并读取模拟数值',asy
     console.log('last-device '+JSON.stringify({previewMs:t1-t0,commitMs:t2-t1,throughLastPageMs:t3-t2}))
   }finally{await api('/connections/'+channel.id+'/stop','POST',{})}
 })
+
+for(const outcome of ['unknown','pending-apply'] as const){
+  test(`点表只写一次：${outcome==='unknown'?'未知结果只核对原批':'已提交尚未应用'}`,async({page})=>{
+    const {base,session,api}=sessionAPI()
+    await page.setViewportSize({width:390,height:844})
+    const key=Date.now().toString(36), name='导入状态 '+key, code='PRECHECK.STATE.'+key
+    const channel=await api('/connections','POST',{name,protocol:'simulator',options:{}})
+    await page.context().addCookies([{name:'session',value:session,domain:'127.0.0.1',path:'/'}])
+    await page.goto(base+'/#/points/import?channelId='+channel.id+'&channelTab=points', {waitUntil:'domcontentloaded'})
+    const header='connection,device,code,name,address,type,unit,aliases,scan_ms,history_mode,history_ms,deadband,scale,offset,invert,enabled,protocol_options_json'
+    const row=[name,'',code,'状态验收','','float64','','','1000','off','10000','0','1','0','false','true','"{""kind"":""constant"",""value"":42}"'].join(',')
+    await page.getByLabel('选择文件').setInputFiles({name:'points.csv',mimeType:'text/csv',buffer:Buffer.from(header+'\n'+row+'\n')})
+    await page.getByRole('button',{name:'预览',exact:true}).click()
+    await expect(page.getByRole('heading',{name:'预检结果'})).toBeFocused()
+    let release!:()=>void
+    const held=new Promise<void>(resolve=>{release=resolve})
+    let writes=0, reads=0, original='', committed=false
+    await page.route('**/api/v1/point-imports/*/commit',async route=>{
+      expect(route.request().method()).toBe('POST')
+      expect(route.request().postDataJSON()).toEqual({expectedVersion:1})
+      original=new URL(route.request().url()).pathname.slice(0,-'/commit'.length)
+      writes++
+      await held
+      await route.fulfill({status:outcome==='unknown'?503:500,json:{error:{code:outcome==='unknown'?'INTERNAL_ERROR':'COLLECTOR_ERROR',message:'synthetic outcome'}}})
+    })
+    await page.route('**/api/v1/point-imports/*',async route=>{
+      if(route.request().method()!=='GET')return route.fallback()
+      expect(new URL(route.request().url()).pathname).toBe(original)
+      reads++
+      await route.fulfill({json:{data:{id:original.split('/').at(-1),version:committed?2:1,status:committed?'committed':'preview'}}})
+    })
+    page.once('dialog',dialog=>dialog.accept())
+    try{
+      await page.getByRole('button',{name:'确认导入'}).click()
+      await expect(page.getByText('正在提交，请等待结果，勿离开本页。')).toBeVisible()
+      await expect(page.getByRole('link',{name:'返回通道点位',exact:true})).toHaveCount(0)
+      await expect(page.getByLabel('选择文件')).toBeDisabled()
+      await expect(page.getByRole('button',{name:'正在提交…'})).toBeDisabled()
+      await expect.poll(()=>writes).toBe(1)
+    }finally{release()}
+
+    await expect(page.getByRole('button',{name:'确认导入'})).toHaveCount(0)
+    if(outcome==='unknown'){
+      await expect(page.getByText('未能确认原批次是否已提交', {exact:false})).toBeVisible()
+      const verify=page.getByRole('button',{name:'核对原批次'})
+      await verify.click()
+      await expect(page.getByText('当前读到原批次仍为预检', {exact:false})).toBeVisible()
+      await expect(page.getByLabel('选择文件')).toBeDisabled()
+      committed=true
+      await verify.click()
+      await expect(page.getByText('未取得创建条数或采集器应用状态', {exact:false})).toBeVisible()
+      expect(reads).toBe(2)
+    }else{
+      await expect(page.getByText('此批次的配置已提交，但采集器尚未应用', {exact:false})).toBeVisible()
+      await expect(page.getByRole('button',{name:'核对原批次'})).toHaveCount(0)
+    }
+    expect(writes).toBe(1)
+    // This is a delayed/malformed-receipt fixture, not a claim of an actual mutation.
+    expect((await api('/points?connectionId='+channel.id)).total).toBe(0)
+  })
+}
+
+test('测点编辑原生模态在保存前支持键盘，并保留版本冲突输入，不重复写',async({page})=>{
+  const {base,session,api}=sessionAPI()
+  await page.setViewportSize({width:1280,height:720})
+  const key=Date.now().toString(36),code='EDIT.CAS.'+key
+  const channel=await api('/connections','POST',{name:'版本验收 '+key,protocol:'simulator',options:{}})
+  const point=await api('/points','POST',{connectionId:channel.id,code,name:'冲突测点',type:'float64',scanMs:1000,historyMode:'off',source:{kind:'constant',value:1}})
+  await page.context().addCookies([{name:'session',value:session,domain:'127.0.0.1',path:'/'}])
+  await page.goto(base+'/#/points?channelId='+channel.id+'&channelTab=points',{waitUntil:'domcontentloaded'})
+  await expect(page.locator('.page-head').getByRole('link',{name:'XLSX 模板'})).toHaveCount(0)
+  const edit=page.getByRole('row').filter({hasText:code}).getByRole('button',{name:'编辑',exact:true})
+  await edit.focus()
+  await page.keyboard.press('Enter')
+  const dialog=page.getByRole('dialog',{name:'编辑测点',exact:true})
+  await expect(dialog.getByLabel('代码',{exact:true})).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(edit).toBeFocused()
+  await page.setViewportSize({width:390,height:844})
+  await edit.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByLabel('代码',{exact:true})).toBeFocused()
+  const card=await dialog.locator('.point-edit-popup').boundingBox()
+  expect(card?.width).toBeLessThanOrEqual(390)
+  const name=dialog.getByLabel('名称',{exact:true})
+  await name.fill('应保留的输入')
+  let release!:()=>void
+  const held=new Promise<void>(resolve=>{release=resolve})
+  let patches=0
+  await page.route('**/api/v1/points/'+point.id,async route=>{
+    if(route.request().method()!=='PATCH')return route.fallback()
+    patches++
+    expect(route.request().postDataJSON()).toMatchObject({expectedVersion:1,code,name:'应保留的输入'})
+    await held
+    await route.fulfill({status:409,json:{error:{code:'VERSION_CONFLICT',message:'版本已过期'}}})
+  })
+  try{
+    await dialog.getByRole('button',{name:'保存修改'}).click()
+    await expect(dialog.getByText('正在保存测点…')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('button',{name:'关闭'})).toBeDisabled()
+    await expect.poll(()=>patches).toBe(1)
+  }finally{release()}
+  await expect(dialog.getByRole('alert')).toContainText('版本已过期')
+  await expect(name).toHaveValue('应保留的输入')
+  await expect(dialog.getByRole('button',{name:'保存修改'})).toBeDisabled()
+  expect(patches).toBe(1)
+})

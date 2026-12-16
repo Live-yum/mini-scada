@@ -34,7 +34,9 @@ const points = ref<Point[]>([])
 const pointsTotal = ref(0)
 const pointsPage = ref(1)
 const pointsLoading = ref(false)
-const pointsError = ref('')
+const pointsError = ref<{ message: string; page: number } | null>(null)
+const pointsLoaded = ref(false)
+const pointsRequestedPage = ref(1)
 const error = ref('')
 const busy = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -42,6 +44,7 @@ let devicesSeq = 0
 let pointsSeq = 0
 let disposed = false
 let deviceRequest: AbortController | undefined
+let pointsRequest: AbortController | undefined
 
 const devicesInfo = computed(() => pageInfo(devicesTotal.value, devicePage.value, DEVICES_PAGE_SIZE))
 const selected = computed<DeviceLabel | null>(() => findDevice(devices.value, selectedLabel.value) ?? selectedDevice.value)
@@ -49,11 +52,7 @@ const pointsInfo = computed(() => pageInfo(pointsTotal.value, pointsPage.value, 
 
 function formatUpdated(stamp?: number) { return stamp ? formatInZone(stamp, configuredTimeZone.value) : '—' }
 function connName(id: string) { return connections.value.find(c => c.id === id)?.name || (id ? id.slice(0, 8) : '—') }
-function msg(target: 'devices' | 'points', e: unknown) {
-  const text = e instanceof Error ? e.message : '请求失败'
-  if (target === 'devices') devicesError.value = text
-  else pointsError.value = text
-}
+const errorText = (e: unknown) => e instanceof Error ? e.message : '请求失败'
 
 async function loadDevices() {
   if (disposed) return
@@ -77,40 +76,48 @@ async function loadDevices() {
     const found = findDevice(devices.value, selectedLabel.value)
     if (found) selectedDevice.value = found
   } catch (e) {
-    if (seq === devicesSeq) msg('devices', e)
+    if (seq === devicesSeq) devicesError.value = errorText(e)
   } finally {
     if (seq === devicesSeq) devicesLoading.value = false
   }
 }
 
-async function loadPoints() {
-  if (disposed) return
+async function loadPoints(page = pointsPage.value) {
   const label = selectedLabel.value
-  if (!label) return
+  if (disposed || !label) return
   const seq = ++pointsSeq
+  pointsRequest?.abort()
+  const controller = pointsRequest = new AbortController()
+  const current = () => seq === pointsSeq && selectedLabel.value === label && !controller.signal.aborted
   pointsLoading.value = true
-  pointsError.value = ''
+  pointsRequestedPage.value = page
+  pointsError.value = null
   try {
-    const result = await request<Page<Point>>(devicePointsQuery(label, { page: pointsPage.value, pageSize: DEVICE_POINTS_PAGE_SIZE }))
-    if (seq !== pointsSeq || selectedLabel.value !== label) return
-    points.value = Array.isArray(result?.items) ? result.items : []
-    pointsTotal.value = Number(result?.total) || 0
-    if (!pointsTotal.value) {
+    const result = await request<Page<Point>>(devicePointsQuery(label, { page, pageSize: DEVICE_POINTS_PAGE_SIZE }), 'GET', undefined, controller.signal)
+    if (!current()) return
+    if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) throw Error('测点分页响应无效')
+    if (!result.total) {
       missingLabel.value = label
       selectedLabel.value = ''
       selectedDevice.value = null
       return
     }
-    if (pointsPage.value > pointsInfo.value.pageCount) {
-      pointsPage.value = pointsInfo.value.pageCount
-      void loadPoints()
+    const info = pageInfo(result.total, page, DEVICE_POINTS_PAGE_SIZE)
+    if (page > info.pageCount) {
+      void loadPoints(info.pageCount)
+      return
     }
+    points.value = result.items
+    pointsTotal.value = result.total
+    pointsPage.value = page
+    pointsLoaded.value = true
   } catch (e) {
-    if (seq === pointsSeq && selectedLabel.value === label) msg('points', e)
+    if (current()) pointsError.value = { message: errorText(e), page }
   } finally {
     if (seq === pointsSeq) pointsLoading.value = false
   }
 }
+function retryPoints() { if (!pointsLoading.value && pointsError.value) void loadPoints(pointsError.value.page) }
 
 function onSearchInput(event: Event) {
   deviceSearchInput.value = (event.target as HTMLInputElement).value
@@ -136,18 +143,18 @@ async function selectDevice(label: string) {
   pointsPage.value = 1
   points.value = []
   pointsTotal.value = 0
+  pointsLoaded.value = false
   await loadPoints()
 }
 
 async function changePointsPage(delta: number) {
   const next = Math.min(pointsInfo.value.pageCount, Math.max(1, pointsInfo.value.page + delta))
-  if (next === pointsPage.value) return
-  pointsPage.value = next
-  await loadPoints()
+  if (pointsLoading.value || pointsError.value || next === pointsPage.value) return
+  await loadPoints(next)
 }
 
 function changeDevicePage(delta: number) {
-  if (deviceSearchPending.value || devicesLoading.value) return
+  if (deviceSearchPending.value || devicesLoading.value || devicesError.value) return
   const next = Math.min(devicesInfo.value.pageCount, Math.max(1, devicesInfo.value.page + delta))
   if (next === devicePage.value) return
   devicePage.value = next
@@ -185,6 +192,7 @@ onUnmounted(() => {
   devicesSeq++
   pointsSeq++
   deviceRequest?.abort()
+  pointsRequest?.abort()
   if (searchTimer) clearTimeout(searchTimer)
 })
 </script>
@@ -199,7 +207,7 @@ onUnmounted(() => {
       <div class="page-head-actions">
         <button class="outline" :disabled="busy || devicesLoading" @click="refresh">{{ busy || devicesLoading ? '读取中…' : '刷新' }}</button>
         <button class="outline" :aria-expanded="explainOpen" @click="explainOpen = !explainOpen">设备标签说明</button>
-        <router-link class="outline link-button" to="/points">批量设置标签</router-link>
+        <router-link class="outline link-button" to="/points">在测点管理中维护标签</router-link>
       </div>
     </div>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
@@ -209,7 +217,7 @@ onUnmounted(() => {
     </div>
     <div class="split">
       <aside class="pane-tree" aria-label="设备列表">
-        <div class="pane-head"><strong>设备</strong><span class="sub">共 {{ devicesTotal }} 个</span></div>
+        <div class="pane-head"><strong>设备</strong><span v-if="!deviceSearchPending && !devicesLoading && !devicesError" class="sub">共 {{ devicesTotal }} 个</span></div>
         <div style="padding: 8px 10px 0; display: flex; flex-direction: column; gap: 6px">
           <input :value="deviceSearchInput" class="search" style="width: 100%; min-width: 0" maxlength="120" aria-label="搜索设备标签" placeholder="搜索设备标签" @input="onSearchInput">
           <select :value="deviceSort" @change="onSortChange" aria-label="设备排序" style="width: 100%">
@@ -221,16 +229,16 @@ onUnmounted(() => {
           <p v-if="devicesError" class="empty">设备列表读取失败：{{ devicesError }} <button type="button" class="text-button" @click="loadDevices">重试</button></p>
           <p v-else-if="!devices.length" class="empty">{{ devicesLoading ? '正在读取…' : deviceSearchApplied ? '没有匹配的设备' : '暂无设备，请先设置设备标签' }}</p>
           <template v-else>
-            <button v-for="device in devices" :key="device.label" type="button" class="tree-row" style="display: block; text-align: left; padding: 7px 8px" :class="{ active: selectedLabel === device.label }" @click="selectDevice(device.label)">
+            <button v-for="device in devices" :key="device.label" type="button" :aria-pressed="selectedLabel === device.label" class="tree-row" style="display: block; text-align: left; padding: 7px 8px" :class="{ active: selectedLabel === device.label }" @click="selectDevice(device.label)">
               <span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ device.label }}</span>
               <span class="sub" style="display: block">{{ deviceSummary(device) }} · 更新 {{ formatUpdated(device.lastUpdatedMs) }}</span>
             </button>
           </template>
         </div>
         <div class="pager device-pages" :aria-busy="deviceSearchPending || devicesLoading">
-          <span>{{ devicesInfo.page }} / {{ devicesInfo.pageCount }}</span>
-          <button class="outline" title="上一页" aria-label="上一页" :disabled="deviceSearchPending || devicesLoading || !devicesInfo.hasPrev" @click="changeDevicePage(-1)">‹</button>
-          <button class="outline" title="下一页" aria-label="下一页" :disabled="deviceSearchPending || devicesLoading || !devicesInfo.hasNext" @click="changeDevicePage(1)">›</button>
+          <span v-if="!deviceSearchPending && !devicesLoading && !devicesError">{{ devicesInfo.page }} / {{ devicesInfo.pageCount }}</span>
+          <button class="outline" title="上一页" aria-label="上一页" :disabled="deviceSearchPending || devicesLoading || !!devicesError || !devicesInfo.hasPrev" @click="changeDevicePage(-1)">‹</button>
+          <button class="outline" title="下一页" aria-label="下一页" :disabled="deviceSearchPending || devicesLoading || !!devicesError || !devicesInfo.hasNext" @click="changeDevicePage(1)">›</button>
         </div>
       </aside>
       <div class="pane-main">
@@ -241,15 +249,16 @@ onUnmounted(() => {
               <p class="sub">{{ deviceSummary(selected) }} · 最近更新 {{ formatUpdated(selected.lastUpdatedMs) }}</p>
             </div>
             <div class="panel-tools">
-              <button class="outline" :disabled="pointsLoading" @click="loadPoints">{{ pointsLoading ? '读取中…' : '刷新测点' }}</button>
-              <router-link class="outline link-button" to="/points">在测点页维护</router-link>
+              <button class="outline" :disabled="pointsLoading" @click="loadPoints()">{{ pointsLoading ? '读取中…' : '刷新测点' }}</button>
             </div>
           </div>
           <div v-if="pointsError" class="alert error" style="margin: 10px 16px 0" role="alert">
-            测点读取失败：{{ pointsError }} <button type="button" class="text-button" @click="loadPoints">重试</button>
+            第 {{ pointsError.page }} 页测点读取失败：{{ pointsError.message }}<template v-if="pointsLoaded">；当前仍显示第 {{ pointsPage }} 页的上次成功结果。</template>
+            <button type="button" class="text-button" @click="retryPoints">重试</button>
           </div>
+          <p v-else-if="pointsLoading && pointsLoaded" class="sub" style="margin: 10px 16px 0" role="status">正在读取第 {{ pointsRequestedPage }} 页，当前仍显示第 {{ pointsPage }} 页。</p>
           <div class="table-wrap" style="border: 0; border-radius: 0; flex: 1; min-height: 0">
-            <table>
+            <table aria-label="所选设备的测点" :aria-busy="pointsLoading">
               <thead><tr><th>代码</th><th>名称</th><th>连接</th><th>类型</th><th>单位</th><th>状态</th></tr></thead>
               <tbody>
                 <tr v-for="point in points" :key="point.id">
@@ -265,9 +274,9 @@ onUnmounted(() => {
             </table>
           </div>
           <div class="pager" style="padding: 8px 16px; border-top: 1px solid var(--c-line)">
-            <span>第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个测点</span>
-            <button class="outline" :disabled="pointsLoading || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页测点</button>
-            <button class="outline" :disabled="pointsLoading || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页测点</button>
+            <span v-if="pointsLoaded">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个测点</span>
+            <button class="outline" :disabled="pointsLoading || !!pointsError || !pointsLoaded || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页测点</button>
+            <button class="outline" :disabled="pointsLoading || !!pointsError || !pointsLoaded || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页测点</button>
           </div>
         </section>
         <section v-else class="panel">
