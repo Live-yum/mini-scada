@@ -32,13 +32,6 @@ def analyze(f):
             callbackToPixel=descr([x['callbackToPixelMs'][k] for x,k in critical]),
             visibleHold=max((x['durationMs'] for x in c['holds']),default=None),
             visiblePast250=max((x['staleHoldMs'] for x in c['holds']),default=None))
-   d['matchedCohortComponents']={
-      'trueCollectorSpan':descr([max(x['agesMs'])-min(x['agesMs']) for x in full]),
-      'earliestToLatestParsedCallback':descr([max(x['callbackToPixelMs'])-min(x['callbackToPixelMs']) for x in full]),
-      'latestParsedCallbackToPhysicalPixel':descr([min(x['callbackToPixelMs']) for x in full]),
-      'actualSubmitToPhysicalPixel':descr([x['submitToPixelMs'] for x in full]),
-      'oneSequence':sum(len(set(x['seqs']))==1 for x in full),
-   }
    if 'pointPixels' in c:
     z=[x for x in c['pointPixels'] if c['nominalStart']<=x['bucket']<c['nominalEnd']]
     assert len(z)==len({(x['marker'],x['bucket']) for x in z})

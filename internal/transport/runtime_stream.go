@@ -147,6 +147,8 @@ func (s *server) runtimeStream(c *gin.Context) {
 		}
 	}()
 	streamID := random(16)
+	diagnostic := newPixelWireDiagnostic(c, ids, streamID, conn.PrivateUpgradeBytes())
+	defer diagnostic.flush()
 	var seq uint64
 	var watermark int64
 	previous := map[string]streamPrev{}
@@ -169,20 +171,29 @@ func (s *server) runtimeStream(c *gin.Context) {
 		}
 		return conn.SetWriteDeadline(deadline) == nil
 	}
-	send := func(message any) bool {
-		return prepareWrite() && conn.WriteJSON(message) == nil
+	write := func(message any, items []streamItem) bool {
+		if !prepareWrite() {
+			return false
+		}
+		if diagnostic == nil {
+			return conn.WriteJSON(message) == nil
+		}
+		phase, writeErr := writeWithTickPhases(conn, message)
+		diagnostic.note(message, seq, items, writeErr == nil, phase)
+		return writeErr == nil
 	}
+	send := func(message any) bool { return write(message, nil) }
 	sendSamples := func(message gin.H, items []streamItem) bool {
 		if indexed != nil {
 			message["samples"] = indexed.project(items, message["op"] == "snapshot")
 			message["sampleEncoding"] = runtimeIndexedEncoding
-			return send(message)
+			return write(message, items)
 		}
 		message["samples"] = wire.project(items)
 		if wire.compact {
 			message["sampleEncoding"] = runtimeCompactEncoding
 		}
-		return send(message)
+		return write(message, items)
 	}
 	snapshot := func() bool {
 		items := s.projectStreamItems(ids, &scratch)
@@ -259,8 +270,17 @@ func (s *server) runtimeStream(c *gin.Context) {
 				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "scene changed"), deadline)
 				return
 			}
-		case <-tick.C:
+		case deliveredTick := <-tick.C:
+			var phase tickPhase
+			if diagnostic != nil {
+				phase.TickUS = deliveredTick.UnixMicro()
+				phase.SelectedUS = time.Now().UnixMicro()
+				phase.ProjectStartUS = time.Now().UnixMicro()
+			}
 			items := s.projectStreamItems(ids, &scratch)
+			if diagnostic != nil {
+				phase.ProjectEndUS = time.Now().UnixMicro()
+			}
 			clear(changed)
 			changed = changed[:0]
 			for i := range items {
@@ -272,6 +292,11 @@ func (s *server) runtimeStream(c *gin.Context) {
 					previous[item.id] = item.anchor()
 					changed = append(changed, *item)
 				}
+			}
+			if diagnostic != nil {
+				phase.CompareEndUS = time.Now().UnixMicro()
+				phase.Changed = len(changed)
+				diagnostic.saveTick(phase)
 			}
 			if len(changed) == 0 {
 				continue

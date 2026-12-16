@@ -1305,14 +1305,22 @@ func (m *Manager) readSimulatorDue(ctx context.Context, c config, generation uin
 }
 
 func (m *Manager) publishSimulatorBatch(ctx context.Context, id string, generation uint64, batch []simulatorResult) {
+	probe := localTickVisibility.Load()
+	var stored [8]LocalTickVisibilityRow
+	count := 0
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() { probe.unlock(m, stored[:count]) }()
 	for i := range batch {
 		if ctx.Err() != nil {
 			return
 		}
 		r := &batch[i]
+		mark := probe.beforeLocked(m, r.id)
 		m.publishLocked(id, generation, r.id, "simulator", r.sample, r.quality, r.err, false, true)
+		if row, ok := recordLocalPut(m, r.id, mark); ok && count < len(stored) {
+			stored[count] = row
+			count++
+		}
 	}
 }
 
@@ -1668,10 +1676,16 @@ func (m *Manager) publish(conn string, generation uint64, id, protocol string, s
 // never archived: replaying retained or retransmitted frames must not create
 // extra history. The flag is not serialized.
 func (m *Manager) publishFlagged(conn string, generation uint64, id, protocol string, s modbus.Sample, quality string, err error, duplicate bool) {
+	probe := localTickVisibility.Load()
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	mark := probe.beforeLocked(m, id)
 	// MQTT health is based on broker subscription state, not the payload.
 	m.publishLocked(conn, generation, id, protocol, s, quality, err, duplicate, protocol != "mqtt")
+	if row, ok := recordLocalPut(m, id, mark); ok {
+		probe.unlock(m, []LocalTickVisibilityRow{row})
+	} else {
+		m.mu.Unlock()
+	}
 }
 
 // publishLocked is the shared live-cache and history write of every protocol

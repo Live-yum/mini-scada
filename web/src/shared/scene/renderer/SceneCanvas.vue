@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
-import {bridgeRoot,bridgeSameFrame,bridgePaintTiming} from '../../../local-diagnostics/cohortBridge'
+import {bridgeRoot} from '../../../local-diagnostics/cohortBridge'
 import {createSceneAnimations} from './sceneAnimations'
 import {createSceneMotionPolicy} from './sceneMotionPolicy'
 import {createSceneSpin} from './sceneSpin'
@@ -103,8 +103,7 @@ function resetImages(){
  void assets.start(props.assetScope,[...assetHashes.value])
  schedule()
 }
-let earlyPaintCoolingUntil=0
-function render(afterSampleSubmit=false){
+function render(){
  if(disposed||!host.value||!raster.value||!engine)return
  const hostElement=host.value, leaferEngine=engine
  try{
@@ -238,9 +237,6 @@ function render(afterSampleSubmit=false){
   const onSelect:PointHandler|undefined=props.interactive?(value)=>emit('point-select',value):undefined
   const orderedShapes=()=>slots?Array.from(slots.values(),slot=>model.shapes[slot]):vectorBatch?model.shapes.filter(s=>!vectorBatch?.ids.has(s.id)):model.shapes
   const liveTarget=nativeGroup??leafer
-  const mayPaintNow=afterSampleSubmit&&bridgeSameFrame()&&props.assetScope?.kind==='runtime'&&
-   patch!==null&&patch.objectIds.length>0&&!moved&&!recreate&&!redraw&&!document.hidden
-  const startPatch=mayPaintNow?performance.now():0
   const drawn=patch!==null
    ?applyRuntimeObjectPatch(liveTarget,leaferEngine,patch,orderedShapes,baseScale,onSelect,imageURLs,state)
    :applySceneModel(liveTarget,leaferEngine,(slots||vectorBatch)?{...model,shapes:orderedShapes()}:model,baseScale,onSelect,imageURLs,state)
@@ -251,24 +247,6 @@ function render(afterSampleSubmit=false){
   if(!recreate&&redraw)leafer.forceRender?.(undefined,true)
   error.value=''
   lastModel=model;lastImages=imageURLs;patchQueue.reset(model)
-  if(mayPaintNow){
-   // Candidate only: after this already-coalesced patch, run the exact same
-   // native dirty-layout render now if its budget is small. Do not create a
-   // full-canvas dirty block or change any data, geometry, hit or scope rule.
-   // Large writes, animations, resizing/gestures, unavailable internals and
-   // overloaded pages keep the normal scheduler and original frame guard.
-   const start=performance.now()
-   const renderer=leafer.renderer
-   if(!patch||patch.objectIds.length>2500||start-startPatch>7||start<earlyPaintCoolingUntil||
-     state.blink.size||state.flow.size||state.spin.size){
-    bridgePaintTiming('budgetFallback')
-   }else if(leafer.viewReady&&renderer?.changed&&!renderer.rendering&&renderer.running){
-    bridgePaintTiming('attempt')
-    renderer.render()
-    const end=performance.now()
-    if(end-start>12){earlyPaintCoolingUntil=end+500;bridgePaintTiming('slow')}
-   }else bridgePaintTiming('notReady')
-  }
  }catch{
   // 异常路径先停止动画再销毁，避免计时器继续操作已销毁的节点。
   animations.stop();spin.stop();cancelInteractions();cohortRoot?.dispose();leafer?.destroy();leafer=undefined;nativeGroup=null;vectorBatch=null;state=createSceneState(interactionAllowed);lastModel=undefined;patchQueue.reset();error.value='画布渲染失败或超过浏览器画布资源上限，请检查画面配置。'
@@ -285,7 +263,7 @@ function submitModel(){
  modelQueued=false
  if(disposed||raf)return
  if(props.assetScope?.kind!=='runtime'||!lastModel||!leafer){schedule();return}
- if(props.model!==lastModel)render(true)
+ if(props.model!==lastModel)render()
 }
 watch(()=>props.model,model=>{
  patchQueue.offer(model)

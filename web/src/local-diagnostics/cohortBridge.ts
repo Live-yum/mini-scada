@@ -4,7 +4,7 @@ type Identity={generation:number;version:number;streamId:string}
 type Sample={quality:string;value:unknown;receivedTime?:string}
 type Accepted=Identity & Required<Sample> & {pointId:string;seq:number;callbackAtMs:number}
 type Marker={id:string;pointId:string;x:number;y:number;slot:number;sampleOffset:number}
-type Init={epochMs:number;palette:Palette;points:readonly string[];markers:readonly Marker[];width:number;height:number;encoding:"indexed-v1"|"compact-v1"|"legacy";sameFrame?:boolean}
+type Init={epochMs:number;palette:Palette;points:readonly string[];markers:readonly Marker[];width:number;height:number;encoding:"indexed-v1"|"compact-v1"|"legacy"}
 type Shape={id:string;visible:boolean;pointId:string;style:Record<string,unknown>}
 type Model={shapes:readonly Shape[]}
 type Node={source:Shape;shape:unknown}
@@ -15,6 +15,7 @@ type Entry={identity:Identity;markers:Accepted[];shapes:Shape[]}
 type Mode='off'|'single'|'pixels'
 const page=typeof window==='undefined'?undefined:window as Window & {
  __scadaLocalPixelCohortInit?:Init
+ __scadaPixelWire?:{bracket:()=>void;report:()=>object}
  __scadaLocalPixelCohort?:{open:(ms:number,m:Mode)=>boolean;report:()=>object;close:()=>boolean}
 }
 const proposed=import.meta.env.VITE_SCADA_LOCAL_PIXEL_COHORT==='1'&&page?.location.protocol==='http:'&&
@@ -28,9 +29,50 @@ const cfg=proposed&&[32,10000,20000].includes(proposed.points.length)&&new Set(p
  m.sampleOffset===(m.x-proposed.markers[0].x)*4)?proposed:undefined
 const now=()=>performance.timeOrigin+performance.now()
 export const bridgeIndexedRequested=()=>cfg?.encoding==='indexed-v1'
-export const bridgeSameFrame=()=>cfg?.sameFrame===true
 let receivedEncoding:string|undefined
 let observeEndsMs=0
+export type WireRow={
+ socketOrdinal:number;wireOrdinal:number;opcode:1|2;callbackEpochMs:number;
+ characters:number;op:string|null;seq:number|null
+}
+const wireRows:WireRow[]=[]
+const wireStreams=new Set<string>()
+const clockRows:Array<{lowerEpochMs:number;wallEpochMs:number;upperEpochMs:number}>=[]
+let socketCount=0,wireCount=0,wireTruncated=0
+export function bridgeWireURL(input:string):string{
+ if(!cfg)return input
+ const u=new URL(input)
+ if(u.protocol!=='ws:'||u.hostname!=='127.0.0.1')throw Error('private wire opt-in refused')
+ u.searchParams.set('__pixel_diag_markers',cfg.markers.map(m=>m.pointId).join(','))
+ return u.href
+}
+export function bridgeWireOpen(){
+ if(!cfg)return 0
+ return ++socketCount
+}
+export function bridgeWireStart(s:number,raw:unknown):WireRow|undefined{
+ if(!cfg||!s)return
+ const index=++wireCount
+ if(wireRows.length===2048){wireTruncated++;return}
+ const row:WireRow={socketOrdinal:s,wireOrdinal:index,opcode:typeof raw==='string'?1:2,
+   callbackEpochMs:now(),characters:typeof raw==='string'?raw.length:0,op:null,seq:null}
+ wireRows.push(row)
+ return row
+}
+export function bridgeWireParsed(row:WireRow|undefined,data:{op?:unknown;seq?:unknown;streamId?:unknown}|null){
+ if(!row||!data)return
+ const valid=['snapshot','delta','pong','heartbeat','error','version-changed']
+ if(typeof data.op==='string')row.op=valid.includes(data.op)?data.op:'other'
+ if(typeof data.seq==='number'&&Number.isSafeInteger(data.seq))row.seq=data.seq
+ if(typeof data.streamId==='string'&&/^[0-9a-f]{32}$/.test(data.streamId))wireStreams.add(data.streamId)
+}
+if(cfg&&page)page.__scadaPixelWire={
+ bracket(){
+  const a=now(),wall=Date.now(),b=now()
+  if(clockRows.length<16)clockRows.push({lowerEpochMs:a,wallEpochMs:wall,upperEpochMs:b})
+ },
+ report(){return {rows:wireRows,clockRows,streams:[...wireStreams],socketCount,wireTruncated}},
+}
 const geometryKey=(g:Geometry)=>[g.scale,g.x,g.y,g.dpr,g.width,g.height].join("/")
 const markerPointIDs=cfg?.markers.map(marker=>marker.pointId)??[]
 const markerIndex=new Map(markerPointIDs.map((id,i)=>[id,i]))
@@ -48,7 +90,6 @@ let samples:Array<Result&{atMs:number}>=[],cycles:Record<string,number>={},readM
  readyCommits=0
 const acceptedTicks=new Set<number>(), submittedTicks=new Set<number>()
 const record=(name:string)=>{if(ticket&&now()<endsMs)cycles[name]=(cycles[name]??0)+1}
-export function bridgePaintTiming(event:'attempt'|'budgetFallback'|'slow'|'notReady'){if(cfg)record('paint_'+event)}
 function same(a:Identity|undefined,b:Identity|undefined){
  return !!(a&&b&&a.generation===b.generation&&a.version===b.version&&a.streamId===b.streamId)
 }
