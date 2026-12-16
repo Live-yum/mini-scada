@@ -24,6 +24,16 @@ const alarms = computed(() => status.value?.alarms ?? null)
 const timing = computed(() => alarms.value?.timing)
 const latency = (us:number) => Number.isSafeInteger(us) && us >= 0 ? (us / 1000).toFixed(3) + ' ms' : '—'
 const eventQueue = computed(() => status.value?.history.eventQueue ?? null)
+const queueCounters = computed(() => {
+  const values = eventQueue.value
+  return values ? [
+    { label: '入队拒绝', value: values.sessionOverflow, note: '含重试次数' },
+    { label: '过期事件', value: values.sessionStale },
+    { label: '乱序事件', value: values.sessionReordered },
+    { label: '写入失败', value: values.sessionWriteFailed },
+  ] : []
+})
+
 const historyStages = computed(() => {
   const data = eventQueue.value?.timing
   const outbox = status.value?.history.outboxTiming
@@ -65,15 +75,23 @@ const historyStages = computed(() => {
     </section>
 
     <div class="settings-grid">
-      <section class="panel">
-        <div class="panel-head"><div><h2>当前进程的事件队列</h2><p class="sub">自本次启动以来</p></div></div>
-        <div v-if="eventQueue" class="status-grid queue-grid">
-          <div class="status-card"><span>内存排队</span><strong>{{ formatCount(eventQueue.queued) }} / {{ formatCount(eventQueue.capacity) }}</strong><small>当前条数 / 容量</small></div>
-          <div class="status-card"><span>入队拒绝</span><strong>{{ formatCount(eventQueue.sessionOverflow) }}</strong><small>含重试次数</small></div>
-          <div class="status-card"><span>过期事件</span><strong>{{ formatCount(eventQueue.sessionStale) }}</strong></div>
-          <div class="status-card"><span>乱序事件</span><strong>{{ formatCount(eventQueue.sessionReordered) }}</strong></div>
-          <div class="status-card"><span>写入失败</span><strong>{{ formatCount(eventQueue.sessionWriteFailed) }}</strong></div>
-        </div>
+      <section class="panel event-queue" aria-labelledby="event-queue-title">
+        <div class="panel-head"><div><h2 id="event-queue-title">当前进程的事件队列</h2><p class="sub">自本次启动以来</p></div></div>
+        <template v-if="eventQueue">
+          <div class="event-queue-overview">
+            <div>
+              <span class="event-queue-label">内存排队</span>
+              <div class="event-queue-count"><strong>{{ formatCount(eventQueue.queued) }}</strong><span>/ {{ formatCount(eventQueue.capacity) }} 条</span></div>
+            </div>
+            <meter v-if="eventQueue.capacity > 0" class="event-queue-meter" aria-label="内存队列占用" :min="0" :max="eventQueue.capacity" :value="eventQueue.queued" :aria-valuetext="formatCount(eventQueue.queued) + ' 条，容量 ' + formatCount(eventQueue.capacity) + ' 条'"></meter>
+          </div>
+          <dl class="event-queue-counters">
+            <div v-for="item in queueCounters" :key="item.label" class="event-queue-metric" :data-nonzero="item.value > 0">
+              <dt>{{ item.label }}</dt>
+              <dd><strong>{{ formatCount(item.value) }}</strong><small v-if="item.note">{{ item.note }}</small></dd>
+            </div>
+          </dl>
+        </template>
         <p v-else class="sub">当前没有事件队列状态（未启用历史事件队列或读取失败）。</p>
       </section>
       <section v-if="historyStages.length" class="panel" aria-label="历史处理耗时">
@@ -124,3 +142,26 @@ const historyStages = computed(() => {
     <ConnectionEventsPanel />
   </div>
 </template>
+
+
+<style scoped>
+.event-queue{container:history-queue / inline-size}
+.event-queue-overview{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 20px;align-items:center;padding:10px 12px;border:1px solid var(--c-line);border-radius:var(--radius);background:var(--c-panel-2)}
+.event-queue-label,.event-queue-metric dt{color:var(--c-text-2);font-size:12px}
+.event-queue-count{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;line-height:1.2;font-variant-numeric:tabular-nums}
+.event-queue-count strong{font-size:26px;color:var(--c-text)}
+.event-queue-count span{color:var(--c-muted);font-size:12px;white-space:nowrap}
+.event-queue-meter{appearance:none;width:100%;min-width:0;height:8px;border:0;border-radius:var(--radius);background:var(--c-line)}
+.event-queue-meter::-webkit-meter-bar{height:8px;background:var(--c-line);border:0;border-radius:var(--radius)}
+.event-queue-meter::-webkit-meter-optimum-value{background:var(--c-primary);border-radius:var(--radius)}
+.event-queue-meter::-moz-meter-bar{background:var(--c-primary);border-radius:var(--radius)}
+.event-queue-counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:8px;margin:10px 0 0}
+.event-queue-metric{min-width:0;padding:8px 10px;border:1px solid var(--c-line);border-radius:var(--radius);background:var(--c-panel)}
+.event-queue-metric dd{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 6px;margin:3px 0 0;font-variant-numeric:tabular-nums}
+.event-queue-metric strong{color:var(--c-text);font-size:17px;overflow-wrap:anywhere}
+.event-queue-metric small{color:var(--c-muted);font-size:11px}
+.event-queue-metric[data-nonzero="true"] strong{color:var(--c-warn)}
+@container history-queue (max-width: 280px){
+ .event-queue-overview{grid-template-columns:minmax(0,1fr)}
+}
+</style>

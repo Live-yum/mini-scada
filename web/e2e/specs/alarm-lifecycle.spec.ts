@@ -105,10 +105,11 @@ test('两份管理会话确认同一次激活，刷新后按服务端时间查�
   await expect(context).toContainText('质量快照：良好')
   await context.getByRole('link',{name:'查看测点趋势'}).click()
   await expect(page).toHaveURL(new RegExp('/history[?]alarmPoint='+p.id+'$'))
-  await expect(page.getByText('已选测点：'+code+'（最多 20 个）',{exact:true})).toBeVisible()
+  await expect(page.getByRole('list',{name:'已选测点代码'}).getByText(code,{exact:true})).toBeVisible()
   await second.goto(rt.baseURL+'/#/history?alarmPoint=invalid')
   await expect(second.getByText('未能定位报警测点，请手动选择。')).toBeVisible()
-  await expect(second.getByText('已选测点：未选择（最多 20 个）',{exact:true})).toBeVisible()
+  await expect(second.locator('.history-point-picker').getByText('未选择',{exact:true})).toBeVisible()
+  await expect(second.getByRole('list',{name:'已选测点代码'})).toHaveCount(0)
   expect(await events()).toEqual(ledger)
   const diagnostics=await api('/settings')
   const historyStages=diagnostics.history.eventQueue.timing

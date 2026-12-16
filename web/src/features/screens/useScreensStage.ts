@@ -166,8 +166,23 @@ async function inspect(){
  })
 }
 function pickVersion(e:Event){versionFile.value=(e.target as HTMLInputElement).files?.[0]||null}
-async function importVersionZip(){if(busy.value||stageWriteBusy.value||versionStageBusy.value)return;versionStageBusy.value=true;error.value='';notice.value='';try{const file=versionFile.value;if(!file)return;const body=new FormData();body.append('file',file);const result=await upload<{batchId:string}>('/imports/version',body);if(!result||!isValidBatchId(result.batchId))throw Error('版本回导响应无效');await restoreStage(result.batchId);notice.value='版本包已暂存，请检查诊断后提交草稿'}catch(e){error.value=e instanceof Error?e.message:'版本包回导失败'}finally{versionStageBusy.value=false}}
-
+async function importVersionZip(){
+ if(busy.value||stageWriteBusy.value||versionStageBusy.value)return
+ versionStageBusy.value=true;error.value='';notice.value=''
+ try{
+  const file=versionFile.value
+  if(!file)return
+  const body=new FormData();body.append('file',file)
+  const result=await upload<{batchId:string}>('/imports/version',body)
+  if(!result||!isValidBatchId(result.batchId))throw Error('版本回导响应无效')
+  await restoreStage(result.batchId)
+  notice.value='版本包已暂存，请检查诊断后提交草稿'
+  try{await loadPending()}catch{
+   error.value='版本包已暂存，但暂存批次列表未能刷新，请重新加载页面核对。'
+  }
+ }catch(e){error.value=e instanceof Error?e.message:'版本包回导失败'}
+ finally{versionStageBusy.value=false}
+}
 
 async function stageImport(){if(busy.value||stageWriteBusy.value)return;await execute(async()=>{const files=importFiles.value.length?importFiles.value:(importFile.value?[importFile.value]:[]);if(!files.length)return;if(files.length===1){const body=new FormData();body.append('file',files[0]);body.append('mode',importMode.value);if(width.value)body.append('width',width.value);if(height.value)body.append('height',height.value);const result=normalizeStage(await upload<Stage>('/imports/stage',body));stage.value=result;stageUncertain.value=false;stageEpoch.value++;await loadPending();return}
  const results:MultiStageResult[]=[];let last:Stage|null=null
