@@ -373,28 +373,37 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     let viewportStress:Awaited<ReturnType<typeof measureLargeViewport>>|undefined
     if(large){
      expect(observation.coverage).toBe(scenario.points)
-     // Browser byte copy and the last authored marker are checked through the
-     // same authenticated published view, without any fixture substitution.
-     const published=await page.evaluate(async slug=>{
-      const response=await fetch(`/api/v1/runtime/${slug}/scene`,{cache:'no-store'})
-      const {data}=await response.json()
-      return {status:response.status,objects:data?.objects?.length,last:data?.objects?.at(-1)?.id}
-     },slug)
-     expect(published).toEqual({status:200,objects:scenario.objects,last:'last-sentinel'})
+     // The end-to-end samples above are complete. Do not compete with
+     // collector updates during static hit/last-object checks.
+     await api(rt,`/connections/${id}/stop`,'POST',{})
      const tail=page.locator('.viewer .canvas canvas').first()
      await expect.poll(()=>tail.evaluate(node=>{
-      const canvas=node as HTMLCanvasElement,r=canvas.getBoundingClientRect()
-      const d=canvas.getContext('2d')?.getImageData(Math.floor(304*canvas.width/r.width),Math.floor(194*canvas.height/r.height),1,1).data
+      const canvas=node as HTMLCanvasElement,r=canvas.getBoundingClientRect(),host=canvas.closest('.canvas')?.getBoundingClientRect()
+      if(!host||!r.width||!r.height)return null
+      // CSS panning can shift the raster within the logical drawing:
+      // place the probe in host coordinates, then invert the raster offset.
+      const x=Math.floor((host.left+306-r.left)*canvas.width/r.width)
+      const y=Math.floor((host.top+196-r.top)*canvas.height/r.height)
+      if(x<0||y<0||x>=canvas.width||y>=canvas.height)return null
+      const d=canvas.getContext('2d')?.getImageData(x,y,1,1).data
       return d&&Array.from(d)
-     })).toEqual([227,80,119,255])
+     }),{timeout:15_000}).toEqual([227,80,119,255])
      const probe=await page.locator('.viewer .canvas').boundingBox()
      if(!probe)throw Error('missing runtime point probe')
      await page.mouse.click(probe.x+28,probe.y+28)
      const details=page.getByRole('dialog',{name:'测点详情'})
      await expect(details).toBeVisible()
      await details.getByRole('button',{name:'关闭'}).click()
-     await api(rt,`/connections/${id}/stop`,'POST',{})
      viewportStress=await measureLargeViewport(page)
+     // Verify the authorized wire document without making the renderer
+     // parse another 20 MiB copy while it is still measuring GPU work.
+     const url=rt.baseURL+`/api/v1/runtime/${slug}/scene`
+     const cookie=(await page.context().cookies(url)).map(x=>x.name+'='+x.value).join('; ')
+     const response=await fetch(url,{headers:{Cookie:cookie}})
+     expect(response.status).toBe(200)
+     const wire=await response.json() as {data:{objects:Array<{id:string}>}}
+     expect(wire.data.objects).toHaveLength(scenario.objects)
+     expect(wire.data.objects.at(-1)?.id).toBe('last-sentinel')
     }
     // Post-measurement interaction checks: don't blend wheel input with
     // timing observations. Check the actual raster again at both scales.

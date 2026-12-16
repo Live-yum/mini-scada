@@ -35,6 +35,7 @@ const projects = [
       '**/editor-align-increment.spec.ts',
       '**/editor-canvas-p1.spec.ts',
       '**/editor-drag-repaint.spec.ts',
+      '**/editor-pan-isolation.spec.ts',
       '**/inline-canvas-text.spec.ts',
       '**/editor-canvas-settings-field-history.spec.ts',
       '**/editor-clipboard-increment.spec.ts',

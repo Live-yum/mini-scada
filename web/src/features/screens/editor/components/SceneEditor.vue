@@ -23,6 +23,7 @@ import {watchSceneFonts} from '../../../../shared/scene/model/sceneFont'
 import {createEditorToolLayer,toolPalette} from '../editorToolLayer'
 import PlacementOverlay from './PlacementOverlay.vue'
 import {contentBounds} from '../../../../shared/scene/model/contentBounds'
+import {flatPrimitivesStayInCanvas} from '../editorWorkspaceFastBounds'
 import {compileScene} from '../../../../shared/scene/model/compileScene'
 import {preparePlacement,placeItems,type Placement} from '../editorPlacement'
 import InlineCanvasText from './InlineCanvasText.vue'
@@ -1340,7 +1341,9 @@ function includeWorldBox(box:{x:number;y:number;width:number;height:number},pres
 }
 function loadWorkspace(){
  resetWorkspace()
- const compiled=compileScene(toRaw(scene.value))
+ const raw=toRaw(scene.value)
+ if(flatPrimitivesStayInCanvas(raw))return
+ const compiled=compileScene(raw)
  const box=compiled&&contentBounds(compiled.includedEntries)
  if(box)includeWorldBox(box,false)
 }
@@ -1553,8 +1556,8 @@ function onTemporaryPanDown(event:PointerEvent){
   &&!event.shiftKey&&!event.ctrlKey&&!event.metaKey
   ?{pointerId:event.pointerId,x:event.clientX,y:event.clientY,blocked:false}:null
  wheel.cancel()
- if(!spacePan.value||event.button!==0)return
- event.stopPropagation() // Leafer must not start a node drag beneath the temporary tool.
+ if((!spacePan.value&&toolMode.value!=='pan')||event.button!==0)return
+ event.stopPropagation() // The retained Leafer node must not start a drag during either pan gesture.
  panDown(event)
 }
 function onCanvasPointerDown(event:PointerEvent){
