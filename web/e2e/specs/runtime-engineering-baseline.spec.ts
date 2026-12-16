@@ -354,13 +354,25 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
    })).digest('hex'):undefined
    const lockSHA256=detailed?createHash('sha256').update(readFileSync('package-lock.json')).digest('hex'):undefined
    let pageErrors=0,failedRequests=0,coldValueRequests=0,connecting=true
+   const requestIssues:Array<{path:string;method:string;result:string;coldValues:boolean}>=[]
+   const coldRequests=new WeakSet<object>(),valuesPath='/api/v1/runtime/'+slug+'/values'
    if(scenario.points>1000)page.on('request',request=>{
-    if(connecting&&new URL(request.url()).pathname.endsWith('/'+slug+'/values'))coldValueRequests++
+    if(connecting&&request.method()==='GET'&&new URL(request.url()).pathname===valuesPath){
+     coldValueRequests++;coldRequests.add(request)
+    }
    })
    if(detailed){
     page.on('pageerror',()=>{pageErrors++})
-    page.on('requestfailed',()=>{failedRequests++})
-    page.on('response',response=>{if(response.status()>=400)failedRequests++})
+    page.on('requestfailed',request=>{
+     failedRequests++
+     requestIssues.push({path:new URL(request.url()).pathname,method:request.method(),result:request.failure()?.errorText??'unknown',coldValues:coldRequests.has(request)})
+    })
+    page.on('response',response=>{
+     if(response.status()<400)return
+     failedRequests++
+     const request=response.request()
+     requestIssues.push({path:new URL(request.url()).pathname,method:request.method(),result:'HTTP '+response.status(),coldValues:coldRequests.has(request)})
+    })
    }
    const cdp=await page.context().newCDPSession(page)
    await cdp.send('Performance.enable')
@@ -411,10 +423,10 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     if(detailed&&scenario.points>1000){
      // Retain the actual measurement if a later auth/viewport assertion fails.
      appendFileSync(output!+'.observed',JSON.stringify({revision,scenario,tag,startupMs,coverage:observation.coverage,
-      pageErrors,failedRequests,observations,wireFrames:observation.wireFrames,superseded:observation.superseded})+'\n')
+      pageErrors,failedRequests,requestIssues,observations,wireFrames:observation.wireFrames,superseded:observation.superseded})+'\n')
     }
     if(detailed){
-     expect([pageErrors,failedRequests,observation.invalidClock]).toEqual([0,0,0])
+     expect([pageErrors,failedRequests,observation.invalidClock],JSON.stringify(requestIssues)).toEqual([0,0,0])
      expect(heapSamples.length).toBeGreaterThan(0)
      expect(heapSamples.every(x=>Number.isFinite(x)&&x>0)).toBe(true)
      expect(observation.firstPixel).toBeGreaterThanOrEqual(startRequest-5)
@@ -422,7 +434,10 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     let viewportStress:Awaited<ReturnType<typeof measureLargeViewport>>|undefined
     if(large){
      expect(observation.coverage).toBe(scenario.points)
-     if(scenario.points>1000&&!forceLegacyWire)expect(observation.wireFrames.every(frame=>frame.mode==='compact-v1')).toBe(true)
+     if(scenario.points>1000){
+      expect(observation.wireFrames.length).toBeGreaterThan(0)
+      expect(observation.wireFrames.every(frame=>frame.mode===(forceLegacyWire?'objects':'compact-v1'))).toBe(true)
+     }
      // The end-to-end samples above are complete. Do not compete with
      // collector updates during static hit/last-object checks.
      await api(rt,`/connections/${id}/stop`,'POST',{})
@@ -506,11 +521,11 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
       },{scale,palette})).toBe(true)
       await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live')
      }
-     expect([pageErrors,failedRequests,observation.invalidClock]).toEqual([0,0,0])
+     expect([pageErrors,failedRequests,observation.invalidClock],JSON.stringify(requestIssues)).toEqual([0,0,0])
     }
     const details=detailed?{fixtureSHA256,lockSHA256,visibleMs,coldValueRequests,wireFrames:observation.wireFrames,firstPixelAfterStartMs:observation.firstPixel-startRequest,
      heapSamples:heapSamples.length,heapSampleMaxBytes:Math.max(before.JSHeapUsedSize,...heapSamples,after.JSHeapUsedSize),
-     pageErrors,failedRequests,observations}:undefined
+     pageErrors,failedRequests,requestIssues,observations}:undefined
     const result={revision,round:Number(process.env.SCADA_BASELINE_ROUND??info.repeatEachIndex+1),scenario,dynamic,complex,requestBytes,saveMs,publishMs,boundaryCoverage:complex||large?observation.coverage:null,viewportStress,tag,startupMs,sampleCount,details,browser:page.context().browser()?.version(),viewport:page.viewportSize(),
      rateHzAcrossWindow:frameIntervals.length>2? Math.round(100000*frameIntervals.length/frameIntervals.reduce((a,b)=>a+b,0))/100:null,
      receivedGoodSamples:observation.goodSamples,pendingSuperseded:observation.superseded,invalidClockSamples:observation.invalidClock,
