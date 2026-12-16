@@ -206,7 +206,9 @@ Get-FileHash -Algorithm SHA256 go.sum,web/package-lock.json
 
 ### 先区分可发布场景和实验场景
 
-[limits.go](../../internal/scada/limits.go) 限制每个发布版本最多 **10,000 个图元、1,000 个不同数据绑定点**，草稿结构最多 100,000 个图元。动作专用引用不能由此获得实时数据。运行端 [Runtime.vue](../../web/src/features/runtime/Runtime.vue) 也有数量校验。另有字节限制，[场景校验](../../internal/scada/scada.go) 和 [草稿处理器](../../internal/scada/http.go) 使用 16 MiB，[路由入口](../../internal/transport/app.go) 却先应用 [8 MiB 通用请求限制](../../internal/transport/body_limit.go)。因此须计算完整 JSON 请求字节，不能只按图元数预测能否保存。
+**下面是原有边界及对照数据。** 当前大图试验、字节和点位合同见[五万与十万图元验证](../verification/large-scene-capacity.md)。
+
+历史版本中，[limits.go](../../internal/scada/limits.go) 限制每个发布版本最多 **10,000 个图元、1,000 个不同数据绑定点**，草稿结构最多 100,000 个图元。动作专用引用不能由此获得实时数据。运行端 [Runtime.vue](../../web/src/features/runtime/Runtime.vue) 也有数量校验。另有字节限制，[场景校验](../../internal/scada/scada.go) 和 [草稿处理器](../../internal/scada/http.go) 使用 16 MiB，[路由入口](../../internal/transport/app.go) 却先应用 [8 MiB 通用请求限制](../../internal/transport/body_limit.go)。因此须计算完整 JSON 请求字节，不能只按图元数预测能否保存。
 
 | 场景 | 规模与用途 | 通过条件 |
 | --- | --- | --- |

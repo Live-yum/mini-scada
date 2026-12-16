@@ -9,6 +9,7 @@ import { diagnosticDetails, diagnosticJSON, diagnosticSourceID, diagnosticTarget
 type BottomTab = 'list' | 'layers' | 'minimap' | 'diagnostics'
 const props = defineProps<{
   scene: unknown
+  rowScene?: unknown
   selectedIds: string[]
   pending: boolean
   activeTab: BottomTab
@@ -35,7 +36,7 @@ const bottomTabs: Array<{ key: BottomTab; label: string }> = [{ key: 'list', lab
 // Building rows sorts and inspects the whole scene. Selection changes do not
 // change those capabilities, so keep the selection lookup separate; otherwise
 // every click on a large MGP screen repeats the full scene analysis.
-const objectRows = computed(() => buildObjectRows(props.scene, []))
+const objectRows = computed(() => buildObjectRows(props.rowScene===undefined?props.scene:props.rowScene, []))
 const filterText=ref('')
 const revealedId=ref('')
 const body=ref<HTMLElement|null>(null)
@@ -50,7 +51,7 @@ const matches=computed(()=>{
 const queryActive = computed(() => !!filterText.value.trim())
 const foldedGroups = ref(new Set<string>())
 const expandedLayers = ref(new Set<string>())
-const allLayers = computed(() => buildLayerRows(props.scene, [], objectRows.value))
+const allLayers = computed(() => buildLayerRows(props.rowScene===undefined?props.scene:props.rowScene, [], objectRows.value))
 type ObjectRow = ReturnType<typeof buildObjectRows>[number]
 const focusedLayer=defineModel<string>('focusedLayer',{default:''})
 const layerIndex=computed(()=>{

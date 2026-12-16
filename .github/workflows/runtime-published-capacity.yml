@@ -9,6 +9,8 @@ on:
       - 'web/src/shared/realtime/**'
       - 'web/src/features/runtime/**'
       - 'web/package-lock.json'
+      - 'internal/scada/limits.go'
+      - 'internal/transport/runtime*.go'
   workflow_dispatch:
 
 permissions:
@@ -67,11 +69,32 @@ jobs:
                   assert r["boundaryCoverage"] == r["dynamic"] == r["scenario"]["points"]
                   assert r["complex"] == (50 if r["dynamic"] == 100 else 200)
           PY
+      - name: Verify 10,000 and 20,000 distinct real-time point bindings
+        working-directory: web
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SCADA_VERIFICATION_BINARY="$RUNNER_TEMP/mini-scada"
+          export SCADA_RUN_RUNTIME_BASELINE=1 SCADA_BASELINE_DETAILS=1 SCADA_BASELINE_HIGH_POINTS=1
+          export SCADA_BASELINE_SCENARIOS="50000x10000x250,100000x20000x250"
+          export SCADA_BASELINE_EVIDENCE="$RUNNER_TEMP/published-high-points.jsonl"
+          export SCADA_BASELINE_REVISION="$(git rev-parse HEAD)"
+          npm run e2e -- --project=chromium e2e/specs/runtime-engineering-baseline.spec.ts
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          rows = [json.loads(s) for s in Path(os.environ['SCADA_BASELINE_EVIDENCE']).read_text().splitlines()]
+          assert {r["tag"]: r["boundaryCoverage"] for r in rows} == {"50000x10000x250":10000,"100000x20000x250":20000}
+          assert len(rows)==2
+          assert all(r["revision"]==os.environ["SCADA_BASELINE_REVISION"] and r["requestBytes"]<=32*1024*1024 for r in rows)
+          PY
       - name: Save only synthetic measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: published-capacity-${{ github.run_id }}
-          path: ${{ runner.temp }}/published-capacity.jsonl
+          path: |
+            ${{ runner.temp }}/published-capacity.jsonl
+            ${{ runner.temp }}/published-high-points.jsonl
           if-no-files-found: warn
           retention-days: 7

@@ -106,8 +106,8 @@ func isMode(mode string) bool { return mode == "editable" || mode == "appearance
 
 // Validate checks structural safety, references and the supported expression whitelist.
 func Validate(raw []byte) (*Scene, error) {
-	if len(raw) > 16<<20 {
-		return nil, errors.New("scene exceeds 16 MiB")
+	if len(raw) > MaxSceneBytes {
+		return nil, fmt.Errorf("scene exceeds %d MiB", MaxSceneBytes>>20)
 	}
 	var s Scene
 	if err := json.Unmarshal(raw, &s); err != nil {

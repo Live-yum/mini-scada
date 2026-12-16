@@ -8,7 +8,8 @@ import {bindingAuditLabels, bindingAuditStatuses, buildBindingAudit, type Bindin
 type PointMeta = {id:string;name:string;code:string;enabled:boolean}
 const props=defineProps<{open:boolean;scene:unknown;screenId?:string;dirty:boolean;pending:boolean;locateError?:string}>()
 const emit=defineEmits<{close:[];locate:[id:string]}>()
-const rows=computed(()=>buildBindingAudit(props.scene))
+// A collapsed modal must not inspect every binding on each editor command.
+const rows=computed(()=>props.open?buildBindingAudit(props.scene):[])
 const filters=['all','unbound','invalid','quality','no-data','unchecked','good'] as const
 type Filter=typeof filters[number]
 const filter=ref<Filter>('all'), search=ref(''), page=ref(1)

@@ -912,6 +912,7 @@ export function lockPublishedObjectList(scene: unknown): void {
  for(const item of objects){
   if(Array.isArray(item.bindings))Object.freeze(item.bindings)
   if(Array.isArray(item.actions))Object.freeze(item.actions)
+  if(item.style&&typeof item.style==='object')Object.freeze(item.style)
   Object.freeze(item)
  }
  Object.freeze(objects)

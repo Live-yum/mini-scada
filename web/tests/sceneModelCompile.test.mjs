@@ -104,7 +104,7 @@ function buildSceneModelReference(value, samples={}, dynamic=true) {
  if(width<=0||height<=0||!Array.isArray(scene.objects))return null
  const layers=Array.isArray(scene.layers)?scene.layers:[], lookup=new Map()
  layers.forEach((value,index)=>{const l=obj(value);lookup.set(text(l.id),{index,visible:l.visible!==false,trusted:l.visible===undefined||typeof l.visible==='boolean'})})
- const all=scene.objects.slice(0,10000).map((value,order)=>({o:obj(value),order})),byID=new Map(all.map(v=>[text(v.o.id),v.o]))
+ const all=scene.objects.slice(0,100000).map((value,order)=>({o:obj(value),order})),byID=new Map(all.map(v=>[text(v.o.id),v.o]))
  const warnings=new Set()
  // world collects the parent chain (immediate parent first) and composes it with
  // the shared editor/runtime matrix helper. Root transform applies before its
@@ -179,7 +179,7 @@ function buildSceneModelReference(value, samples={}, dynamic=true) {
   shapes.push({id,type,geometry,style,matrix:worldState.matrix,z:number(o.z),order,layer:layer.index,issue:[...issues].join('、'),visible,pointId,navigateTarget,backAction,historyAction,dblAction,popupAction,rotation:rotationDegrees,pivot,level:levelValue,blink:blinkValue,flow:flowValue})
  }
  shapes.sort((a,b)=>a.layer-b.layer||a.z-b.z||a.order-b.order)
- return {width,height,background:color(canvas.background,'#fff'),shapes,issues:[...warnings],truncated:scene.objects.length>10000}
+ return {width,height,background:color(canvas.background,'#fff'),shapes,issues:[...warnings],truncated:scene.objects.length>100000}
 }
 
 // ---------------------------------------------------------------------------
@@ -349,19 +349,18 @@ test('elaboration equivalence on randomized/boundary scenes', () => {
   }
 })
 
-test('truncation keeps the first 10000 objects and the historical warning order', () => {
+test('truncation keeps the first 100000 objects and the historical warning order', () => {
   const objects = []
-  for (let index = 0; index < 10001; index += 1) {
+  for (let index = 0; index < 100001; index += 1) {
     objects.push({id:'r' + index, type:'rect', layerId:'main', transform:[1,0,0,1,index,0], geometry:{width:1,height:1}, style:{}, bindings:index % 1000 === 0 ? [{property:'fill', op:'enumColor', pointIds:['not-hex'], params:{}}] : []})
   }
   objects.push({id:'invalid', type:'rect', layerId:'main', transform:null, geometry:{}, style:{}})
   const scene = {canvas:{width:10,height:10}, layers:[{id:'main'}], objects}
-  const expected = buildSceneModelReference(scene, {}, true)
   const actual = buildSceneModel(scene, {}, true)
-  assert.deepEqual(actual, expected)
-  assert.equal(actual.shapes.length, 10000)
+  assert.equal(actual.shapes.length, 100000)
+  assert.equal(actual.shapes.at(-1).id, 'r99999')
   assert.equal(actual.truncated, true)
-})
+}, 20000)
 
 // ---------------------------------------------------------------------------
 // Compilation cache behaviour

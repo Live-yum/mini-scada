@@ -2,6 +2,20 @@
 // subsequence avoids reparenting neighbours of a moved object or layer.
 export function stableKeys(previous: readonly string[], desired: readonly string[]): Set<string> {
   const index = new Map(previous.map((key, i) => [key, i]))
+  // Culling removes and adds viewport children without changing the
+  // relative order of items that stay visible. Preserve that whole overlap
+  // in one linear pass instead of allocating a subsequence for every pan.
+  let rank = -1
+  let ordered = true
+  const overlap = new Set<string>()
+  for (const key of desired) {
+    const next = index.get(key)
+    if (next === undefined) continue
+    if (next <= rank) { ordered = false; break }
+    rank = next
+    overlap.add(key)
+  }
+  if (ordered) return overlap
   const tails: number[] = []
   const ends: number[] = []
   const predecessor: number[] = []

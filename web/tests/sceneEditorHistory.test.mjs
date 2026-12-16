@@ -400,3 +400,13 @@ test('thumbnail size, scroll and preview framing survive switching drawings',asy
   for(const key of ['__editorTestRouter','__editorTestRequest','__editorTestDraw','window','document','HTMLInputElement'])delete globalThis[key]
  }
 })
+
+test('plane translation preserves the metadata used by list rows', async()=>{
+ const {onlyRowNeutralTranslations}=await import('../src/features/screens/editor/editorHistory')
+ const before={id:'p',type:'rect',transform:[1,0,0,1,10,20],style:{fill:'#663399'}}
+ const check=after=>onlyRowNeutralTranslations([{id:'p',before:JSON.stringify(before),after:JSON.stringify(after)}])
+ assert.equal(check({...before,transform:[1,0,0,1,20,25]}),true)
+ assert.equal(check({...before,transform:[2,0,0,1,20,25]}),false)
+ assert.equal(check({...before,layerId:'other',transform:[1,0,0,1,20,25]}),false)
+ assert.equal(check({...before,transform:[1,0,0,1,10000001,25]}),false)
+})

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SCENE_OBJECT_LIMIT } from '../../../../shared/scene/model/sceneLimits'
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import {request, type Connection, type Page, type Point} from '../../../../shared/api/client'
 import {boundedBindingRequest} from './manualBindingRequests'
@@ -55,7 +56,7 @@ function invalidate(){selected.value='';matches.value=[];pointId.value='';object
 function markUncertain(message:string){uncertain.value=true;error.value=message;emit('uncertain',props.batchId)}
 function readScene(value:unknown):SceneObject[]{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('暂存画面响应无效')
- const scene=value as {mode?:unknown;layers?:unknown;objects?:unknown};if(!Array.isArray(scene.layers)||!Array.isArray(scene.objects)||scene.objects.length>100000)throw Error('暂存画面结构无效')
+ const scene=value as {mode?:unknown;layers?:unknown;objects?:unknown};if(!Array.isArray(scene.layers)||!Array.isArray(scene.objects)||scene.objects.length>SCENE_OBJECT_LIMIT)throw Error('暂存画面结构无效')
  editable.value=scene.mode==='editable'
  const layers=new Set(scene.layers.filter((l:any)=>l&&typeof l.id==='string'&&l.visible!==false).map((l:any)=>l.id))
  return scene.objects.filter((o:any)=>o&&typeof o.id==='string'&&o.id.length>0&&o.id.length<=256&&typeof o.type==='string'&&typeof o.layerId==='string'&&layers.has(o.layerId)&&['rect','ellipse','text','polyline','image','group'].includes(o.type)).map((o:any)=>({id:o.id,type:o.type,layerId:o.layerId}))

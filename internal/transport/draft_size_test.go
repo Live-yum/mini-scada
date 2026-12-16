@@ -2,6 +2,7 @@ package transport
 
 import (
 	"fmt"
+	"mini-scada/internal/scada"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,13 +31,16 @@ func TestDraftHTTPBodySizeBoundary(t *testing.T) {
 	}
 	for _, delta := range []int{-1, 0, 1} {
 		before := read()
-		n := (8 << 20) + delta
-		prefix := fmt.Sprintf(`{"expectedVersion":%d,"scene":{`, before.version)
-		suffix := viewTestScene[1:] + "}"
+		n := scada.MaxDraftRequestBytes + delta
+		prefix := fmt.Sprintf(`{"expectedVersion":%d,"scene":%s`, before.version, viewTestScene)
+		suffix := "}"
 		body := prefix + strings.Repeat(" ", n-len(prefix)-len(suffix)) + suffix
 		req := httptest.NewRequest(http.MethodPut, h.base+"/api/v1/screens/"+id+"/draft", strings.NewReader(body))
 		if req.ContentLength != int64(n) {
 			t.Fatal(req.ContentLength)
+		}
+		if delta > 0 {
+			req.ContentLength = -1
 		}
 		req.Header.Set("Origin", h.base)
 		req.Header.Set("Content-Type", "application/json")

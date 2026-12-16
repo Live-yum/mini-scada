@@ -28,14 +28,13 @@ func TestOversizeDraftMatrix(t *testing.T) {
 	}{
 		{"M", 10000, 1000, 200, 200, "d782e3760b48b7947965956eb70f2f7e0217038aee1b3d252c8d6154626679b2"},
 		{"L", 50000, 5000, 500, 200, "ca6d4b23c4763f27b5eecbf3613fc5b73d6a46a2830be90035e6dd12a195e252"},
-		{"XL", 100000, 10000, 1000, 413, "237b02f0cf5da23b7854c6b41a2749bc166a78cb9822f89731eb6286120ef150"},
+		{"XL", 100000, 10000, 1000, 400, "237b02f0cf5da23b7854c6b41a2749bc166a78cb9822f89731eb6286120ef150"},
 		{"total50k", 44500, 5000, 500, 200, "7ea741b00a9a0c929216d6bd7a813f02061ce2a9302d37f22f9540a9e583b7b5"},
-		{"total100k", 89000, 10000, 1000, 413, "413b222ea862c6c58cd7342d8b7cc2bac78f9786d53e8c3fee631262f020b948"},
+		{"total100k", 89000, 10000, 1000, 200, "413b222ea862c6c58cd7342d8b7cc2bac78f9786d53e8c3fee631262f020b948"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newViewHarness(t)
 			id, _ := h.publishTestScreen("容量隔离", "capacity-private")
-			service := scada.Service{DB: h.s.db, AssetRoot: t.TempDir()}
 			seedDraftBindings(t, h, tc.dynamic)
 			const path = "/api/v1/runtime/capacity-private"
 			admin := "/api/v1/screens/" + id
@@ -97,28 +96,12 @@ func TestOversizeDraftMatrix(t *testing.T) {
 			before := time.Now()
 			h.router.ServeHTTP(out, req)
 			t.Logf("fixture=%s objects=%d dynamic=%d complex=%d rawBytes=%d sha256=%x requestBytes=%d httpStatus=%d requestMs=%d", tc.name, total, tc.dynamic, tc.complex, len(raw), sha256.Sum256(raw), n, out.Code, time.Since(before).Milliseconds())
-			if out.Code != tc.status || (n > 8<<20) != (tc.status == 413) {
+			if out.Code != tc.status {
 				t.Fatalf("unexpected HTTP boundary: bytes=%d status=%d", n, out.Code)
 			}
-			if n > 8<<20 {
-				if out.Code != 413 || !strings.Contains(out.Body.String(), "PAYLOAD_TOO_LARGE") {
-					t.Fatalf("expected HTTP byte rejection: %d", out.Code)
-				}
+			if tc.status != http.StatusOK {
 				requireScope(original)
-				before = time.Now()
-				_, err := service.SaveDraft(id, original.version, raw)
-				t.Logf("serviceOnlyMs=%d", time.Since(before).Milliseconds())
-				if total > scada.MaxSceneObjects {
-					if err == nil || err.Error() != "too many objects" {
-						t.Fatalf("structural rejection: %v", err)
-					}
-					requireScope(original)
-					t.Log("structural rejection: unchanged draft, publication and restricted view")
-					return
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
+				return
 			}
 			saved := read()
 			if saved.version != original.version+1 || saved.rows != original.rows+1 || saved.draft == original.draft {
@@ -127,12 +110,15 @@ func TestOversizeDraftMatrix(t *testing.T) {
 			requireScope(saved)
 			before = time.Now()
 			rejection := h.do("POST", admin+"/publish", map[string]any{"expectedVersion": saved.version, "confirmWarnings": true}, true)
-			reason := rejection.Body.String()
-			if rejection.Code != 400 || !strings.Contains(reason, "VALIDATION_ERROR") || !strings.Contains(reason, "图元数量") || !strings.Contains(reason, fmt.Sprint(total)) {
-				t.Fatalf("incorrect publication gate: HTTP %d, bytes=%d", rejection.Code, len(reason))
+			if tc.dynamic > scada.MaxRuntimeBindings {
+				if reason := rejection.Body.String(); rejection.Code != 400 || !strings.Contains(reason, "绑定点位数") {
+					t.Fatalf("incorrect binding gate: HTTP %d, %s", rejection.Code, reason)
+				}
+				requireScope(saved)
+			} else if now := read(); rejection.Code != 200 || now.published != saved.draft || now.version != saved.version+1 {
+				t.Fatalf("valid large draft did not publish: HTTP %d, %+v", rejection.Code, now)
 			}
-			t.Logf("publication rejection: status=%d elapsedMs=%d", rejection.Code, time.Since(before).Milliseconds())
-			requireScope(saved)
+			t.Logf("publication decision: status=%d elapsedMs=%d", rejection.Code, time.Since(before).Milliseconds())
 			var stored []byte
 			if err := h.s.db.QueryRow("SELECT scene_json FROM screen_versions WHERE id=?", saved.draft).Scan(&stored); err != nil || !bytes.Equal(stored, raw) {
 				t.Fatalf("saved draft differs: %v", err)

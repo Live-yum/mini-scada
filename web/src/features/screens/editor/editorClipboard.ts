@@ -122,7 +122,7 @@ export function planEditorClipboardPaste(scene: unknown, snapshot: unknown, allo
   if (newIds.length !== clipboard.objects.length || allocated.size !== newIds.length
     || newIds.some(id => typeof id !== 'string' || !id || id.length > 256)
     || scene.objects.some(object => isRecord(object) && allocated.has(String(object.id)))) return { ok: false, error: '图元 ID 冲突，粘贴未执行' }
-  if (scene.objects.length + clipboard.objects.length > SCENE_OBJECT_LIMIT) return { ok: false, error: '粘贴后将超过 10000 个图元，请减少图元数量' }
+  if (scene.objects.length + clipboard.objects.length > SCENE_OBJECT_LIMIT) return { ok: false, error: `粘贴后将超过 ${SCENE_OBJECT_LIMIT} 个图元，请减少图元数量` }
   if (!Number.isFinite(offset)) return { ok: false, error: '粘贴偏移无效' }
   const layers = scene.layers.filter((layer): layer is SceneRecord => isRecord(layer) && typeof layer.id === 'string' && !!layer.id && layer.visible !== false && layer.locked !== true)
   if (!layers.length) return { ok: false, error: '目标画面没有可编辑图层，粘贴未执行' }

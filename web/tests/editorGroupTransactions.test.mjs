@@ -1,3 +1,4 @@
+import { SCENE_OBJECT_LIMIT } from '../src/shared/scene/model/sceneLimits'
 import {test} from 'vitest'
 import assert from 'node:assert/strict'
 import {projectStructuralSnapshot,commitObjectChanges,stepEditorSceneHistory} from '../src/features/screens/editor/editorHistory'
@@ -12,8 +13,8 @@ test('a 5000-leaf scene groups two objects, sharing unaffected leaves',()=>{
  assert.equal(changed.scene.objects[2].parentId,changed.groupId)
  assert.equal(scene.objects[0].parentId,undefined)
  assert.equal(changed.scene.objects[4999],scene.objects[4999])
- const max={...scene,objects:[...scene.objects,...Array.from({length:5000},(_,i)=>rect('tail'+i,i))]}
- assert.equal(groupObjects(max,['0','2'],'group-grouped02'),null)
+ const max={...scene,objects:[scene.objects[0],scene.objects[2],...Array(SCENE_OBJECT_LIMIT-2).fill(null)]}
+ assert.equal(groupObjects(max,['0','2'],'group-grouped02')===null,true)
 })
 
 test('undo of a mixed removal and property command reinserts the old group exactly once at its original index',()=>{

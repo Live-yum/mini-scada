@@ -5,7 +5,7 @@ import type {Sample} from '../../shared/api/client'
 import {normalizeRealtimeSamples} from '../../shared/realtime/realtimeQuality'
 import {boundedRuntimeJSON,createRuntimeRequestGate} from './runtimeRequests'
 
-const props=defineProps<{slug:string;version:string;objectId:string;samples?:Record<string,{value:unknown;quality:string}>;subscribedPointIds?:string[]}>()
+const props=defineProps<{slug:string;version:string;objectId:string;samples?:Record<string,{value:unknown;quality:string}>;subscribedPointIds?:readonly string[]}>()
 const emit=defineEmits<{close:[];expired:[];invalidated:[]}>()
 type Point={id:string;code:string;name:string;type:string;unit:string}
 const point=ref<Point|null>(null),sample=ref<Sample|null>(null),loading=ref(true),error=ref('')

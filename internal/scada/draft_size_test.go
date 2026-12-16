@@ -28,12 +28,12 @@ func TestDraftServiceSceneSizeBoundary(t *testing.T) {
 	}
 	for _, delta := range []int{-1, 0, 1} {
 		before := read()
-		n := (16 << 20) + delta
+		n := MaxSceneBytes + delta
 		raw := []byte("{" + strings.Repeat(" ", n-len(minimalScene)) + minimalScene[1:])
 		id, err := s.SaveDraft(screen.ID, version, raw)
 		after := read()
 		if delta > 0 {
-			if err == nil || !strings.Contains(err.Error(), "scene exceeds 16 MiB") || id != "" || before != after {
+			if err == nil || !strings.Contains(err.Error(), "scene exceeds 32 MiB") || id != "" || before != after {
 				t.Fatalf("oversize scene changed draft: %v %+v -> %+v", err, before, after)
 			}
 		} else {
@@ -51,7 +51,7 @@ func TestPublishCapacityJustBelowLimit(t *testing.T) {
 	for _, tc := range []struct {
 		n     int
 		bound bool
-	}{{9999, false}, {999, true}} {
+	}{{MaxPublishedSceneObjects - 1, false}, {MaxRuntimeBindings - 1, true}} {
 		t.Run(fmt.Sprint(tc.n), func(t *testing.T) {
 			s, db := lifecycleService(t)
 			if tc.bound {

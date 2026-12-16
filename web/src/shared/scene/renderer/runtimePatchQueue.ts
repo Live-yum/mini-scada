@@ -1,3 +1,4 @@
+import {SCENE_OBJECT_LIMIT} from '../model/sceneLimits'
 import type {SceneModel,SceneShape} from '../model/sceneModel'
 import {adjacentRuntimePatch,type RuntimeObjectPatch} from '../model/runtimePatch'
 
@@ -7,7 +8,7 @@ export type RuntimeDrawPlan =
  | {readonly kind:'patch';readonly patch:RuntimeObjectPatch}
  | {readonly kind:'full';readonly reason:FullReason}
 
-const DEFAULT_LIMIT=10000
+const DEFAULT_LIMIT=SCENE_OBJECT_LIMIT
 const EMPTY_PATCH:RuntimeObjectPatch={objectIds:Object.freeze([]),shapeById:new Map()}
 
 // Accumulates only a bounded set of current object states and one pending

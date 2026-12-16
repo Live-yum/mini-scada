@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
+import { SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
 import SceneCanvas from '../../shared/scene/renderer/SceneCanvas.vue'
 import type {SceneClickPayload} from '../../shared/scene/renderer/sceneCanvas'
 import {buildSceneModel, COMPARE_RUNTIME_SAMPLES} from '../../shared/scene/model/sceneModel'
@@ -248,7 +249,7 @@ watch(()=>[props.slug,props.version],()=>{
  <div v-if="!model" class="scene-empty" role="alert">画面格式无效，无法显示。</div>
  <section v-else class="runtime-scene" @pointermove.passive="revealTools" @pointerup.passive="revealTools" aria-label="组态画面区域" :data-zoom="zoom" :data-fit="viewport.fit">
   <div v-if="model.truncated||model.issues.length" class="scene-diagnostics" role="status">
-   <p v-if="model.truncated">画面超过 10000 个对象，仅显示前 10000 个。</p>
+   <p v-if="model.truncated">画面超过 {{SCENE_OBJECT_LIMIT}} 个对象，仅显示前 {{SCENE_OBJECT_LIMIT}} 个。</p>
    <p v-if="model.issues.length">画面存在提示：{{model.issues.slice(0,5).join('、')}}{{model.issues.length>5?`（另有 ${model.issues.length-5} 项）`:''}}。请核对相关图元。</p>
   </div>
   <div ref="viewer" class="viewer" :class="{'mouse-panning':mousePanning}" @pointerdown="onMousePointerDown" @pointermove="onMousePointerMove" @pointerup="finishMousePointer" @pointercancel="finishMousePointer" @lostpointercapture="finishMousePointer" @click.capture="onClickCapture" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd" @touchcancel="onTouchEnd" @wheel="onWheel">

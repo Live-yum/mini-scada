@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"mini-scada/internal/scada"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -144,7 +145,7 @@ func runtimeNavigationTargetWithVisibility(raw []byte, objectID string, visibleP
 // The trigger-aware path accepts only explicit navigate actions, one per
 // trigger. Both paths retain the same source visibility and ancestor checks.
 func runtimeNavigationActions(raw []byte, objectID string, visiblePoint func(string) bool, allowDouble bool) (map[string]string, error) {
-	if len(raw) == 0 || len(raw) > 16<<20 {
+	if len(raw) == 0 || len(raw) > scada.MaxSceneBytes {
 		return nil, errRuntimeNavigationUnavailable
 	}
 	scene, err := runtimeJSONObject(raw)
@@ -175,12 +176,8 @@ func runtimeNavigationActions(raw []byte, objectID string, visiblePoint func(str
 		visibleLayers[id] = visible
 	}
 	var objects []json.RawMessage
-	if json.Unmarshal(scene["objects"], &objects) != nil || len(objects) > 100000 {
+	if json.Unmarshal(scene["objects"], &objects) != nil || len(objects) > scada.MaxPublishedSceneObjects {
 		return nil, errRuntimeNavigationUnavailable
-	}
-	// The renderer considers only the first 10,000 objects.
-	if len(objects) > 10000 {
-		objects = objects[:10000]
 	}
 	byID := make(map[string]map[string]json.RawMessage, len(objects))
 	for _, rawObject := range objects {

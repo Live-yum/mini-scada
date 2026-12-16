@@ -44,10 +44,10 @@ async function experiment({count,cached}){
  })
  const fixtureSHA256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
    new TextEncoder().encode(JSON.stringify({...spec,objects})))),x=>x.toString(16).padStart(2,'0')).join('')
- // Prove the real cap is still present and never count a truncated model.
+ // Do not count a truncated model as capacity.
  const truncation=()=>{
   const raw=buildSceneModel({...spec,objects},{},true)
-  if(!raw?.truncated||raw.shapes.length!==per)throw Error('unexpected normal runtime boundary')
+  if(!raw||raw.truncated||raw.shapes.length!==count)throw Error('unexpected normal runtime boundary')
   return raw.shapes.length
  }
  const normalRetained=truncation()

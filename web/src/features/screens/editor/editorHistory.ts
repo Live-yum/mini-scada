@@ -201,6 +201,22 @@ function sizedCommand(collections: SceneHistoryCommand['collections'], fields: S
 // The panel/save snapshot is detached from the mutable canvas scene. Property
 // edits replace only the changed JSON records; retain other immutable records.
 // Return null when the known write set cannot safely describe this document.
+// The virtual row list does not display coordinates. A validated movement
+// changes the canvas, minimap, inspector and saved JSON, but not row names,
+// ordering, ancestry, permissions or read-only style indicators.
+export function onlyRowNeutralTranslations(changes:readonly SceneHistoryChange[]):boolean {
+ return changes.length>0&&changes.every(change=>{
+  if(change.index!==undefined||typeof change.before!=='string'||typeof change.after!=='string')return false
+  const before=parseRecord(change.before),after=parseRecord(change.after)
+  const a=before?.transform,b=after?.transform
+  if(!before||!after||!Array.isArray(a)||!Array.isArray(b)||a.length!==6||b.length!==6||
+    !['rect','ellipse','text','polyline','image'].includes(before.type)||
+    ![...a,...b].every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e7)||
+    a.slice(0,4).some((v,i)=>v!==b[i]))return false
+  return encoded({...after,transform:a})===change.before
+ })
+}
+
 export function projectPropertySnapshot(
  previous: Record<string, any> | null, changes: readonly SceneHistoryChange[],
 ): Record<string, any> | null {

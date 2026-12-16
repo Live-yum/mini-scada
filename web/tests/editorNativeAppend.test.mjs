@@ -1,3 +1,4 @@
+import { SCENE_OBJECT_LIMIT } from '../src/shared/scene/model/sceneLimits'
 import {test} from 'vitest'
 import assert from 'node:assert/strict'
 import {planComponentAppend,planCurveAppend,planArrowAppend} from '../src/shared/scene/model/sceneComponents'
@@ -18,5 +19,5 @@ test('native tool planners append on the first editable layer in a 5000-object s
  assert.equal(scene.objects.length,5000)
  assert.equal(planPolylineAppend(scene,'line-abc1234','held'),null)
  assert.equal(planPolylineAppend(scene,'line-abc1234','missing'),null)
- assert.equal(planArrowAppend({...scene,objects:[...scene.objects,...scene.objects.slice(0,4999)]},'arrow-abcdef32'),null)
+ assert.equal(planArrowAppend({...scene,objects:Array(SCENE_OBJECT_LIMIT-1).fill(scene.objects[0])},'arrow-abcdef32')===null,true)
 })

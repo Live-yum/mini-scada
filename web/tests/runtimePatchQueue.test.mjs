@@ -59,3 +59,14 @@ test('overflow bounds pending object state and conservatively reconciles',()=>{
  queue.reset(c)
  assert.deepEqual(queue.plan(d,c).patch.objectIds,['lamp'])
 })
+
+test('an authorized large-scene batch does not trigger full redraw at 10001 objects',()=>{
+ const [a]=sequence()
+ const ids=Array.from({length:10001},(_,i)=>'r'+i)
+ const changed=new Map(ids.map(id=>[id,{...a.shapes[0],id}]))
+ const b={...a,runtimePatch:{baseModel:a,objectIds:ids,shapeById:changed}}
+ const queue=createRuntimePatchQueue()
+ queue.reset(a);queue.offer(b)
+ assert.equal(queue.plan(b,a).kind,'patch')
+ assert.equal(queue.plan(b,a).patch.objectIds.length,10001)
+})

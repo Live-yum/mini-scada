@@ -2,7 +2,6 @@ package transport
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -32,7 +31,7 @@ func (s *server) runtimeValues(c *gin.Context) {
 	// The binding cap is owned by scada (internal/scada/limits.go): fetch one
 	// extra row only to detect overflow with the same number the publish gate
 	// enforces, so a published screen can never hit this error.
-	rows, err := s.db.QueryContext(c.Request.Context(), fmt.Sprintf(`SELECT DISTINCT b.point_id FROM screens s LEFT JOIN version_bindings b ON b.version_id=s.published_version_id AND b.property NOT LIKE 'action:%%' WHERE s.slug=? AND s.published_version_id=? ORDER BY b.point_id LIMIT %d`, scada.MaxRuntimeBindings+2), c.Param("slug"), version)
+	rows, err := s.db.QueryContext(c.Request.Context(), fmt.Sprintf(`SELECT DISTINCT b.point_id FROM screens s LEFT JOIN version_bindings b ON b.version_id=s.published_version_id AND b.property NOT LIKE 'action:%%' WHERE s.slug=? AND s.published_version_id=? ORDER BY b.point_id LIMIT %d`, scada.MaxRuntimeBindings+1), c.Param("slug"), version)
 	if err != nil {
 		fail(c, 500, "INTERNAL_ERROR", "读取画面绑定失败")
 		return
@@ -65,28 +64,11 @@ func (s *server) runtimeValues(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "TOO_MANY_BINDINGS", fmt.Sprintf("画面绑定点位超过 %d，无法加载实时值", scada.MaxRuntimeBindings))
 		return
 	}
-	items := make([]gin.H, len(ids))
-	s.mu.Lock()
-	for i, id := range ids {
-		if sample, found := s.values[id]; found {
-			items[i] = sample
-		}
-	}
-	s.mu.Unlock()
-	if s.collector != nil {
-		collected := s.collector.Latest(ids)
-		for i := range ids {
-			if items[i] == nil && i < len(collected) && collected[i].Quality != "unknown" {
-				b, _ := json.Marshal(collected[i])
-				_ = json.Unmarshal(b, &items[i])
-			}
-		}
-	}
-	for i, id := range ids {
-		if items[i] == nil {
-			items[i] = gin.H{"pointId": id, "value": nil, "quality": "unknown"}
-		}
-	}
+	// Use the same typed projection as WebSocket. In particular, don't
+	// serialize and decode every collected sample before the HTTP response is
+	// serialized; a fallback poll may now carry 20,000 samples.
+	items := streamWires(s.streamItems(ids))
+
 	c.Header("Cache-Control", "private, no-store")
 	ok(c, gin.H{"versionId": version, "items": items})
 }

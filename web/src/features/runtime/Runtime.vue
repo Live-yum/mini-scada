@@ -4,7 +4,8 @@ import { boundedRuntimeJSON, createRuntimeRequestGate } from './runtimeRequests'
 import { createRuntimeStreamClient } from './runtimeStreamClient'
 import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
 import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
-import { markRealtimeUnavailable, normalizeRealtimeSamples } from '../../shared/realtime/realtimeQuality'
+import { createRealtimeSampleNormalizer, markRealtimeUnavailable } from '../../shared/realtime/realtimeQuality'
+import { PUBLISHED_SCENE_POINT_LIMIT, SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
 import { lockPublishedObjectList } from '../../shared/scene/model/compileScene'
 import { buildSceneModel, COMPARE_RUNTIME_SAMPLES } from '../../shared/scene/model/sceneModel'
 import type { SceneModel } from '../../shared/scene/model/sceneModel'
@@ -19,6 +20,7 @@ import RuntimeActionPopup from './RuntimeActionPopup.vue'
 
 const slug=decodeURIComponent(location.pathname.slice('/view/'.length))
 const authenticated=ref(false), initialized=ref(true), loading=ref(true), loginBusy=ref(false), error=ref(''), scene=shallowRef<unknown>(null), version=ref(''), samples=shallowRef<Record<string,Sample>>({})
+let initialProjection:{scene:unknown;samples:Record<string,Sample>;model:SceneModel}|null=null
 const sampleFrames=createRuntimeSampleFrames<Sample>(latest=>{
  if(!disposed)samples.value={...samples.value,...latest}
 },scheduleRuntimeSampleFrame)
@@ -54,10 +56,13 @@ async function timelyJSON(url:string, options:RequestInit, signal:AbortSignal){
 }
 // Only points named by the loaded, immutable scene are admissible. A broken or
 // partial response must never leave a previous value marked good.
-function scenePointIDs(value:unknown):string[] {
+const scenePointScopes=new WeakMap<object,readonly string[]>()
+function scenePointIDs(value:unknown):readonly string[] {
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('画面格式无效')
+ const prior=scenePointScopes.get(value)
+ if(prior)return prior
  const objects=(value as Record<string,unknown>).objects
- if(!Array.isArray(objects)||objects.length>10000)throw Error('画面对象无效')
+ if(!Array.isArray(objects)||objects.length>SCENE_OBJECT_LIMIT)throw Error('画面对象无效')
  const ids=new Set<string>()
  for(const object of objects){
   if(!object||typeof object!=='object'||Array.isArray(object))throw Error('画面对象无效')
@@ -68,17 +73,21 @@ function scenePointIDs(value:unknown):string[] {
    if(!binding||typeof binding!=='object'||Array.isArray(binding))throw Error('画面绑定无效')
    const points=(binding as Record<string,unknown>).pointIds
    if(!Array.isArray(points)||!points.length)throw Error('画面绑定测点无效')
-   for(const point of points){if(typeof point!=='string'||!/^[0-9a-f]{32}$/.test(point))throw Error('画面绑定测点无效');ids.add(point);if(ids.size>1000)throw Error('画面绑定测点过多')}
+   for(const point of points){if(typeof point!=='string'||!/^[0-9a-f]{32}$/.test(point))throw Error('画面绑定测点无效');ids.add(point);if(ids.size>PUBLISHED_SCENE_POINT_LIMIT)throw Error('画面绑定测点过多')}
   }
  }
- return [...ids]
+ const scope=Object.freeze([...ids])
+ scenePointScopes.set(value,scope)
+ return scope
 }
 // Published scenes and validated sample maps are immutable snapshots. Recompute the
 // allowed points when a different scene loads, not for every stream/poll frame.
 const allowedScenePointIDs=computed(()=>scenePointIDs(scene.value))
+const denseRuntimeScope=()=>!!scene.value&&allowedScenePointIDs.value.length>1000
+const validateSceneSamples=computed(()=>createRealtimeSampleNormalizer(allowedScenePointIDs.value,PUBLISHED_SCENE_POINT_LIMIT))
 // Both transports share subscription and receipt-time validation.
 function normalizeSceneSamples(items:unknown, complete:boolean){
- return normalizeRealtimeSamples(items,allowedScenePointIDs.value,complete)
+ return validateSceneSamples.value(items,complete)
 }
 async function fetchScene(operation:Operation) {
  const {response:res,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/scene`,{cache:'no-store'},operation.signal)
@@ -96,15 +105,18 @@ async function fetchScene(operation:Operation) {
  // response must be an explicit fault, never an exception inside a computed.
  scenePointIDs(data.data)
  lockPublishedObjectList(data.data)
- if(!buildSceneModel(data.data,{},true))throw Error('画面格式无效，无法显示')
+ const empty:Record<string,Sample>={}
+ const initial=buildSceneModel(data.data,empty,true)
+ if(!initial)throw Error('画面格式无效，无法显示')
+ initialProjection={scene:data.data,samples:empty,model:initial}
  targetVersion=''
  sampleFrames.discard()
- samples.value={}; scene.value=data.data; version.value=id
+ samples.value=empty; scene.value=data.data; version.value=id
 }
-function schedulePoll(){
+function schedulePoll(delay=3000){
  if(disposed||!authenticated.value||streamState.value==='live')return
  if(timer)clearTimeout(timer)
- timer=setTimeout(refresh,3000)
+ timer=setTimeout(refresh,delay)
 }
 // Bounded HTTP polling: the visible fallback while the stream is not live. It
 // stops as soon as a stream snapshot owns the values.
@@ -116,6 +128,13 @@ async function refresh() {
  try {
   if(!version.value)await fetchScene(operation)
   if(!current(operation))return
+  // A scoped WebSocket snapshot is the initial value load for a dense
+  // screen. Do not first download and project a second 20,000-point HTTP
+  // snapshot. Unsupported or failed sockets still enter the normal poll path.
+  if(!streamClient&&denseRuntimeScope()&&!browserOffline.value){
+   startStream()
+   return
+  }
   const {response,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/values?version=${encodeURIComponent(version.value)}`,{cache:'no-store'},operation.signal)
   if(!current(operation))return
   if(response.status===401||response.status===403){detailExpired();return}
@@ -143,7 +162,7 @@ function tokenFragmentChanged(){
  if(timer)clearTimeout(timer)
  timer=undefined
  authenticated.value=false;loading.value=true;loginBusy.value=false
- scene.value=null;version.value='';samples.value={}
+ initialProjection=null;scene.value=null;version.value='';samples.value={}
  streamState.value='idle';streamNotice.value='';error.value=''
  void boot()
 }
@@ -190,8 +209,14 @@ function handleStreamState(state:string,detail:RuntimeStreamDetail){
   schedulePoll();return
  }
  if(state==='connecting'){
-  streamNotice.value='正在连接实时推送；连接完成前以有界 3 秒 HTTP 轮询显示数据。'
-  schedulePoll();return
+  if(denseRuntimeScope()){
+   streamNotice.value='正在连接实时推送；若未及时连接，将以有界 HTTP 轮询兜底。'
+   schedulePoll(8000)
+  }else{
+   streamNotice.value='正在连接实时推送；连接完成前以有界 3 秒 HTTP 轮询显示数据。'
+   schedulePoll()
+  }
+  return
  }
  if(state==='stopped'){streamNotice.value='';return}
  if(timer)clearTimeout(timer)
@@ -251,7 +276,7 @@ function startStream(){
 }
 async function reloadScene(message:string){
  stopStream()
- closeInteractions();scene.value=null;version.value='';samples.value={}
+ closeInteractions();initialProjection=null;scene.value=null;version.value='';samples.value={}
  streamState.value='connecting'
  error.value=message
  const operation=reads.begin()
@@ -261,7 +286,7 @@ async function reloadScene(message:string){
   error.value=''
   streamNotice.value=''
   startStream()
-  void refresh()
+  if(!denseRuntimeScope())void refresh()
  }catch(e){if(current(operation)){streamState.value='idle';error.value=e instanceof Error?e.message:'画面重新加载失败';schedulePoll()}}
 }
 // A live WebSocket may run for days without making an HTTP request.
@@ -366,6 +391,13 @@ let modelScene:unknown=null
 let modelSamples:Record<string,Sample>|null=null
 const sceneModel=computed<SceneModel|null>(()=>{
  const nextScene=scene.value,nextSamples=samples.value
+ const seed=initialProjection
+ initialProjection=null
+ if(seed&&seed.scene===nextScene){
+  modelScene=seed.scene
+  modelSamples=seed.samples
+  if(seed.samples===nextSamples)return seed.model
+ }
  const changed=modelScene===nextScene&&modelSamples!==null&&modelSamples!==nextSamples?COMPARE_RUNTIME_SAMPLES:undefined
  const next=buildSceneModel(nextScene,nextSamples,true,changed)
  modelScene=nextScene
@@ -375,8 +407,10 @@ const sceneModel=computed<SceneModel|null>(()=>{
 const qualityNotice=computed(()=>{
  if(!scene.value||!authenticated.value)return ''
  const ids=allowedScenePointIDs.value
- const invalid=ids.filter(id=>!samples.value[id]||samples.value[id].quality!=='good')
- return invalid.length?`${invalid.length} 个测点尚无有效实时值或数据品质异常；异常值已标识。`:''
+ let invalid=0
+ const sampleMap=samples.value
+ for(const id of ids)if(sampleMap[id]?.quality!=='good')invalid++
+ return invalid?`${invalid} 个测点尚无有效实时值或数据品质异常；异常值已标识。`:''
 })
 function isSelectable(value:{objectId:string;pointId:string;version:string}){
  if(!scene.value||!version.value||value.version!==version.value)return false
@@ -431,7 +465,7 @@ function selectPoint(value:SceneClickPayload){
 }
 function chooseDetail(){const value=choice.value;choice.value=null;if(value&&isSelectable(value))selectedPoint.value=value}
 function closeInteractions(){selectedPoint.value=null;choice.value=null;historyObject.value='';popupObject.value='';cancelNavigation();navigationError.value=''}
-function detailExpired(){stopRenewal();closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
+function detailExpired(){stopRenewal();closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';initialProjection=null;scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
 function detailInvalidated(){closeInteractions();reads.cancel();void reloadScene('发布版本已变化或测点绑定不可用，正在重新加载')}
 watch([scene,samples,version],()=>{
  if(selectedPoint.value&&!isSelectable(selectedPoint.value))selectedPoint.value=null

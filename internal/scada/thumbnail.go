@@ -194,7 +194,7 @@ func RenderThumbnail(raw []byte) ([]byte, error) {
 // case keeps the placeholder box. The result is still approximate, never a
 // pixel-accurate render.
 func RenderThumbnailWithImages(raw []byte, load func(hash string) ([]byte, string, error)) ([]byte, error) {
-	if len(raw) > 16<<20 {
+	if len(raw) > MaxSceneBytes {
 		return nil, errors.New("scene too large for thumbnail")
 	}
 	var scene thumbScene

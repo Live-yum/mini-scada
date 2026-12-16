@@ -124,6 +124,7 @@ jobs:
           e2e/specs/runtime-multi-text.spec.ts
           e2e/specs/editor-canvas-p1.spec.ts
           e2e/specs/editor-drag-repaint.spec.ts
+          e2e/specs/editor-pan-isolation.spec.ts
           e2e/specs/inline-canvas-text.spec.ts
           e2e/specs/editor-canvas-settings-field-history.spec.ts
           e2e/specs/history-result-snapshot.spec.ts

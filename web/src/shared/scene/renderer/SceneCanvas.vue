@@ -9,10 +9,11 @@ import {watchSceneFonts} from '../model/sceneFont'
 import {createImageAssets} from '../assets/imageAssets'
 import type {AssetScope} from '../assets/imageAssets'
 import type {PointHandler,SceneClickPayload} from './sceneCanvas'
-import {viewportSlots} from '../model/sceneModel'
+import {nativeRuntimeViewportSlots,viewportSlots} from '../model/sceneModel'
 import type {SceneModel,SceneShape} from '../model/sceneModel'
 import type {RuntimeObjectPatch} from '../model/runtimePatch'
 import {createRuntimePatchQueue} from './runtimePatchQueue'
+import {runtimeVectorBatch,type RuntimeVectorBatch} from './runtimeVectorBatch'
 
 const props=defineProps<{model:SceneModel;label:string;interactive?:boolean;assetScope?:AssetScope;zoom?:number;viewport?:SceneViewportSettings}>()
 const emit=defineEmits<{'viewport-change':[];'point-select':[value:SceneClickPayload]}>()
@@ -83,13 +84,15 @@ let mountedSlots: Map<string,number>|null=null
 let windowKey=''
 let baseScale=1, lastScale=0, lastWidth=0, lastHeight=0, lastDpr=0, lastBackground=''
 let lastScope=''
+let vectorBatch:RuntimeVectorBatch|null=null
+let nativeGroup:InstanceType<typeof import('leafer-ui')['Group']>|null=null
 function resetImages(){
  const scope=JSON.stringify([props.assetScope?.kind,props.assetScope?.key,props.assetScope?.version])
  if(scope!==lastScope){
   lastScope=scope
   animations.stop();spin.stop()
   cancelInteractions();leafer?.destroy()
-  leafer=undefined
+  leafer=undefined;nativeGroup=null;vectorBatch=null
   mountedSlots=null;windowKey=''
   lastModel=undefined
   patchQueue.reset()
@@ -135,13 +138,23 @@ function render(){
   const backgroundChanged=lastBackground!==model.background
   // Draw at the original model scale. A native viewport matrix is shared by
   // rendering, subsequent data patches and hit testing throughout the gesture.
-  const recreate=!leafer||(resized&&typeof leafer.resize!=='function')
+  const nextBatch=props.assetScope?.kind==='runtime'&&props.interactive ? runtimeVectorBatch(model):null
+  const recreate=!leafer||vectorBatch!==nextBatch||(resized&&typeof leafer.resize!=='function')
   if(recreate){
    spin.stop()
    cancelInteractions();leafer?.destroy()
    state=createSceneState(interactionAllowed)
    leafer=new leaferEngine.Leafer({view:raster.value,width:actualWidth,height:actualHeight,pixelRatio:dpr,fill,pointer:{snap:false},hittable:!!props.interactive})
    baseScale=scale
+   vectorBatch=nextBatch;nativeGroup=null
+   if(vectorBatch){
+    const staticGroup=new leaferEngine.Group({hittable:false})
+    for(const tile of vectorBatch.tiles)staticGroup.add(new leaferEngine.Path({
+     path:tile.commands,fill:tile.fill,scaleX:baseScale,scaleY:baseScale,hittable:false,
+    }))
+    nativeGroup=new leaferEngine.Group()
+    leafer.add(staticGroup);leafer.add(nativeGroup)
+   }
   }else if(leafer){
    if(backgroundChanged)leafer.fill=fill
    if(resized){
@@ -189,10 +202,11 @@ function render(){
   if(!key)mountedSlots=null
   else if(recreate||moved||!lastModel||(model!==lastModel&&!adjacentDelta)){
    const margin=16/scale
-   mountedSlots=viewportSlots(model,{
+   const area={
     x:(frame?.x??0)+x/scale-margin,y:(frame?.y??0)+y/scale-margin,
     width:actualWidth/scale+margin*2,height:actualHeight/scale+margin*2,
-   })
+   }
+   mountedSlots=vectorBatch?nativeRuntimeViewportSlots(model,area,vectorBatch.ids):viewportSlots(model,area)
   }
   windowKey=key
   const slots=mountedSlots
@@ -209,8 +223,8 @@ function render(){
     }
     patch={objectIds:[...ids],shapeById:changes}
    }else patch=null
-  }else if(slots&&patch){
-   patch={objectIds:patch.objectIds.filter(id=>slots.has(id)),shapeById:patch.shapeById}
+  }else if(patch&&(slots||vectorBatch)){
+   patch={objectIds:patch.objectIds.filter(id=>slots?slots.has(id):!vectorBatch?.ids.has(id)),shapeById:patch.shapeById}
   }
   if(patch?.objectIds.length===0){
    if(redraw)leafer.forceRender?.(undefined,true)
@@ -218,10 +232,11 @@ function render(){
    return
   }
   const onSelect:PointHandler|undefined=props.interactive?(value)=>emit('point-select',value):undefined
-  const orderedShapes=()=>slots?Array.from(slots.values(),slot=>model.shapes[slot]):model.shapes
+  const orderedShapes=()=>slots?Array.from(slots.values(),slot=>model.shapes[slot]):vectorBatch?model.shapes.filter(s=>!vectorBatch?.ids.has(s.id)):model.shapes
+  const liveTarget=nativeGroup??leafer
   const drawn=patch!==null
-   ?applyRuntimeObjectPatch(leafer,leaferEngine,patch,orderedShapes,baseScale,onSelect,imageURLs,state)
-   :applySceneModel(leafer,leaferEngine,slots?{...model,shapes:orderedShapes()}:model,baseScale,onSelect,imageURLs,state)
+   ?applyRuntimeObjectPatch(liveTarget,leaferEngine,patch,orderedShapes,baseScale,onSelect,imageURLs,state)
+   :applySceneModel(liveTarget,leaferEngine,(slots||vectorBatch)?{...model,shapes:orderedShapes()}:model,baseScale,onSelect,imageURLs,state)
   const patchIds=patch?.objectIds??null
   animations.sync(state,drawn,patchIds)
   spin.sync(state.spin,patchIds)
@@ -230,7 +245,7 @@ function render(){
   lastModel=model;lastImages=imageURLs;patchQueue.reset(model)
  }catch{
   // 异常路径先停止动画再销毁，避免计时器继续操作已销毁的节点。
-  animations.stop();spin.stop();cancelInteractions();leafer?.destroy();leafer=undefined;state=createSceneState(interactionAllowed);lastModel=undefined;patchQueue.reset();error.value='画布渲染失败或超过浏览器画布资源上限，请检查画面配置。'
+  animations.stop();spin.stop();cancelInteractions();leafer?.destroy();leafer=undefined;nativeGroup=null;vectorBatch=null;state=createSceneState(interactionAllowed);lastModel=undefined;patchQueue.reset();error.value='画布渲染失败或超过浏览器画布资源上限，请检查画面配置。'
  }
 }
 function schedule(){if(disposed||raf)return;raf=requestAnimationFrame(()=>{raf=0;render()})}

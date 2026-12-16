@@ -1,10 +1,10 @@
+import { SCENE_OBJECT_LIMIT } from '../../../shared/scene/model/sceneLimits'
 import type { PipePoint } from '../../../shared/scene/model/orthogonalPipe'
 import {SCENE_ANCHOR_SIDES,isSceneAnchorSide,projectSceneBoxAnchor,type SceneAnchor} from '../../../shared/scene/model/sceneEdge'
 import {composeWorldMatrix} from '../../../shared/scene/model/sceneMatrix'
 import {objectLayer,parentChain,withEditorSceneLookup} from './editorCapabilities'
 
 const CELL = 32
-const MAX_SCENE_OBJECTS = 10000
 const PORT_TYPES = new Set(['rect','ellipse','image'])
 export type PipeAnchor=SceneAnchor
 export interface PipePort extends PipePoint, PipeAnchor {}
@@ -49,8 +49,9 @@ export function buildPipePortIndex(scene: unknown) {
  const buckets = new Map<string, PipePort[]>()
  const values = Array.isArray(input.objects) ? input.objects : []
  withEditorSceneLookup(scene,()=>{
-  for (const raw of values.slice(0,MAX_SCENE_OBJECTS)) {
-   const o=record(raw)
+  const count=Math.min(values.length,SCENE_OBJECT_LIMIT)
+  for(let i=0;i<count;i++){
+   const o=record(values[i])
    if (typeof o.id!=='string'||!o.id||o.id.length>256||o.visible===false||!visibleLayers.has(o.layerId)||
     typeof o.type!=='string'||!PORT_TYPES.has(o.type))continue
    const parents=o.parentId?parentChain(scene,o):undefined

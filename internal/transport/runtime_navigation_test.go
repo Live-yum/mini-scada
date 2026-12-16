@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -381,5 +382,20 @@ func TestRuntimeNavigationResolvesAnIndependentDestinationForEachGesture(t *test
 	}
 	if _, err := runtimeNavigationTarget(scene, "shape"); !errors.Is(err, errRuntimeNavigationUnavailable) {
 		t.Fatalf("legacy request must not assume an action from a pair: %v", err)
+	}
+}
+
+// Objects past the previous limit still need the same strict runtime action
+// authorization, not a pointer that disagrees with what the canvas shows.
+func TestRuntimeNavigationAfterLegacyObjectCap(t *testing.T) {
+	var raw strings.Builder
+	target := strings.Repeat("b", 32)
+	raw.WriteString(`{"layers":[{"id":"main"}],"objects":[`)
+	for i := 0; i < 10001; i++ {
+		fmt.Fprintf(&raw, `{"id":"r%d","type":"rect","layerId":"main"},`, i)
+	}
+	fmt.Fprintf(&raw, `{"id":"last","type":"rect","layerId":"main","actions":[{"type":"navigate","trigger":"click","targetScreenId":"%s"}]}]}`, target)
+	if got, err := runtimeNavigationTarget([]byte(raw.String()), "last"); err != nil || got != target {
+		t.Fatalf("late action: target=%q err=%v", got, err)
 	}
 }

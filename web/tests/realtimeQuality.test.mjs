@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { markRealtimeUnavailable, normalizeRealtimeSamples } from '../src/shared/realtime/realtimeQuality'
+import { createRealtimeSampleNormalizer, markRealtimeUnavailable, normalizeRealtimeSamples } from '../src/shared/realtime/realtimeQuality'
 
 const time = '2026-12-06T00:00:00.000Z'
 test('losing delivery degrades good samples and preserves last valid time without a current value', () => {
@@ -62,4 +62,20 @@ test('receive and last-good timestamps must be unambiguous, valid RFC3339 calend
   assert.deepEqual(stale,{pointId:'a',quality:'stale',value:null,receivedTime:valid,lastGoodTime:time})
   assert.deepEqual(markRealtimeUnavailable({a:{pointId:'a',quality:'good',value:42,receivedTime:'0'}}).a,
     {pointId:'a',quality:'stale',value:null,receivedTime:'0',rawQuality:'delivery_unavailable'})
+})
+
+
+test('the published scope admits all 20,000 points; the standard path and overflow still fail closed',()=>{
+ const ids=Array.from({length:20000},(_,n)=>'point-'+n)
+ const frame=ids.map(pointId=>({pointId,quality:'good',value:1,receivedTime:time}))
+ const bounded=createRealtimeSampleNormalizer(ids,20000)
+ const decoded=bounded(frame)
+ assert.equal(Object.keys(decoded).length,20000)
+ assert.equal(decoded[ids.at(-1)].value,1)
+ assert.throws(()=>createRealtimeSampleNormalizer([...ids,'outside'],20000))
+ assert.throws(()=>normalizeRealtimeSamples([],ids))
+ assert.throws(()=>bounded([...frame,{pointId:'outside',quality:'good',value:1,receivedTime:time}]))
+ assert.throws(()=>bounded([{pointId:'outside',quality:'good',value:1,receivedTime:time}],false))
+ ids.push('after-construction')
+ assert.throws(()=>bounded([{pointId:'after-construction',quality:'good',value:1,receivedTime:time}],false))
 })

@@ -13,6 +13,7 @@ const props = defineProps<{
   tabs: Array<{ key: InspectorTab; label: string }>
   activeTab: InspectorTab
   scene: unknown
+  readCapabilities?: <T>(read:(document:unknown)=>T)=>T
   selected: Record<string, any> | null
   selectedIds: string[]
   pending: boolean
@@ -29,6 +30,7 @@ const alignmentTools = [
   ['middle','垂直居中','M2 10h16 M6 2v16 M14 5v10'],
   ['bottom','底对齐','M2 17h16 M6 3v11 M14 7v7'],
 ] as const
+const selectedPropsEditable=computed(()=>props.readCapabilities?props.readCapabilities(document=>objectPropertiesEditable(document,props.selected)):objectPropertiesEditable(props.scene,props.selected))
 const canvasFolded = ref(false)
 const simplified=ref(false)
 const propertySearch = ref('')
@@ -141,8 +143,8 @@ function selectGroup(direction: 'parent' | 'children') { emit('select-group', di
         <div><dt><label for="canvas-inline-overflow">滚动条</label></dt><dd><select id="canvas-inline-overflow" v-editor-value="viewport.overflow" aria-label="超出画面" :disabled="!scene||pending" @change="canvasChange('overflow',$event)"><option v-for="[value,label] in overflowOptions" :key="value" :value="value">{{label}}</option></select></dd></div>
       </dl>
     </div>
-    <InspectorStylePanel @edit-binding="(id,bindings)=>emit('edit-binding',id,bindings)" :filtering="!!propertySearch.trim()&&!pending" v-else-if="activeTab==='style'" :scene="scene" :selected="selected" :selected-ids="selectedIds" :pending="pending" @change="forwardChange" @finish-input="forwardFinishInput" @reset-pivot="resetPivot" @toggle-visible="toggleVisible" @toggle-locked="toggleLocked" @remove="removeObject" @select-group="selectGroup" @open-advanced="forwardAdvanced"/>
-    <InspectorDataPanel v-else @edit-binding="(id,bindings)=>emit('edit-binding',id,bindings)" :tab="activeTab" :selected="selected" :scene="scene" :screen-id="screenId" :expected-version="expectedVersion" :disabled="bindingDisabled" :flow-appearance-disabled="pending||!selected||!objectPropertiesEditable(scene,selected)" @apply-flow-appearance="(id,value)=>emit('apply-flow-appearance',id,value)" @open-advanced="forwardAdvanced" @binding-saved="forwardSaved" @binding-uncertain="forwardUncertain" @binding-busy="forwardBusy"/>
+    <InspectorStylePanel :read-capabilities="readCapabilities" @edit-binding="(id,bindings)=>emit('edit-binding',id,bindings)" :filtering="!!propertySearch.trim()&&!pending" v-else-if="activeTab==='style'" :scene="scene" :selected="selected" :selected-ids="selectedIds" :pending="pending" @change="forwardChange" @finish-input="forwardFinishInput" @reset-pivot="resetPivot" @toggle-visible="toggleVisible" @toggle-locked="toggleLocked" @remove="removeObject" @select-group="selectGroup" @open-advanced="forwardAdvanced"/>
+    <InspectorDataPanel v-else @edit-binding="(id,bindings)=>emit('edit-binding',id,bindings)" :tab="activeTab" :selected="selected" :scene="scene" :screen-id="screenId" :expected-version="expectedVersion" :disabled="bindingDisabled" :flow-appearance-disabled="pending||!selected||!selectedPropsEditable" @apply-flow-appearance="(id,value)=>emit('apply-flow-appearance',id,value)" @open-advanced="forwardAdvanced" @binding-saved="forwardSaved" @binding-uncertain="forwardUncertain" @binding-busy="forwardBusy"/>
   </div>
 </template>
 

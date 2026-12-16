@@ -18,8 +18,8 @@ export interface MiniShape {
 // Canvas avoids a DOM (or a hit-testable display tree) for each object.
 // Canvas paths store transformed coordinates; stroke at identity to retain
 // the previous non-scaling strokes even under nested non-uniform transforms.
-export function paintMinimap(
- surface:Canvas,view:HTMLCanvasElement,shapes:readonly MiniShape[],
+export function beginMinimapPaint(
+ surface:Canvas,view:HTMLCanvasElement,
  box:{x:number;y:number;width:number;height:number},
  style:{line:string;strong:string;font:string},
 ){
@@ -28,7 +28,7 @@ export function paintMinimap(
  const density=Number(surface.pixelRatio)||1
  ctx.setTransform(1,0,0,1,0,0)
  ctx.clearRect(0,0,view.width,view.height)
- for(const shape of shapes){
+ function shape(shape:MiniShape){
   const {kind,width,height,matrix:[a,b,c,d,e,f]}=shape
   ctx.setTransform(sx*a,sy*b,sx*c,sy*d,sx*(e-box.x),sy*(f-box.y))
   if(kind==='text'){
@@ -36,13 +36,13 @@ export function paintMinimap(
    ctx.fillStyle=shape.fill??'#2b3646'
    ctx.font=fontSize+'px '+style.font
    ctx.fillText(shape.text??'',0,fontSize)
-   continue
+   return
   }
   ctx.beginPath()
   if(kind==='ellipse')ctx.ellipse(width/2,height/2,width/2,height/2,0,0,Math.PI*2)
   else if(kind==='polygon'||kind==='polyline'){
    const points=shape.points
-   if(!points||points.length<4)continue
+   if(!points||points.length<4)return
    ctx.moveTo(points[0],points[1])
    for(let i=2;i<points.length;i+=2)ctx.lineTo(points[i],points[i+1])
    if(kind==='polygon')ctx.closePath()
@@ -59,6 +59,15 @@ export function paintMinimap(
    ctx.stroke()
   }
  }
- ctx.setTransform(1,0,0,1,0,0)
- surface.paint()
+ return {shape,finish(){ctx.setTransform(1,0,0,1,0,0);surface.paint()}}
+}
+
+export function paintMinimap(
+ surface:Canvas,view:HTMLCanvasElement,shapes:readonly MiniShape[],
+ box:{x:number;y:number;width:number;height:number},
+ style:{line:string;strong:string;font:string},
+){
+ const frame=beginMinimapPaint(surface,view,box,style)
+ for(const item of shapes)frame.shape(item)
+ frame.finish()
 }

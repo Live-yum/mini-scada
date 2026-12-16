@@ -30,7 +30,7 @@ for(const count of [50000,100000])for(const cached of [false,true]){
   assert.equal(r.points,count/10)
   assert.equal(r.complex,count/100)
   assert.equal(r.tiles,count/10000)
-  assert.equal(r.normalRetained,10000)
+  assert.equal(r.normalRetained,count)
   assert.equal(r.adapterNodes,cached?1100*r.tiles:count)
   assert.equal(r.surfaces,cached?r.tiles:0)
   assert.deepEqual(r.raster,[1200,900])

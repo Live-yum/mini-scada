@@ -30,6 +30,6 @@ test('plan for a declared image appends one new object and no new asset or scene
 test('resource append retains scene capacity, authoring layer and asset checks',()=>{
  assert.equal(planAssetImageAppend({...fixture(),assets:[]},asset),null)
  assert.equal(planAssetImageAppend({...fixture(),layers:[{id:'main',locked:true}]},asset),null)
- assert.equal(planAssetImageAppend({...fixture(),objects:Array.from({length:10000},()=>({}))},asset),null)
+ assert.equal(planAssetImageAppend({...fixture(),objects:Array.from({length:100000},()=>({}))},asset),null)
  assert.equal(planAssetImageAppend(fixture(),{...asset,mime:'image/svg+xml'}),null)
 })

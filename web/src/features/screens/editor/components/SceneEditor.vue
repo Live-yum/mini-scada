@@ -23,6 +23,7 @@ import {watchSceneFonts} from '../../../../shared/scene/model/sceneFont'
 import {createEditorToolLayer,toolPalette} from '../editorToolLayer'
 import PlacementOverlay from './PlacementOverlay.vue'
 import {contentBounds} from '../../../../shared/scene/model/contentBounds'
+import {flatPrimitivesStayInCanvas} from '../editorWorkspaceFastBounds'
 import {compileScene} from '../../../../shared/scene/model/compileScene'
 import {preparePlacement,placeItems,type Placement} from '../editorPlacement'
 import InlineCanvasText from './InlineCanvasText.vue'
@@ -45,7 +46,7 @@ import EditorToolbar from '../../../../components/editor/EditorToolbar.vue'
 import {buildEditorPresetAppend,planAssetImageAppend} from '../../../../components/editor/editorPresets'
 import {createEditorSceneLookup,deletableSelectionIDs,editorObjectsByIds,objectLayer,editableLayer as layerEditable,mgpCanvasSelectionTarget,mgpGroupMoveMembers,objectContainer,objectDisplayBox,objectEditable,objectPropertiesEditable,objectReadonly,objectReadonlyReasons,objectSelectable,parentChain,planWorldObjectTranslation,scenePlaceholders,sceneSelectionBoxes,withEditorSceneLookup} from '../editorCapabilities'
 import {applyEditorInput,batchTargets} from '../editorInputRules'
-import {type SceneHistoryChange,commitObjectChanges,commitSceneHistory,commitCanvasHistory,planCanvasHistory,commitLayerChanges,planLayerHistory,projectAppendSnapshot,projectPropertySnapshot,projectRemovalSnapshot,projectStructuralSnapshot,stepEditorSceneHistory,type SceneHistoryCommand} from '../editorHistory'
+import {type SceneHistoryChange,commitObjectChanges,commitSceneHistory,commitCanvasHistory,planCanvasHistory,commitLayerChanges,planLayerHistory,projectAppendSnapshot,projectPropertySnapshot,onlyRowNeutralTranslations,projectRemovalSnapshot,projectStructuralSnapshot,stepEditorSceneHistory,type SceneHistoryCommand} from '../editorHistory'
 import {planReusableTemplateInsert,type ComponentTemplateDetail} from '../reusableTemplates'
 import {createEditorClipboard,planEditorClipboardPaste} from '../editorClipboard'
 import {sceneObjectAABB,objectsInLasso as collectObjectsInLasso,objectsInMarquee as collectObjectsInMarquee,pointHitsSceneObject as pointHitsObjectInScene,scenePointFromClient as scenePointAt} from '../editorGeometry'
@@ -87,6 +88,7 @@ let groupDrag:{selection:string[];leaderId:string;collapseTo?:string;items:Drawn
 let cancelledDragLeader=''
 // Leafer does not emit drag events when a mixed selection cannot move.
 // Reuse its eligibility result, and notify only after an actual drag gesture.
+let hitRetainedNode=false
 let selectionPress:{pointerId:number;x:number;y:number;blocked:boolean}|null=null
 // The index reads only structural reactive fields (arrays, entries, IDs and
 // parent edges). Property edits keep it; insertion, replacement and regrouping don't.
@@ -122,12 +124,17 @@ function insertionLayer(drawing:Obj){
 const usable=computed(()=>num(canvas.value.width)>0&&num(canvas.value.width)<=CANVAS_MAX_SIZE&&num(canvas.value.height)>0&&num(canvas.value.height)<=CANVAS_MAX_SIZE&&Array.isArray(scene.value?.objects)&&Array.isArray(scene.value?.layers)&&scene.value!.layers.some((l:Obj)=>typeof l?.id==='string'&&l.id.length>0))
 const canEdit=computed(()=>usable.value&&Array.isArray(scene.value?.layers)&&scene.value!.layers.some((l:Obj)=>editableLayer(record(l))))
 const selectable=(o:Obj)=>objectSelectable(scene.value,o)
-const readonlyObject=(o:Obj)=>objectReadonly(panelScene.value,o)
-const readonlyReasons=(o:Obj):string[]=>objectReadonlyReasons(panelScene.value,o)
+function readInspector<T>(read:(document:unknown)=>T):T{
+ const document=scene.value
+ return readScene(document,()=>read(document))
+}
+const readonlyObject=(o:Obj)=>readInspector(document=>objectReadonly(document,o))
+const readonlyReasons=(o:Obj):string[]=>readInspector(document=>objectReadonlyReasons(document,o))
 // Large read-only panels consume the immutable save document. Tracking every
 // property of thousands of editable Vue proxies here dominates structural edits.
 const panelScene=shallowRef<Obj|null>(null)
-const placeholderRows=computed(()=>scenePlaceholders(panelScene.value))
+const rowScene=shallowRef<Obj|null>(null)
+const placeholderRows=computed(()=>scenePlaceholders(rowScene.value))
 const selectedReadonly=computed(()=>!!selected.value&&readonlyObject(selected.value))
 const selectedReadonlyText=computed(()=>selected.value?readonlyReasons(selected.value).join('、'):'')
 function load(value:unknown){try{
@@ -138,11 +145,13 @@ function load(value:unknown){try{
  if(contextActions.value.length)closeCanvasMenu()
  const next=forkEditorDraft(source)
  if(!next)throw Error()
- lastEmitted=undefined;undoStack.value=[];redoStack.value=[];historyNotice.value='';checkpoint=undefined;panelScene.value=source as Obj;scene.value=next;loadWorkspace();resetSelection();error.value='';void nextTick(()=>{maybeInitialFit();draw()})}catch{scene.value=null;panelScene.value=null;checkpoint='';lastEmitted=undefined;undoStack.value=[];redoStack.value=[];historyNotice.value='';error.value='无法读取画面数据';disposeCanvas()}}
+ lastEmitted=undefined;undoStack.value=[];redoStack.value=[];historyNotice.value='';checkpoint=undefined;panelScene.value=source as Obj;rowScene.value=source as Obj;scene.value=next;loadWorkspace();resetSelection();error.value='';void nextTick(()=>{maybeInitialFit();draw()})}catch{scene.value=null;panelScene.value=null;rowScene.value=null;checkpoint='';lastEmitted=undefined;undoStack.value=[];redoStack.value=[];historyNotice.value='';error.value='无法读取画面数据';disposeCanvas()}}
 // Screen loads, imports, restores and advanced changes replace the scene document.
 watch(()=>props.scene,load)
-function emitSnapshot(emitted:Obj,appliedInput:string,repaint:()=>void){
- lastEmitted=emitted;panelScene.value=emitted;emit('change',emitted,appliedInput);void nextTick(repaint)
+function emitSnapshot(emitted:Obj,appliedInput:string,repaint:()=>void,rowNeutral=false){
+ lastEmitted=emitted;panelScene.value=emitted
+ if(!rowNeutral)rowScene.value=emitted
+ emit('change',emitted,appliedInput);void nextTick(repaint)
 }
 function publish(snapshot:string,appliedInput='',repaint=draw){emitSnapshot(JSON.parse(snapshot),appliedInput,repaint)}
 // Property commits keep the previous scene as an immutable plain document. Only
@@ -307,7 +316,7 @@ function recordChanges(changes:SceneHistoryChange[],marker:string,repaint:()=>vo
   :projection==='structural'?projectStructuralSnapshot(panelScene.value,changes):null
  if(next){
   checkpoint=undefined
-  emitSnapshot(next,marker,render)
+  emitSnapshot(next,marker,render,projection==='properties'&&onlyRowNeutralTranslations(changes))
  }else{
   checkpoint=JSON.stringify(toRaw(scene.value))
   publish(checkpoint,marker,render)
@@ -958,63 +967,88 @@ function onMenuKey(event:KeyboardEvent){
   buttons[(current+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus()
  }
 }
-function bindNode(id:string,position:DrawnPosition){
- shapeIds.set(position.shape,id)
+// Large Leafer canvases share four bubbling handlers instead of allocating
+// four closures and their event maps on every retained editor node.
+let delegatedNodeEvents=false
+function eventPosition(event:{target?:any}|undefined):[string,DrawnPosition]|undefined{
+ let shape=event?.target
+ while(shape&&shape!==leafer){
+  const id=shapeIds.get(shape)
+  if(id){const item=drawnPositions.get(id);if(item&&item.shape===shape)return [id,item];return}
+  shape=shape.parent
+ }
+}
+function nodeDown(id:string,position:DrawnPosition,event:any){
  const shape=position.shape
-   shape.on(LeaferPointerEvent.DOWN,(event:any)=>{
-    if(event?.buttons===2||event?.button===2)return
-    if(groupDrag)cancelGroupDrag()
-    cancelledDragLeader=''
-    if(props.pendingKeys.length){shape.draggable=false;error.value='请先修正尚未应用的图元属性';return}
-    const activeDrawing=scene.value
-    if(!activeDrawing||drawnPositions.get(id)!==position)return
-    const {object:o,faint}=position
-    if(objectLayer(activeDrawing,o)?.selectable===false){shape.draggable=false;return}
-    const additive=!!(event?.ctrlKey||event?.metaKey||event?.shiftKey),target=mgpCanvasSelectionTarget(activeDrawing,o)??o
-    const targetID=String(target.id),result=!additive&&selectedIds.value.length>1&&selectedIds.value.includes(targetID)?{ids:selectedIds.value}:toggleSelection(selectedIds.value,targetID,additive)
-    const same=result.ids.length===selectedIds.value.length&&result.ids.every((id,index)=>id===selectedIds.value[index]);if(!same)applySelection(result.ids)
-    if(target!==o||selectedIds.value.length>1){
-     const items=selectionDragItems(activeDrawing,selectedIds.value,true)
-     const ready=!additive&&!faint&&!!items&&items.some(item=>item.object===o)
-     shape.draggable=ready
-     if(!items&&!additive&&selectionPress)selectionPress.blocked=true
-     if(ready)groupDrag={selection:[...selectedIds.value],leaderId:id,collapseTo:selectedIds.value.length>1?targetID:undefined,items:items!}
-    }else shape.draggable=objectLayer(activeDrawing,o)?.movable!==false&&!faint&&o.locked!==true&&(objectEditable(activeDrawing,o)||canTranslateNestedLeaf(activeDrawing,o))
-   })
-   if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')shape.on(LeaferPointerEvent.DOUBLE_TAP,()=>{
-    const o=position.object,drawing=scene.value
-    if(!drawing||props.pendingKeys.length||position.faint||drawnPositions.get(id)!==position||!objectSelectable(drawing,o))return
-    if(o.parentId){
-     if(groupDrag)cancelGroupDrag()
-     applySelection([id])
-     return
-    }
-    if(position.kind==='text')startInlineText(o)
-   })
-   shape.on(LeaferDragEvent.DRAG,()=>{
-    if(drawnPositions.get(id)!==position||cancelledDragLeader===id)return
-    const dx=num(shape.x,NaN)-position.x,dy=num(shape.y,NaN)-position.y
-    if(!Number.isFinite(dx)||!Number.isFinite(dy))return
-    if(groupDrag){
-     if(groupDrag.leaderId!==id)return
-     groupDrag.collapseTo=undefined
-     for(const item of groupDrag.items){
-      if(item!==position){item.shape.x=item.x+dx;item.shape.y=item.y+dy}
-     }
-    }else if(!selectedIds.value.includes(id))return
-    // Leafer has already moved the leader. Translate every grip from its
-    // original world position, including interactive grips and the pivot.
-    overlayDrag??={leader:position,items:selectionOverlayShapes.map(shape=>({shape,x:num(shape.x),y:num(shape.y)}))}
-    for(const item of overlayDrag.items){
-     item.shape.x=item.x+dx
-     item.shape.y=item.y+dy
-    }
-   })
-   shape.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>{
-    if(scene.value)finishObjectDrag(scene.value,id,position,event?.ctrlKey||event?.metaKey)
-    // A rejected or zero (snapped) move may skip the normal commit repaint.
-    if(overlayDrag?.leader===position)renderSelectionOverlays()
-   })
+ if(event?.buttons===2||event?.button===2)return
+ if(groupDrag)cancelGroupDrag()
+ cancelledDragLeader=''
+ if(props.pendingKeys.length){shape.draggable=false;error.value='请先修正尚未应用的图元属性';return}
+ const activeDrawing=scene.value
+ if(!activeDrawing||drawnPositions.get(id)!==position)return
+ const {object:o,faint}=position
+ if(objectLayer(activeDrawing,o)?.selectable===false){shape.draggable=false;return}
+ if(objectSelectable(activeDrawing,o))hitRetainedNode=true
+ const additive=!!(event?.ctrlKey||event?.metaKey||event?.shiftKey),target=mgpCanvasSelectionTarget(activeDrawing,o)??o
+ const targetID=String(target.id),result=!additive&&selectedIds.value.length>1&&selectedIds.value.includes(targetID)?{ids:selectedIds.value}:toggleSelection(selectedIds.value,targetID,additive)
+ const same=result.ids.length===selectedIds.value.length&&result.ids.every((id,index)=>id===selectedIds.value[index]);if(!same)applySelection(result.ids)
+ if(target!==o||selectedIds.value.length>1){
+  const items=selectionDragItems(activeDrawing,selectedIds.value,true)
+  const ready=!additive&&!faint&&!!items&&items.some(item=>item.object===o)
+  shape.draggable=ready
+  if(!items&&!additive&&selectionPress)selectionPress.blocked=true
+  if(ready)groupDrag={selection:[...selectedIds.value],leaderId:id,collapseTo:selectedIds.value.length>1?targetID:undefined,items:items!}
+ }else shape.draggable=objectLayer(activeDrawing,o)?.movable!==false&&!faint&&o.locked!==true&&(objectEditable(activeDrawing,o)||canTranslateNestedLeaf(activeDrawing,o))
+}
+function nodeDoubleTap(id:string,position:DrawnPosition){
+ const o=position.object,drawing=scene.value
+ if(!drawing||props.pendingKeys.length||position.faint||drawnPositions.get(id)!==position||!objectSelectable(drawing,o))return
+ if(o.parentId){
+  if(groupDrag)cancelGroupDrag()
+  applySelection([id])
+  return
+ }
+ if(position.kind==='text')startInlineText(o)
+}
+function nodeDragging(id:string,position:DrawnPosition){
+ const shape=position.shape
+ if(drawnPositions.get(id)!==position||cancelledDragLeader===id)return
+ const dx=num(shape.x,NaN)-position.x,dy=num(shape.y,NaN)-position.y
+ if(!Number.isFinite(dx)||!Number.isFinite(dy))return
+ if(groupDrag){
+  if(groupDrag.leaderId!==id)return
+  groupDrag.collapseTo=undefined
+  for(const item of groupDrag.items){
+   if(item!==position){item.shape.x=item.x+dx;item.shape.y=item.y+dy}
+  }
+ }else if(!selectedIds.value.includes(id))return
+ // Leafer has already moved the leader. Translate every grip from its
+ // original world position, including interactive grips and the pivot.
+ overlayDrag??={leader:position,items:selectionOverlayShapes.map(shape=>({shape,x:num(shape.x),y:num(shape.y)}))}
+ for(const item of overlayDrag.items){
+  item.shape.x=item.x+dx
+  item.shape.y=item.y+dy
+ }
+}
+function nodeDragEnd(id:string,position:DrawnPosition,event:LeaferDragEvent){
+ if(scene.value)finishObjectDrag(scene.value,id,position,event?.ctrlKey||event?.metaKey)
+ // A rejected or zero (snapped) move may skip the normal commit repaint.
+ if(overlayDrag?.leader===position)renderSelectionOverlays()
+}
+function registerDelegatedEvents(leaf:Leafer){
+ leaf.on(LeaferPointerEvent.DOWN,event=>{const target=eventPosition(event);if(target)nodeDown(...target,event)})
+ if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')leaf.on(LeaferPointerEvent.DOUBLE_TAP,event=>{const target=eventPosition(event);if(target)nodeDoubleTap(...target)})
+ leaf.on(LeaferDragEvent.DRAG,event=>{const target=eventPosition(event);if(target)nodeDragging(...target)})
+ leaf.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>{const target=eventPosition(event);if(target)nodeDragEnd(...target,event)})
+}
+function bindNode(id:string,position:DrawnPosition){
+ const shape=position.shape
+ shapeIds.set(shape,id)
+ if(delegatedNodeEvents)return
+ shape.on(LeaferPointerEvent.DOWN,(event:any)=>nodeDown(id,position,event))
+ if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')shape.on(LeaferPointerEvent.DOUBLE_TAP,()=>nodeDoubleTap(id,position))
+ shape.on(LeaferDragEvent.DRAG,()=>nodeDragging(id,position))
+ shape.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>nodeDragEnd(id,position,event))
 }
 function disposeCanvas(){
  toolLayer.attach(undefined)
@@ -1058,6 +1092,8 @@ function draw(dirtyIDs?:string[]){
   // Rounding before the inverse zoom magnifies a fractional CSS pixel into
   // several drawing units on large diagrams. Keep the native pointer precision.
   leafer=new Leafer({view:host.value,...surfaceSize(),pointer:{snap:false}})
+  delegatedNodeEvents=(drawing.objects as Obj[]).length>=10_000
+  if(delegatedNodeEvents)registerDelegatedEvents(leafer)
   dirtyIDs=undefined
   resizeSurface()
  }else if(leafer.width!==windowBox.value.width||leafer.height!==windowBox.value.height){
@@ -1257,7 +1293,8 @@ function togglePipeTool(mode:typeof pipeMode.value='orthogonal'){
  pipeMode.value=mode
  if(pipeArmed.value){inlineText.value=null;cancelMarquee();cancelLasso();panState.value=null}
 }
-const activePipePorts=computed(()=>pipeArmed.value?buildPipePortIndex(scene.value):undefined)
+// Pipe snapping reads committed geometry, not a reactive proxy for all vertices.
+const activePipePorts=computed(()=>pipeArmed.value?buildPipePortIndex(panelScene.value):undefined)
 function finishPipe(waypoints:AnchoredPipeWaypoint[]){
  const drawing=scene.value
  if(!pipeArmed.value||!drawing||!canEdit.value||props.pendingKeys.length)return
@@ -1285,7 +1322,7 @@ const leftTab=ref<LeftTab>('blueprints')
 const inspectorTab=ref<InspectorTab>('style')
 const bottomTab=ref<BottomTab>('list')
 const inspectorTabs:Array<{key:InspectorTab;label:string}>=[{key:'style',label:'样式'},{key:'animation',label:'动画'},{key:'interaction',label:'交互'},{key:'binding',label:'数据绑定'}]
-const sceneStats=computed(()=>{const s=panelScene.value;const objs=Array.isArray(s?.objects)?s!.objects as Record<string,any>[]:[];let bound=0,unbound=0,warn=0;for(const o of objs){if(!o||typeof o!=='object')continue;const type=String(o.type||'');if(Array.isArray(o.bindings)&&o.bindings.length)bound++;else if(['rect','ellipse','text','polyline','image','group'].includes(type))unbound++;if(type==='placeholder')warn++;}return{objects:objs.length,bound,unbound,warn}})
+const sceneStats=computed(()=>{const s=rowScene.value;const objs=Array.isArray(s?.objects)?s!.objects as Record<string,any>[]:[];let bound=0,unbound=0,warn=0;for(const o of objs){if(!o||typeof o!=='object')continue;const type=String(o.type||'');if(Array.isArray(o.bindings)&&o.bindings.length)bound++;else if(['rect','ellipse','text','polyline','image','group'].includes(type))unbound++;if(type==='placeholder')warn++;}return{objects:objs.length,bound,unbound,warn}})
 function openDiagnostics(){bottomTab.value='diagnostics';if(layout.value.collapsedBottom)togglePanelCollapsed('bottom')}
 const viewportEl=ref<HTMLElement|null>(null)
 const scrollLeft=ref(0), scrollTop=ref(0), viewportWidth=ref(0), viewportHeight=ref(0)
@@ -1331,7 +1368,9 @@ function includeWorldBox(box:{x:number;y:number;width:number;height:number},pres
 }
 function loadWorkspace(){
  resetWorkspace()
- const compiled=compileScene(toRaw(scene.value))
+ const raw=toRaw(scene.value)
+ if(flatPrimitivesStayInCanvas(raw))return
+ const compiled=compileScene(raw)
  const box=compiled&&contentBounds(compiled.includedEntries)
  if(box)includeWorldBox(box,false)
 }
@@ -1519,7 +1558,7 @@ function scenePointFromClient(clientX:number,clientY:number):{x:number;y:number}
 }
 function objectsInMarquee(box:{x:number;y:number;width:number;height:number}):string[]{return scene.value?collectObjectsInMarquee(scene.value,box):[]}
 function objectsInLasso(poly:Array<{x:number;y:number}>):string[]{return scene.value?collectObjectsInLasso(scene.value,poly):[]}
-function pointHitsSceneObject(x:number,y:number):boolean{return scene.value?pointHitsObjectInScene(scene.value,x,y):false}
+function pointHitsSceneObject(x:number,y:number):boolean{const document=scene.value;return document?readScene(document,()=>pointHitsObjectInScene(document,x,y)):false}
 const marqueeOwner=Symbol('marquee'),lassoOwner=Symbol('lasso')
 function cancelMarquee(){marqueeState=null;marquee.value=null;toolLayer.clear(marqueeOwner)}
 // ---------- 套索（选择工具下多边形框选；Shift 追加；Esc 取消） ----------
@@ -1539,12 +1578,13 @@ function paintSelectionTool(){
 }
 watch([zoom,toolPalette],()=>{if(marqueeState||lassoState)paintSelectionTool()})
 function onTemporaryPanDown(event:PointerEvent){
+ hitRetainedNode=false
  selectionPress=event.button===0&&usable.value&&!spacePan.value&&toolMode.value==='select'&&selectedIds.value.length>1
   &&!event.shiftKey&&!event.ctrlKey&&!event.metaKey
   ?{pointerId:event.pointerId,x:event.clientX,y:event.clientY,blocked:false}:null
  wheel.cancel()
- if(!spacePan.value||event.button!==0)return
- event.stopPropagation() // Leafer must not start a node drag beneath the temporary tool.
+ if((!spacePan.value&&toolMode.value!=='pan')||event.button!==0)return
+ event.stopPropagation() // The retained Leafer node must not start a drag during either pan gesture.
  panDown(event)
 }
 function onCanvasPointerDown(event:PointerEvent){
@@ -1552,7 +1592,7 @@ function onCanvasPointerDown(event:PointerEvent){
   viewportEl.value?.focus?.({preventScroll:true})
  if(toolMode.value==='pan'){panDown(event);return}
  if(overlayPointerActive){overlayPointerActive=false;return}
- if(!usable.value||event.button!==0||props.pendingKeys.length)return
+ if(!usable.value||event.button!==0||props.pendingKeys.length||hitRetainedNode)return
  const point=scenePointFromClient(event.clientX,event.clientY)
  if(!point||pointHitsSceneObject(point.x,point.y))return
  const additive=!!(event.shiftKey||event.ctrlKey||event.metaKey)
@@ -1905,6 +1945,11 @@ function onKeydown(event:KeyboardEvent){
  event.preventDefault()
  if(!event.repeat)remove()
 }
+function onEditorPageHide(event:PageTransitionEvent){
+ // On reload release the large retained raster before the new document
+ // mounts. Browsers that preserve a back/forward entry retain its canvas.
+ if(!event.persisted&&drawnPositions.size>=10000)disposeCanvas()
+}
 let stopWatchingFonts: (()=>void) | undefined
 onMounted(()=>{
  stopWatchingFonts=watchSceneFonts(()=>{
@@ -1912,14 +1957,14 @@ onMounted(()=>{
  })
  load(props.scene)
  if(typeof document!=='undefined')document.addEventListener?.('keydown',onKeydown)
- if(typeof window!=='undefined'){window.addEventListener?.('resize',onWindowResize);window.addEventListener?.('blur',finishSpacePan)}
+ if(typeof window!=='undefined'){window.addEventListener?.('resize',onWindowResize);window.addEventListener?.('blur',finishSpacePan);window.addEventListener?.('pagehide',onEditorPageHide)}
  void nextTick(measureViewport)
 })
 onBeforeUnmount(()=>{
  wheel.cancel()
  stopWatchingFonts?.()
  if(typeof document!=='undefined')document.removeEventListener?.('keydown',onKeydown)
- if(typeof window!=='undefined'){window.removeEventListener?.('resize',onWindowResize);window.removeEventListener?.('blur',finishSpacePan)}
+ if(typeof window!=='undefined'){window.removeEventListener?.('resize',onWindowResize);window.removeEventListener?.('blur',finishSpacePan);window.removeEventListener?.('pagehide',onEditorPageHide)}
  panelResize.stop()
  cancelMarquee()
  onCanvasLeave()
@@ -1939,7 +1984,7 @@ onBeforeUnmount(()=>{
 
   <div class="editor-body">
    <aside v-show="!layout.collapsedLeft" class="editor-left" :class="{collapsed:layout.collapsedLeft}" :style="{width:leftWidth+'px'}" aria-label="资源面板">
-    <EditorLeftPanel @cancel-placement="cancelPlacement" :placing="placement?.key" :scene="scene" :screen-id="screenId" :active-screen-name="activeScreenName" :screen-list="screenList" :folders="folders" :can-edit="canEdit" :pending="pendingKeys.length>0" :active-tab="leftTab" :selected="selected??null" :selected-ids="selectedIds" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" v-model:search="leftSearch" @update:tab="cancelPlacement();leftTab=$event" @toggle-collapse="togglePanelCollapsed('left')" @open-screen="requestOpenScreen" @insert-preset="insertPresetItem" @insert-catalog="insertCatalogItem" @insert-reusable-template="insertReusableTemplate" @insert-asset="insertResourceImage" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
+    <EditorLeftPanel @cancel-placement="cancelPlacement" :placing="placement?.key" :scene="scene" :preview-scene="panelScene" :screen-id="screenId" :active-screen-name="activeScreenName" :screen-list="screenList" :folders="folders" :can-edit="canEdit" :pending="pendingKeys.length>0" :active-tab="leftTab" :selected="selected??null" :selected-ids="selectedIds" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" v-model:search="leftSearch" @update:tab="cancelPlacement();leftTab=$event" @toggle-collapse="togglePanelCollapsed('left')" @open-screen="requestOpenScreen" @insert-preset="insertPresetItem" @insert-catalog="insertCatalogItem" @insert-reusable-template="insertReusableTemplate" @insert-asset="insertResourceImage" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
    </aside>
    <div v-if="!layout.collapsedLeft" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整左栏宽度" title="拖动调整左栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('left',$event)" @dblclick="resetPanelSize('left')"></div>
 
@@ -1981,9 +2026,9 @@ onBeforeUnmount(()=>{
 
    <div v-if="!layout.collapsedRight" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整右栏宽度" title="拖动调整右栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('right',$event)" @dblclick="resetPanelSize('right')"></div>
    <aside v-show="!layout.collapsedRight" class="editor-right" :class="{collapsed:layout.collapsedRight}" :style="{width:rightWidth+'px'}" aria-label="检查器">
-     <EditorInspector @edit-binding="editBinding" @apply-flow-appearance="applyFlowAppearance" @open-binding-audit="showBindingAudit" @distribute="distribute" @align="align" :tabs="inspectorTabs" :active-tab="inspectorTab" :scene="panelScene" :selected="selected??null" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :pending-keys="pendingKeys" :screen-id="screenId||''" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" @update:tab="inspectorTab=$event" @toggle-collapse="togglePanelCollapsed('right')" @change-canvas="changeCanvas" @finish-canvas-input="finishCanvasInput" @cancel-canvas-input="cancelCanvasInput" @change="change" @finish-input="finishInput" @reset-pivot="resetPivot" @toggle-visible="toggleObjectVisible" @toggle-locked="toggleObjectLocked" @remove="remove" @select-group="selectGroup" @open-advanced="openAdvanced" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
+     <EditorInspector :read-capabilities="readInspector" @edit-binding="editBinding" @apply-flow-appearance="applyFlowAppearance" @open-binding-audit="showBindingAudit" @distribute="distribute" @align="align" :tabs="inspectorTabs" :active-tab="inspectorTab" :scene="panelScene" :selected="selected??null" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :pending-keys="pendingKeys" :screen-id="screenId||''" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" @update:tab="inspectorTab=$event" @toggle-collapse="togglePanelCollapsed('right')" @change-canvas="changeCanvas" @finish-canvas-input="finishCanvasInput" @cancel-canvas-input="cancelCanvasInput" @change="change" @finish-input="finishInput" @reset-pivot="resetPivot" @toggle-visible="toggleObjectVisible" @toggle-locked="toggleObjectLocked" @remove="remove" @select-group="selectGroup" @open-advanced="openAdvanced" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
      <div v-if="!layout.collapsedBottom&&!layout.collapsedRight" class="panel-resizer panel-resizer-h" role="separator" aria-orientation="horizontal" aria-label="调整下部面板高度" title="拖动调整下部面板高度，双击复位；布局保存到本机" @pointerdown="startPanelResize('bottom',$event)" @dblclick="resetPanelSize('bottom')"></div>
-     <EditorBottomPanel v-model:focused-layer="focusedLayer" @find="openFind" @add-layer="addLayer" @remove-layer="removeLayer" @layer-option="layerOption" :scene="panelScene" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :active-tab="bottomTab" :workspace-size="workspaceSize" :minimap-view="overviewWindow" :collapsed="layout.collapsedBottom" :height="bottomHeight" :screen-id="screenId" @update:tab="bottomTab=$event" @toggle-collapse="togglePanelCollapsed('bottom')" @select-object="selectObject" @set-layer-visible="setLayerVisible" @set-layer-locked="setLayerLocked" @shift-layer="shiftLayer" @locate="locateViewport"/>
+     <EditorBottomPanel :row-scene="rowScene" v-model:focused-layer="focusedLayer" @find="openFind" @add-layer="addLayer" @remove-layer="removeLayer" @layer-option="layerOption" :scene="panelScene" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :active-tab="bottomTab" :workspace-size="workspaceSize" :minimap-view="overviewWindow" :collapsed="layout.collapsedBottom" :height="bottomHeight" :screen-id="screenId" @update:tab="bottomTab=$event" @toggle-collapse="togglePanelCollapsed('bottom')" @select-object="selectObject" @set-layer-visible="setLayerVisible" @set-layer-locked="setLayerLocked" @shift-layer="shiftLayer" @locate="locateViewport"/>
    </aside>
   </div>
 

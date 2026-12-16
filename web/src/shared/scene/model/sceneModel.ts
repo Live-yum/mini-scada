@@ -30,6 +30,7 @@
 // 正是 baseModel，否则必须走全量。全量构建不挂载这些属性。
 // 补丁只索引变化的图元；有命中的增量仍会复制形状快照的引用数组。
 // 同一 objectId 重复出现的场景无法用单个 id 键控节点，会回退为全量构建。
+import { evaluateColorBinding } from './colorBinding'
 import {
  CLICK_TYPES, EMPTY_COLORS, EMPTY_VISIBILITY, POINT_TYPES,
  compiledSceneIntact, compileScene,
@@ -56,45 +57,90 @@ const obj = (v: unknown): SceneRecord => v !== null && typeof v === 'object' && 
 const number = (v: unknown, fallback = 0): number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7 ? v : fallback
 
 const cache = new WeakMap<object, CompiledScene>()
+// A fill series never changes geometry, rules, visibility, opacity, or hit
+// behavior. The unforgeable identity survives coalesced renderer patches
+// without keeping previous model snapshots alive.
+const fillSeries=new WeakMap<SceneShape,object>()
+export function paletteOnlyChange(previous:SceneShape,next:SceneShape):boolean{
+ const series=fillSeries.get(previous)
+ return series!==undefined&&series===fillSeries.get(next)
+}
+function changeOnlyFill(entry:IncludedEntry,old:SceneShape,samples:SceneSamples):SceneShape|null{
+ const plan=entry.dynamic
+ if(entry.guard!==null||entry.layout||entry.conversions||entry.chainInfo.length!==1||
+   (entry.type!=='rect'&&entry.type!=='ellipse')||old.issue||!plan?.fill?.supported||
+   plan.stroke||plan.visibility||plan.position||plan.rotation||plan.level||plan.blink||
+   plan.flow||plan.spin||plan.opacity||plan.text)return null
+ const selection=plan.fill.items[0]
+ if(plan.fill.items.length!==1||selection?.count!==1||!selection.plan)return null
+ const color=evaluateColorBinding(selection.plan,samples)
+ if(color.issue||typeof color.color!=='string')return null
+ if(old.style.fill===color.color)return old
+ const shape=Object.freeze({...old,style:Object.freeze({...old.style,fill:color.color})})
+ const series=fillSeries.get(old)??{}
+ fillSeries.set(old,series);fillSeries.set(shape,series)
+ return shape
+}
 // Share the immutable layout across live sample snapshots without retaining
 // prior models. Build the bounds table only when the viewer actually pans.
 const layouts = new WeakMap<SceneModel, CompiledScene>()
-const boundsTables = new WeakMap<CompiledScene, Float64Array>()
+type SlotBounds={coords:Float64Array; slots?:Uint32Array}
+const boundsTables = new WeakMap<CompiledScene, SlotBounds>()
+const nativeOnlyTables = new WeakMap<CompiledScene, WeakMap<ReadonlySet<string>,SlotBounds>>()
 
-export function viewportSlots(model: SceneModel, view: ContentBounds): Map<string,number> | null {
+// Only the private, validated published snapshot owns this immutable layout.
+// Static previews and editable scenes never opt into runtime batching.
+export function fixedRuntimeEntries(model:SceneModel):readonly IncludedEntry[]|null{
+ const layout=layouts.get(model)
+ return layout?.fixedObjectList&&!layout.duplicateIds.size?layout.includedEntries:null
+}
+function buildSlotBounds(layout:CompiledScene,excluded?:ReadonlySet<string>):SlotBounds{
+ // The retained vector layer already has its own native tile bounds. Do not
+ // recalculate the 4 model-space bounds for each of its individual paths or
+ // scan them on each pan. Maintain the original slot order for stacking.
+ const slots=excluded?Uint32Array.from(layout.includedEntries.filter(entry=>!excluded.has(entry.id)),entry=>entry.slot):undefined
+ const coords=new Float64Array((slots?.length??layout.includedCount)*4)
+ for(let j=0;j<coords.length/4;j++){
+  const entry=layout.includedEntries[slots?slots[j]:j],i=j*4
+  // Unknown live layout/text bounds still need to be kept mounted.
+  const box=entry.layout|| (entry.type==='text'&&(!entry.geometryBase.width||!entry.geometryBase.height))
+   ?null:contentBounds([entry])
+  if(!box){coords[i]=NaN;continue}
+  coords[i]=box.x
+  coords[i+1]=box.y
+  coords[i+2]=box.x+box.width
+  coords[i+3]=box.y+box.height
+ }
+ return {coords,slots}
+}
+function querySlotBounds(layout:CompiledScene,table:SlotBounds,view:ContentBounds,skip?:ReadonlySet<string>){
+ const {coords,slots}=table
+ const result=new Map<string,number>()
+ const right=view.x+view.width,bottom=view.y+view.height
+ for(let i=0;i<coords.length;i+=4){
+  if(!Number.isNaN(coords[i])&&(coords[i]>right||coords[i+1]>bottom||coords[i+2]<view.x||coords[i+3]<view.y))continue
+  const slot=slots?slots[i/4]:i/4,id=layout.includedEntries[slot].id
+  if(!skip?.has(id))result.set(id,slot)
+ }
+ return result
+}
+export function viewportSlots(model: SceneModel, view: ContentBounds, skip?:ReadonlySet<string>): Map<string,number> | null {
  const layout=layouts.get(model)
  if(!layout || layout.duplicateIds.size)return null
- let bounds=boundsTables.get(layout)
- if(!bounds){
-  bounds=new Float64Array(layout.includedCount*4)
-  for(const entry of layout.includedEntries){
-   const i=entry.slot*4
-   // Layout bindings have no authored travel envelope. A live patch can move
-   // or resize the node into a stationary raster, whose slot map is reused.
-   // Keep those nodes mounted; bounded position ranges still use static culling.
-   if(entry.layout || (entry.type==='text'&&(!entry.geometryBase.width||!entry.geometryBase.height))){
-    bounds[i]=NaN
-    continue
-   }
-   const box=contentBounds([entry])
-   if(!box){
-    bounds[i]=NaN
-    continue
-   }
-   bounds[i]=box.x
-   bounds[i+1]=box.y
-   bounds[i+2]=box.x+box.width
-   bounds[i+3]=box.y+box.height
-  }
-  boundsTables.set(layout,bounds)
- }
- const slots=new Map<string,number>()
- const right=view.x+view.width,bottom=view.y+view.height
- for(let i=0;i<bounds.length;i+=4){
-  if(!Number.isNaN(bounds[i])&&(bounds[i]>right||bounds[i+1]>bottom||bounds[i+2]<view.x||bounds[i+3]<view.y))continue
-  slots.set(layout.includedEntries[i/4].id,i/4)
- }
- return slots
+ let table=boundsTables.get(layout)
+ if(!table){table=buildSlotBounds(layout);boundsTables.set(layout,table)}
+ return querySlotBounds(layout,table,view,skip)
+}
+export function nativeRuntimeViewportSlots(model:SceneModel,view:ContentBounds,lockedVectorIDs:ReadonlySet<string>){
+ const layout=layouts.get(model)
+ if(!layout?.fixedObjectList||layout.duplicateIds.size)return viewportSlots(model,view,lockedVectorIDs)
+ let lookup=nativeOnlyTables.get(layout)
+ if(!lookup){lookup=new WeakMap();nativeOnlyTables.set(layout,lookup)}
+ // lockedVectorIDs belongs to a private immutable vector plan and is reused
+ // across samples. Other callers with editable skip sets use viewportSlots.
+ let table=lookup.get(lockedVectorIDs)
+ if(!table){table=buildSlotBounds(layout,lockedVectorIDs);lookup.set(lockedVectorIDs,table)}
+ return querySlotBounds(layout,table,view)
 }
 
 const frames = new WeakMap<CompiledScene, Readonly<ContentBounds> | null>()
@@ -410,12 +456,19 @@ function buildModelDelta(compiled: CompiledScene, samples: SceneSamples, changed
   }
   const nextShapes = previous.shapes.slice()
   for (const slot of affected) {
-   const nextIssues = materializeInto(includedEntries[slot], samples, true, nextShapes, null)
+   const entry=includedEntries[slot],old=previous.shapes[slot]
+   const palette=changeOnlyFill(entry,old,samples)
+   if(palette){
+    nextShapes[slot]=palette
+    if(palette===old)affected.delete(slot)
+    continue
+   }
+   const nextIssues = materializeInto(entry, samples, true, nextShapes, null)
    if (sameIssues(previousIssues[slot], nextIssues)) continue
    if (slotIssues === previousIssues) slotIssues = previousIssues.slice()
    slotIssues[slot] = nextIssues
   }
-  shapes = nextShapes
+  if(affected.size)shapes = nextShapes
  }
  const issues = slotIssues === previousIssues ? previous.issues : [...collectIssues(compiled, slotIssues)]
  const model = sealModel(attachChangedShapes(attachAssetInventory({

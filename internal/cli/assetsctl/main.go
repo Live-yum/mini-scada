@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mini-scada/internal/scada"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -135,7 +136,7 @@ func (s sqliteStore) addActiveStagedRefs(out map[string]bool) error {
 		if e != nil {
 			return fmt.Errorf("读取暂存画面失败: %w", e)
 		}
-		if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 16<<20 {
+		if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > scada.MaxSceneBytes {
 			return errors.New("暂存画面文件无效")
 		}
 		raw, e := os.ReadFile(path)

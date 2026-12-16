@@ -1,3 +1,4 @@
+import { SCENE_OBJECT_LIMIT } from '../src/shared/scene/model/sceneLimits'
 import { expect, test } from 'vitest'
 import { catalogCategories, industrialCatalog, catalogPreviewBox } from '../src/components/editor/industrialCatalog'
 import { insertEditorPreset } from '../src/components/editor/editorPresets'
@@ -31,6 +32,8 @@ test('catalog inserts on a 2829-element drawing up to, but not beyond, the runti
   const sample = industrialCatalog.find(item => item.key === 'pipe')
   const scene = {layers: [{id: 'active'}], objects: Array.from({length: 2829}, (_, i) => ({id: `part-${i}`}))}
   expect(insertEditorPreset(scene, sample, 'catalog-aaaaaaaa').scene.objects.length).toBe(2832)
-  const nearLimit = { layers: scene.layers, objects: Array.from({length: 9998}, (_, i) => ({id: `part-${i}`})) }
-  expect(insertEditorPreset(nearLimit, sample, 'catalog-aaaaaaaa')).toBeNull()
+  const nearLimit = {...scene,objects:Array(SCENE_OBJECT_LIMIT-2).fill(null)}
+  expect(insertEditorPreset(nearLimit, sample, 'catalog-aaaaaaaa')===null).toBe(true)
+  const large = {...scene,objects:Array.from({length:10000},(_,i)=>({id:'part-'+i}))}
+  expect(insertEditorPreset(large, sample, 'catalog-aaaaaaaa')?.scene.objects.length).toBe(10003)
 })

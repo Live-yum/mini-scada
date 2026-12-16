@@ -91,9 +91,9 @@ test('paste refuses empty and duplicate IDs, overflow, and an unavailable editab
  const noLayer={...source,layers:[{id:'source',locked:true}]}
  assert.equal(pasteEditorClipboard(noLayer,copied.snapshot,['c','d'],'first').ok,false)
  assert.equal(pasteEditorClipboard(source,copied.snapshot,['c','d'],'first',1e20).ok,false)
- const full={...source,objects:Array.from({length:10000},(_,index)=>shape('existing-'+index))}
+ const full={...source,objects:Array.from({length:100000},(_,index)=>shape('existing-'+index))}
  assert.equal(pasteEditorClipboard(full,copied.snapshot,['c','d'],'first').ok,false)
- assert.equal(full.objects.length,10000)
+ assert.equal(full.objects.length,100000)
 })
 
 test('plan gives only detached additions and allocates IDs after the input is validated',()=>{
