@@ -101,6 +101,8 @@ jobs:
           e2e/specs/marked-data-workbench.spec.ts
           e2e/specs/connections-narrow-focus.spec.ts
           e2e/specs/full-state-consistency.spec.ts
+          e2e/specs/ux-shell-stage1.spec.ts
+          e2e/specs/global-point-search.spec.ts
           e2e/specs/settings-workbench-feedback.spec.ts
           e2e/specs/wide-mobile-nav.spec.ts
           e2e/specs/editor-narrow-workspace.spec.ts

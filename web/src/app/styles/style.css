@@ -39,6 +39,14 @@
   --nav-primary-w: 201px;
   --nav-secondary-w: 200px;
   --crumb-h: 48px;
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-motion-fast: 150ms;
+  --ui-focus: var(--c-primary);
+  --ui-focus-on-accent: var(--ui-on-accent);
+  --ui-focus-on-chrome: var(--ui-shine);
   color: var(--c-text);
   background: var(--c-bg);
   font: var(--fs)/1.55 var(--font);
@@ -184,11 +192,11 @@ code, pre, .mono { font-family: 'Cascadia Mono', Consolas, monospace; }
 .iot-segment > :is(button,a):hover:not([aria-pressed=true],[aria-current=page]) { color: var(--c-accent); }
 
 /* ---------- 页面骨架 ---------- */
-.page { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.page { display: flex; flex-direction: column; gap: var(--ui-space-3); min-height: 100%; }
 .page.page-fixed { height: 100%; min-height: 0; overflow: hidden; }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .page-head .sub { margin-top: 3px; }
-.page-head-actions, .toolbar, .filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.page-head-actions, .toolbar, .filters { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
 .page-head-actions { margin-left: auto; }
 .panel { background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
 .panel.flush { padding: 0; overflow: hidden; }
@@ -276,7 +284,7 @@ textarea { padding: 8px; line-height: 1.5; }
 .stat-card span, .status-card span, .stat-card small, .status-card small { color: var(--c-muted); font-size: 11.5px; }
 .stat-card strong, .status-card strong { font-size: 19px; overflow-wrap: anywhere; }
 .status-card strong.status-time { font-size: 14px; }
-a.metric, a.stat-card { text-decoration: none; color: inherit; transition: border-color 0.15s, box-shadow 0.15s; }
+a.metric, a.stat-card { text-decoration: none; color: inherit; transition: border-color var(--ui-motion-fast), box-shadow var(--ui-motion-fast); }
 a.metric:hover, a.stat-card:hover { border-color: var(--c-primary); box-shadow: 0 2px 10px var(--ui-ring); }
 
 /* ---------- 总览（hero 卡 + 资源概览矩阵 + 应用入口） ---------- */
@@ -287,14 +295,14 @@ a.metric:hover, a.stat-card:hover { border-color: var(--c-primary); box-shadow: 
 .overview-hero .panel-head { align-items: center; margin-bottom: 12px; }
 .overview-hero-desc { color: var(--c-text-2); font-size: 13px; line-height: 1.85; max-width: 860px; }
 .overview-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.overview-stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; padding: 11px 14px; background: var(--c-panel-2); border: 1px solid var(--c-line-light); border-radius: var(--radius); text-decoration: none; color: inherit; transition: border-color 0.15s; }
+.overview-stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; padding: 11px 14px; background: var(--c-panel-2); border: 1px solid var(--c-line-light); border-radius: var(--radius); text-decoration: none; color: inherit; transition: border-color var(--ui-motion-fast); }
 .overview-stat:hover { border-color: var(--c-primary); }
 .overview-stat span { color: var(--c-muted); font-size: 12.5px; }
 .overview-stat strong { font-size: 17px; color: var(--c-text); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .overview-stat strong.unavailable { font-size: 13px; }
 .overview-stat small { grid-column: 1 / -1; color: var(--c-muted); font-size: 11.5px; line-height: 1.6; }
 .overview-apps { display: flex; flex-direction: column; gap: 8px; }
-.overview-apps a { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border: 1px solid var(--c-line); border-radius: var(--radius); color: var(--c-text-2); text-decoration: none; font-size: 13px; background: var(--c-panel); transition: border-color 0.15s, color 0.15s; }
+.overview-apps a { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border: 1px solid var(--c-line); border-radius: var(--radius); color: var(--c-text-2); text-decoration: none; font-size: 13px; background: var(--c-panel); transition: border-color var(--ui-motion-fast); }
 .overview-apps a::after { content: '\203A'; color: var(--c-line-strong); font-size: 15px; }
 .overview-apps a:hover { border-color: var(--c-primary); color: var(--c-primary); background: var(--c-primary-soft); }
 .overview-apps a:hover::after { color: var(--c-primary); }
@@ -452,9 +460,10 @@ details > summary { cursor: pointer; color: var(--c-primary); margin: 8px 0; fon
 .app-main :is(.panel,.pane-tree){box-shadow:0 1px 2px rgba(0,0,0,0.04)}
 .app-main .panel + .panel{margin-top:12px}
 .app-main :is(.page,.settings-section,.publishing-panel)>.panel+.panel{margin-top:0}
-.app-main :is(.outline,.primary,.link-button,.danger){font-weight:500;white-space:nowrap;text-decoration:none;transition:background-color .15s,border-color .15s,color .15s}
+/* Switch ink and its surface together: light/dark interpolation can make the label unreadable. */
+.app-main :is(.outline,.primary,.link-button,.danger){font-weight:500;white-space:nowrap;text-decoration:none;transition:border-color var(--ui-motion-fast)}
 .app-main :is(.outline,.primary,.link-button,.danger):disabled{opacity:1;color:var(--c-muted);border-color:var(--c-line);background:var(--c-panel-2)}
-.app-main :is(button,a,summary,input,select,textarea):focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
+.app-main :is(button,a,summary,input,select,textarea):focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
 .app-main .table-wrap th,.version-history th{font-weight:600;color:var(--c-muted);background:var(--c-panel)}
 .app-main .table-wrap td,.version-history td{border-color:var(--c-line-light);font-variant-numeric:tabular-nums}
 .app-main .table-wrap .text-button,.version-history .text-button{font-weight:500;text-decoration:none}
@@ -464,7 +473,7 @@ details > summary { cursor: pointer; color: var(--c-primary); margin: 8px 0; fon
 .upload-picker span{padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--c-muted)}
 .upload-picker span:first-of-type{background:var(--c-panel-2);color:var(--c-primary);line-height:35px;flex:none;border-right:1px solid var(--c-line)}
 .upload-picker:hover,.upload-picker:focus-within{border-color:var(--c-primary)}
-.upload-picker:focus-within{outline:2px solid var(--c-primary-soft)}
+.upload-picker:focus-within{outline:2px solid var(--ui-focus);outline-offset:1px}
 .upload-picker input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .upload-picker:has(:disabled){opacity:.6}
 .version-upload .upload-picker{width:320px}

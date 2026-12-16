@@ -19,7 +19,7 @@ onMounted(async()=>{
     if(!p||p.id!==hint||typeof p.code!=='string'||!p.code||typeof p.name!=='string'||typeof p.type!=='string')throw Error()
     if(!controller.signal.aborted)initialPoint.value=p
   }catch{
-    if(!controller.signal.aborted)warning.value='未能定位报警测点，请手动选择。'
+    if(!controller.signal.aborted)warning.value='未能定位测点，请手动选择。'
   }finally{
     if(!controller.signal.aborted)waiting.value=false
   }
@@ -34,7 +34,7 @@ onMounted(async()=>{
       </div>
     </div>
     <p v-if="warning" role="alert">{{warning}}</p>
-    <p v-if="waiting" role="status">正在定位报警测点…</p>
+    <p v-if="waiting" role="status">正在定位测点…</p>
     <History v-else :initial-point="initialPoint" :initial-temporary="hint!==undefined" />
   </div>
 </template>

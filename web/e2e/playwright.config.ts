@@ -27,6 +27,8 @@ const projects = [
       '**/marked-data-workbench.spec.ts',
       '**/connections-narrow-focus.spec.ts',
       '**/full-state-consistency.spec.ts',
+      '**/ux-shell-stage1.spec.ts',
+      '**/global-point-search.spec.ts',
       '**/settings-workbench-feedback.spec.ts',
       '**/wide-mobile-nav.spec.ts',
       '**/editor-narrow-workspace.spec.ts',
