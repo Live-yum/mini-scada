@@ -41,7 +41,7 @@ def receipt(outcome):
             "login": True, "runtimeScene": 200, "binarySha256": binaries}
 
 
-def run():
+def run(build_program=drill.build):
     # A hosted Windows job may have redirected pipes and no console. The
     # child must share a console for CTRL_BREAK, but use its own process group.
     allocated = False
@@ -52,7 +52,7 @@ def run():
             require(kernel.AllocConsole(), "test console unavailable")
             allocated = True
     try:
-        result = receipt(drill.main())
+        result = receipt(drill.main(build_program=build_program))
         if os.name == "nt":
             from verify_windows_native_mgp import verify_native_windows_mgp
             result["nativeWindowsMGP"] = verify_native_windows_mgp()

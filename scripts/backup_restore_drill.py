@@ -203,11 +203,11 @@ def restore_rejected(name, archive_path, root_dir, binary):
     return checks
 
 
-def main():
+def main(build_program=build):
     os.makedirs(bin_dir, exist_ok=True)
     os.makedirs(data_dir, exist_ok=True)
-    server_bin = build("server.exe" if os.name == "nt" else "server", "./cmd/server")
-    backup_bin = build("scadactl.exe" if os.name == "nt" else "scadactl", "./cmd/scadactl")
+    server_bin = build_program("server.exe" if os.name == "nt" else "server", "./cmd/server")
+    backup_bin = build_program("scadactl.exe" if os.name == "nt" else "scadactl", "./cmd/scadactl")
     step("build", server=os.path.basename(server_bin), backup=os.path.basename(backup_bin))
 
     port = free_port()
