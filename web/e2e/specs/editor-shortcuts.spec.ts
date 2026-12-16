@@ -26,6 +26,11 @@ async function openEditor(page:Page){
 
 test('画布快捷键组合、解组、复制、原位复制、撤销和保存，文字输入不会误删图元',async({page})=>{
  const {canvas,read}=await openEditor(page)
+ await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
+ const writes:string[]=[]
+ page.on('request',request=>{
+  if(request.method()==='PUT'&&/\/api\/v1\/screens\/[a-f0-9]{32}\/draft$/.test(new URL(request.url()).pathname))writes.push(request.method())
+ })
  const status=page.locator('.editor-status')
  const row=(id:string)=>page.locator('.object-row[data-object-id="'+id+'"]')
  await canvas.press('Control+a')
@@ -48,6 +53,7 @@ test('画布快捷键组合、解组、复制、原位复制、撤销和保存�
  await expect(status).toContainText('图元 3')
  await canvas.press('Control+s')
  await expect.poll(async()=>(await read()).length).toBe(3)
+ expect(writes).toEqual(['PUT'])
  const objects=await read()
  expect(objects.filter((o:any)=>o.transform[4]===100)).toHaveLength(2)
  await row('pump-a').click()

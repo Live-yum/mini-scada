@@ -106,9 +106,14 @@ jobs:
           e2e/specs/editor-narrow-workspace.spec.ts
           e2e/specs/import-workspace-presentation.spec.ts
           e2e/specs/editor-preview-dialog.spec.ts
+          e2e/specs/editor-transform-completion.spec.ts
+          e2e/specs/overview-settings-navigation.spec.ts
+          e2e/specs/monitoring-workspace.spec.ts
+          e2e/specs/opcua-import.spec.ts
           e2e/specs/editor-catalog-single-preview.spec.ts
           e2e/specs/editor-ui-consolidation.spec.ts
           e2e/specs/screen-share-dialog.spec.ts
+          e2e/specs/screen-card-layout.spec.ts
           e2e/specs/leafer-engine-contract.spec.ts
           e2e/specs/candidate-mapping.spec.ts
           e2e/specs/alarm-active-overview.spec.ts

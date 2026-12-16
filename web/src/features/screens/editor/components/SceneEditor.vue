@@ -58,8 +58,8 @@ import {CANVAS_MAX_SIZE,applyCanvasSettings as applySceneCanvasSettings,canvasBa
 import {expandedSide,anchorFromViewport,centerScroll as centerScrollTarget,fitZoom,minimapView as computeMinimapView} from '../editorViewport'
 import type { EditorBlueprint, Folder } from '../../types'
 
-const props=withDefaults(defineProps<{notice?:string;scene:unknown;pendingKeys:string[];screenId?:string;screens?:Array<Pick<EditorBlueprint,'id'|'name'>&Partial<EditorBlueprint>>;folders?:Folder[];screenName?:string;screenVersion?:number;saveDisabled?:boolean;previewDisabled?:boolean;bindingDisabled?:boolean;auditDirty?:boolean}>(),{screens:()=>[],screenName:'',screenVersion:0,bindingDisabled:false})
-const emit=defineEmits<{change:[scene:unknown, appliedInput:string]; 'selection-change':[ids:string[]]; 'open-advanced':[kind:'binding'|'navigation']; 'open-screen':[id:string]; 'import-file':[file:File]; 'binding-saved':[value:{screenId:string;versionId:string;screenVersion:number}]; 'binding-uncertain':[id:string]; 'binding-busy':[value:boolean]; 'save-shortcut':[];'preview-shortcut':[]}>()
+const props=withDefaults(defineProps<{notice?:string;scene:unknown;pendingKeys:string[];screenId?:string;screens?:Array<Pick<EditorBlueprint,'id'|'name'>&Partial<EditorBlueprint>>;folders?:Folder[];screenName?:string;screenVersion?:number;bindingDisabled?:boolean;auditDirty?:boolean}>(),{screens:()=>[],screenName:'',screenVersion:0,bindingDisabled:false})
+const emit=defineEmits<{change:[scene:unknown, appliedInput:string]; 'selection-change':[ids:string[]]; 'open-advanced':[kind:'binding'|'navigation']; 'open-screen':[id:string]; 'import-file':[file:File]; 'binding-saved':[value:{screenId:string;versionId:string;screenVersion:number}]; 'binding-uncertain':[id:string]; 'binding-busy':[value:boolean]; 'save-shortcut':[]}>()
 type Obj=Record<string,any>
 type LeftTab='blueprints'|'icons'|'gallery'|'components'|'resources'|'points'
 type InspectorTab='style'|'animation'|'interaction'|'binding'
@@ -1942,7 +1942,7 @@ function onCanvasKeydown(event:KeyboardEvent){
  if(groupDrag||marqueeState||lassoState||panState.value)return
  let action:(()=>void)|undefined
  if(modifier){
-  if(key==='s')action=()=>emit('save-shortcut')
+  if(!event.shiftKey&&key==='s')action=()=>emit('save-shortcut')
   else if(!event.shiftKey&&key==='a')action=selectAll
   else if(!event.shiftKey&&key==='c'&&selectedIds.value.length)action=copySelection
   else if(!event.shiftKey&&key==='v'&&clipboard.value&&canEdit.value)action=pasteClipboard
@@ -2040,8 +2040,8 @@ onBeforeUnmount(()=>{
 </script>
 <template>
  <section ref="editorRoot" class="scene-editor" :class="{'import-dropping':importDropping,'narrow-panels':narrowPanels}" @dragover="onImportDragOver" @dragleave="onImportDragLeave" @drop="onImportDrop">
-  <EditorToolbar :placing="placement?.key" :save-disabled="saveDisabled" :preview-disabled="previewDisabled" :left-hidden="leftHidden" :right-hidden="rightHidden"
-    @shape="insertShapePreset" @panel="togglePanelCollapsed" @save="emit('save-shortcut')" @preview="emit('preview-shortcut')" :rulers-on="rulersOn" @rulers="toggleRulers"
+  <EditorToolbar :placing="placement?.key" :left-hidden="leftHidden" :right-hidden="rightHidden"
+    @shape="insertShapePreset" @panel="togglePanelCollapsed" :rulers-on="rulersOn" @rulers="toggleRulers"
     :can-edit="canEdit" :usable="usable" :pending="pendingKeys.length>0" :selected-count="selectedIds.length" :multi-selected="multiSelected" :clipboard="clipboard" :undo-count="undoStack.length" :redo-count="redoStack.length" :tool-mode="toolMode" :selection-mode="selectionMode" :grid-on="gridOn" :grid-snap-on="gridSnapOn" :zoom-percent="Math.round(zoom*10000)/100" :pipe-mode="pipeMode" :pipe-armed="pipeArmed" @toggle-pipe="togglePipeTool" @edit-menu="onToolbarEditMenu" @tool="setToolMode" @selection-mode="setSelectionMode" @add="add" @insert-node="insertNode" @find="openFind" @add-component="addComponent" @add-curve="addCurve" @add-arrow="addArrow" @history="historyStep" @align="align" @distribute="distribute" @move-z="moveZ" @toggle-grid="toggleGrid" @toggle-grid-snap="toggleGridSnap" @zoom="zoomBy" @zoom-to="applyZoom" @fit="fitCanvas">
     <template #file-menu><slot name="file-menu"/></template>
     <template #file-tools><slot name="file-tools"/></template>

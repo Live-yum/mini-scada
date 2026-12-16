@@ -87,3 +87,41 @@ test('检查器用区间表单配置颜色，重开后发布并随仿真质量�
   await api(`/connections/${connector.id}/stop`,'POST',{})
   await expect.poll(pixel).toEqual([255,0,255,255]) // live bad/missing data must never keep showing Good green
 })
+
+test('填充和描边共用一行，桌面和窄屏均可独立用键盘打开绑定', async ({page}) => {
+  const rt=loadRuntime()
+  await page.setViewportSize({width:1440,height:900})
+  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
+  await page.goto(rt.baseURL+'/#/screens/'+rt.screenId+'/edit')
+  await page.locator('.object-row[data-object-id="box"]').click()
+  const inspector=page.getByRole('complementary',{name:'检查器'})
+  const row=inspector.getByRole('group',{name:'图元颜色',exact:true})
+  const fill=row.getByLabel('填充',{exact:true})
+  const stroke=row.getByLabel('描边',{exact:true})
+  const modal=page.getByRole('dialog',{name:'数据绑定',exact:true})
+  async function checkRow(){
+    await expect(fill).toBeVisible()
+    await expect(stroke).toBeVisible()
+    const a=(await fill.boundingBox())!,b=(await stroke.boundingBox())!
+    const viewport=(await inspector.boundingBox())!
+    expect(Math.abs(a.y-b.y)).toBeLessThanOrEqual(1)
+    expect(a.x+a.width).toBeLessThan(b.x)
+    expect(b.x+b.width).toBeLessThanOrEqual(viewport.x+viewport.width)
+    for(const [color,linkName] of [[fill,'绑定填充颜色'],[stroke,'绑定描边颜色']] as const){
+      const link=row.getByRole('button',{name:linkName,exact:true})
+      await color.focus()
+      await page.keyboard.press('Tab')
+      await expect(link).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(modal.getByRole('group',{name:'阈值颜色',exact:true})).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(modal).toHaveCount(0)
+      await expect(link).toBeFocused()
+    }
+  }
+  await checkRow()
+  await page.setViewportSize({width:390,height:800})
+  await expect(page.locator('.scene-editor')).toHaveClass(/narrow-panels/)
+  if(!await inspector.isVisible())await page.getByRole('button',{name:'切换检查器',exact:true}).click()
+  await checkRow()
+})

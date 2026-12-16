@@ -364,7 +364,16 @@ test('节点拖线、自由管道的斜段与双击提交、曲线反向拖绘',
   await expect(pipe).toHaveAttribute('data-waypoints','2')
   await pipe.dblclick({position:{x:215,y:240}})
   await expect(pipe).toHaveCount(0)
-  await expect(page.getByLabel('点坐标 JSON',{exact:true})).toHaveValue(JSON.stringify([{x:0,y:0},{x:220,y:0},{x:125,y:150}]))
+  await expect(page.getByLabel('点坐标 JSON',{exact:true})).toHaveCount(0)
+  const points=[{x:0,y:0},{x:220,y:0},{x:125,y:150}]
+  const readPoints=async()=>{
+    const response=await page.request.get(rt.baseURL+'/api/v1/screens/'+rt.screenId+'/draft')
+    expect(response.ok()).toBe(true)
+    const draft=await response.json()
+    return draft.data.scene.objects.filter((o:{type:string;geometry:{points?:unknown}})=>o.type==='polyline').map((o:{geometry:{points?:unknown}})=>o.geometry.points)
+  }
+  await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+  await expect.poll(readPoints).toContainEqual(points)
   await tool('撤销').click()
   await tool('曲线').click()
   const r=(await overlay.boundingBox())!

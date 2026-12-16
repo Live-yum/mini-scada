@@ -78,6 +78,10 @@ const selectedBox = computed(() => selectedGroupBox.value ?? (inspect(document=>
 const displayIssue = computed(() => selected.value ? inspect(document=>objectDisplayIssue(document, selected.value)) : '')
 const selectedBindings = computed(() => Array.isArray(selected.value?.bindings) ? selected.value!.bindings as unknown[] : [])
 const labels={x:'横坐标',y:'纵坐标',width:'宽度',height:'高度',text:'文本内容',fill:'填充颜色',stroke:'描边颜色',visible:'可见性',...ANIMATION_LABEL}
+const paintFields=[
+ {key:'fill',label:'填充',fallback:'#172b3a'},
+ {key:'stroke',label:'描边',fallback:'#476b86'},
+] as const
 type Property=keyof typeof labels
 const editing=ref<Property>()
 const initialBinding=ref<typeof props.bindingShortcut>()
@@ -184,15 +188,15 @@ function checkField(event:Event){
       <h4 :class="{folded:!filtering&&collapsed.has('贝塞尔控制点')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('贝塞尔控制点')" @click="toggleSection('贝塞尔控制点')">贝塞尔控制点</button></h4>
       <label class="field">控制点 JSON<textarea :data-editor-key="selected.id+':bezier'" v-editor-value="JSON.stringify(record(selected.geometry).bezier)" rows="2" @change="onInputChange('bezier', $event)" @blur="onInputFinish('bezier', $event)"></textarea></label>
     </section>
-    <section v-if="selected.type==='polyline'" class="form-section advanced-field-group">
-      <h4 :class="{folded:!filtering&&collapsed.has('点坐标')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('点坐标')" @click="toggleSection('点坐标')">点坐标</button></h4>
-      <label class="field">点坐标 JSON<textarea :data-editor-key="selected.id+':points'" v-editor-value="JSON.stringify(record(selected.geometry).points??[])" rows="2" @change="onInputChange('points', $event)" @blur="onInputFinish('points', $event)"></textarea></label>
-    </section>
     <section class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('外观')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('外观')" @click="toggleSection('外观')">外观</button></h4>
-      <div class="field-grid">
-        <div class="bind-field"><label>填充<input type="color" :data-editor-key="selected.id+':fill'" v-editor-value="color(record(selected.style).fill,'#172b3a')" @change="onInputChange('fill', $event)" @blur="onInputFinish('fill', $event)"></label><BindingLink v-if="available.includes('fill')" :label="labels.fill" :bound="linked('fill')" :disabled="pending" @click="editing='fill'"/></div>
-        <div class="bind-field"><label>描边<input type="color" :data-editor-key="selected.id+':stroke'" v-editor-value="color(record(selected.style).stroke,'#476b86')" @change="onInputChange('stroke', $event)" @blur="onInputFinish('stroke', $event)"></label><BindingLink v-if="available.includes('stroke')" :label="labels.stroke" :bound="linked('stroke')" :disabled="pending" @click="editing='stroke'"/></div>
+      <div class="paint-row" role="group" aria-label="图元颜色">
+        <div v-for="field in paintFields" :key="field.key" class="paint-cell">
+          <label class="paint-field">{{field.label}}
+            <input type="color" :data-editor-key="selected.id+':'+field.key" v-editor-value="color(record(selected.style)[field.key],field.fallback)" @change="onInputChange(field.key,$event)" @blur="onInputFinish(field.key,$event)">
+          </label>
+          <BindingLink v-if="available.includes(field.key)" :label="labels[field.key]" :bound="linked(field.key)" :disabled="bindingLocked" @click="editing=field.key"/>
+        </div>
       </div>
     </section>
     <section class="binding-fields" v-if="available.length">
@@ -253,14 +257,17 @@ function checkField(event:Event){
   <template v-else-if="multiSelected">
     <section :key="selectedIds.join(',')" class="form-section">
       <h4>已选择 {{selectedIds.length}} 个图元</h4>
-      <div v-if="batch.length" class="field-grid">
-        <label>填充<input type="color" data-editor-key="batch:fill" v-editor-value="sharedStyle('fill','#172b3a')||'#172b3a'" @change="onInputChange('fill',$event)"></label>
-        <label>描边<input type="color" data-editor-key="batch:stroke" v-editor-value="sharedStyle('stroke','#476b86')||'#476b86'" @change="onInputChange('stroke',$event)"></label>
-        <template v-if="textBatch">
+      <template v-if="batch.length">
+        <div class="paint-row" role="group" aria-label="选区颜色">
+          <label v-for="field in paintFields" :key="field.key" class="paint-field">{{field.label}}
+            <input type="color" :data-editor-key="'batch:'+field.key" v-editor-value="sharedStyle(field.key,field.fallback)||field.fallback" @change="onInputChange(field.key,$event)">
+          </label>
+        </div>
+        <div v-if="textBatch" class="field-grid">
           <label>字号<input type="number" min="1" max="512" placeholder="混合" data-editor-key="batch:fontSize" v-editor-value="sharedStyle('fontSize',16)" @input="liveFont" @change="onInputChange('fontSize',$event)" @blur="onInputFinish('fontSize',$event)"></label>
           <label>换行<select data-editor-key="batch:textWrap" v-editor-value="sharedStyle('textWrap','normal')" @change="onInputChange('textWrap',$event)"><option value="" disabled>混合</option><option value="normal">自动</option><option value="none">仅手动</option></select></label>
-        </template>
-      </div>
+        </div>
+      </template>
       <p v-else class="sub">选区包含只读或不支持编辑的图元，无法批量修改样式。</p>
     </section>
     <div class="form-actions"><button type="button" class="danger" :disabled="pending" @click="removeObject()">删除选中图元</button></div>
@@ -315,6 +322,12 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .field-grid label,.field{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:6px;font-size:12px;color:var(--c-text);min-height:32px}
 .field-grid>label,.form-section>label,.bind-field:not(:has(.bind-link)){padding-right:27px}
 .field-grid :is(select,input),.field :is(select,input,textarea){height:32px;border-radius:0;border-color:var(--c-line);font-size:12px}
+.paint-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;min-width:0}
+.paint-cell{display:flex;align-items:flex-end;gap:4px;min-width:0}
+.paint-field{display:grid;gap:3px;flex:1;min-width:0;font-size:12px;color:var(--c-text)}
+.paint-field input[type=color]{box-sizing:border-box;display:block;min-width:0;width:100%;height:32px;padding:3px;border:1px solid var(--c-line);border-radius:var(--radius);background:var(--c-panel)}
+.paint-row :deep(.bind-link){margin-bottom:3px}
+.paint-field input:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .text-content{align-items:center}
 .binding-line{min-height:32px}
 .field-grid input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:var(--c-primary)}

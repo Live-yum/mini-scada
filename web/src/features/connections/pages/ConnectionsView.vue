@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {connectionStateLabel,connectionReasonLabel} from '../../../shared/presentation/connectionStateLabels'
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Close, Plus, RefreshRight, Search } from '@element-plus/icons-vue'
 import { ElEmpty } from 'element-plus/es/components/empty/index'
@@ -96,6 +96,7 @@ const logsLoading = ref(false)
 const logsError = ref('')
 const eventTab = (value: Tab) => value === 'logs' || value === 'status'
 const browsing = ref(false)
+const browseEntry = ref<HTMLButtonElement | null>(null)
 const editing = ref('')
 const createOpen = ref(false)
 const importDialog = ref<HTMLDialogElement | null>(null)
@@ -117,6 +118,7 @@ function storeGroup(name:string,event:Event){
 const channelContext=computed<ChannelReturn>(()=>({id:selectedId.value,tab:tab.value,treeQ:treeQuery.value,
   treePage:treePage.value,pointsQ:pointsSearchApplied.value,pointsPage:pointsPage.value}))
 const deviceLink=computed(()=>({path:'/devices',query:channelQuery(channelContext.value)}))
+const pointImportLink=computed(()=>({path:'/points/import',query:channelQuery(channelContext.value)}))
 function pointMaintenance(id:string){
   return {path:'/points',query:{...channelQuery(channelContext.value),editPoint:id}}
 }
@@ -243,7 +245,8 @@ function clearDetail() {
 function openSelection() {
   clearDetail()
   if (!selectedId.value) return
-  tab.value=channelTab(route.query.channelTab)
+  const requestedTab=channelTab(route.query.channelTab)
+  tab.value=requestedTab==='browse'?'basic':requestedTab
   statusLoading.value = true
   void loadStatus()
   void loadPoints()
@@ -705,7 +708,6 @@ async function createConnection() {
     if((isOPC||sim)&&created?.id){
       showList.value=false
       await router.push({path:'/connections/'+encodeURIComponent(created.id),query:{channelTab:sim?'points':'browse'}})
-      browsing.value=isOPC
       simOpen.value=sim
     }
   } catch (e) { msg(e) } finally { busy.value = false }
@@ -718,6 +720,18 @@ watch(selectedId, (id, previous) => {
   tested.value=''
   openSelection()
 })
+// The former browse tab is a compatibility deep link to the single dialog.
+// Opening the dialog doesn't contact a node until the operator chooses Browse.
+watch([() => selected.value?.id, () => selected.value?.protocol, () => route.query.channelTab], ([, protocol, queryTab]) => {
+  if (protocol === 'opcua' && channelTab(queryTab) === 'browse') browsing.value=true
+}, {immediate:true})
+function closeBrowse() {
+  browsing.value=false
+  if (channelTab(route.query.channelTab) === 'browse') {
+    void router.replace({path:route.path,query:buildQuery({channelTab:tab.value==='basic'?'':tab.value})})
+    void nextTick(() => browseEntry.value?.focus({preventScroll:true}))
+  }
+}
 onMounted(async () => {
   clearDetail()
   const initialId = selectedId.value
@@ -746,8 +760,7 @@ onUnmounted(() => {
       <button type="button" class="outline" :aria-pressed="showList && !selectedId" @click="switchAccessView(true)">全部连接</button>
       <div class="page-head-actions">
         <button type="button" class="outline" @click="importDialog?.showModal()">导入通道</button>
-        <router-link class="link-button" to="/points/import">导入点位</router-link>
-        <a class="link-button" href="/api/v1/points/export.xlsx" title="导出全部测点配置">导出点位</a>
+        <router-link class="link-button" :to="pointImportLink">打开点表导入</router-link>
       </div>
     </div>
     <dialog ref="importDialog" class="iot-dialog access-import" aria-labelledby="import-title">
@@ -798,7 +811,7 @@ onUnmounted(() => {
                 <button class="outline" :disabled="busy || !selected.enabled" @click="restart(selected)">重启</button>
                 </div>
                 <button v-if="selected.protocol==='simulator'" class="primary" @click="simOpen=true">批量创建模拟点</button>
-                <button v-if="selected.protocol === 'opcua'" class="outline" @click="browsing = true">浏览节点</button>
+                <button v-if="selected.protocol === 'opcua'" ref="browseEntry" class="outline" aria-haspopup="dialog" @click="browsing = true">OPC UA 节点导入</button>
                 <button class="outline" :disabled="busy" @click="editing = selected.id">编辑</button>
                 <button class="outline" :disabled="busy" @click="duplicate(selected)">复制</button>
                 <div class="channel-operation-group" role="group" aria-label="危险操作"><button class="danger" :disabled="busy" @click="remove(selected)">删除</button></div>
@@ -810,7 +823,6 @@ onUnmounted(() => {
               <button role="tab" :aria-selected="tab === 'realtime'" :class="{ active: tab === 'realtime' }" @click="switchTab('realtime')">实时数据</button>
               <button role="tab" :aria-selected="tab === 'logs'" :class="{ active: tab === 'logs' }" @click="switchTab('logs')">实时日志</button>
               <button role="tab" :aria-selected="tab === 'status'" :class="{ active: tab === 'status' }" @click="switchTab('status')">状态记录</button>
-              <button v-if="selected.protocol === 'opcua'" role="tab" :aria-selected="tab === 'browse'" :class="{ active: tab === 'browse' }" @click="switchTab('browse')">浏览节点</button>
             </div>
             <div v-if="detailError" class="alert error" style="margin-top: 10px" role="alert">{{ detailError }}</div>
             <div style="margin-top: 12px">
@@ -908,10 +920,6 @@ onUnmounted(() => {
                 <div class="quick"><button class="outline" :disabled="!logsNext || logsLoading" @click="loadLogs(true)">{{ logsNext ? '加载更早记录' : '没有更早记录' }}</button></div>
                 <p v-if="tab === 'logs'" class="sub">记录通道状态事件，不是测点历史。</p>
               </template>
-              <template v-else-if="tab === 'browse'">
-                <p class="sub">浏览 OPC UA 变量，批量导入点位。</p>
-                <button class="outline" @click="browsing = true">批量导入点位</button>
-              </template>
             </div>
           </section>
         </template>
@@ -960,7 +968,7 @@ onUnmounted(() => {
     </div>
 
     <SimulatedPoints v-if="simOpen && selected?.protocol==='simulator'" :key="selected.id" :connection-id="selected.id" :connection-name="selected.name" :enabled="selected.enabled" @close="simOpen=false" @created="simCreated" />
-    <OpcuaBrowser v-if="browsing && selected?.protocol==='opcua'" :key="selected.id" :connection-id="selected.id" :connection-name="selected.name" @close="browsing = false" @created="refreshDetail();loadConnections()" />
+    <OpcuaBrowser v-if="browsing && selected?.protocol==='opcua'" :key="selected.id" :connection-id="selected.id" :connection-name="selected.name" @close="closeBrowse" @created="refreshDetail();loadConnections()" />
     <RecordEditor v-if="editing" :key="editing" kind="connections" :id="editing" @close="editing = ''" @saved="editing = ''; loadConnections(); if (selectedId) refreshDetail()" />
 
     <AppModal v-if="createOpen" label="新建连接" @dismiss="closeCreate">
