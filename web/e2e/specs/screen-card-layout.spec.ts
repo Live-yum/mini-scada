@@ -69,7 +69,10 @@ test('新建画面只需输入名称，继承当前目录并自动生成访问�
   await expect(dialog.getByLabel('访问标识')).toBeHidden()
   await expect(dialog.getByLabel('所属目录')).toHaveValue(folder.id)
   await expect(dialog.getByLabel('画面名称')).toBeFocused()
-  expect((await dialog.getByLabel('画面名称').boundingBox())!.width).toBeGreaterThan((await dialog.boundingBox())!.width - 35)
+  // AppModal's native dialog covers the viewport; size the field against its form panel.
+  const panel=dialog.locator('form.screen-new-dialog')
+  await expect(panel).toBeVisible()
+  expect((await dialog.getByLabel('画面名称').boundingBox())!.width).toBeGreaterThan((await panel.boundingBox())!.width - 35)
   await dialog.getByLabel('画面名称').fill('仅名称创建测试')
   await dialog.getByRole('button',{name:'确定',exact:true}).click()
   await expect(page).toHaveURL(/\/screens\/[0-9a-f]{32}\/edit/)

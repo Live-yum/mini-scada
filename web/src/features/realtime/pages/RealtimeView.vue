@@ -369,7 +369,7 @@ onUnmounted(() => {
   <div class="page page-fixed iot-page monitor-page">
     <div class="page-head visually-hidden"><h1>实时数据</h1></div>
     <div class="split iot-split monitor-workspace">
-      <aside v-show="treeOpen&&!maximized" class="pane-tree device-pane" id="device-groups" aria-label="设备分组">
+      <aside :hidden="!treeOpen||maximized" class="pane-tree device-pane" id="device-groups" aria-label="设备分组">
         <div class="pane-head"><strong>设备分组</strong><button type="button" class="iot-icon" :disabled="deviceLoading" aria-label="刷新设备分组" title="刷新设备分组" @click="loadDevices()"><RefreshRight/></button></div>
         <form class="iot-search device-search" @submit.prevent="searchDevices">
           <input v-model="deviceSearch" maxlength="120" aria-label="搜索设备名称" placeholder="搜索分组名称" @input="!deviceSearch && searchDevices()">
@@ -392,7 +392,9 @@ onUnmounted(() => {
           <button type="button" class="outline" aria-label="设备下一页" :disabled="deviceLoading || devicePage >= devicePages" @click="loadDevices(devicePage + 1)">›</button>
         </div>
       </aside>
-      <button v-if="!maximized" type="button" class="iot-fold" :aria-expanded="treeOpen" aria-controls="device-groups" :aria-label="treeOpen ? '收起设备分组' : '展开设备分组'" @click="treeOpen = !treeOpen"></button>
+      <button v-if="!maximized" type="button" class="iot-fold monitor-device-toggle" :aria-expanded="treeOpen" aria-controls="device-groups" :aria-label="treeOpen ? '收起设备分组' : '展开设备分组'" @click="treeOpen = !treeOpen">
+        <span class="monitor-device-toggle-label">{{ treeOpen ? '收起设备分组' : '展开设备分组' }}</span>
+      </button>
       <div class="pane-main monitor-main" :class="{ maximized }" @keydown.esc="maximized = false">
       <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
       <section class="panel flush monitor-chart" aria-label="趋势区域" :style="{flexBasis: chartPercent + '%'}">
@@ -482,6 +484,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.monitor-workspace > .device-pane[hidden] { display: none !important; }
+.monitor-device-toggle-label { display: none; }
 .device-search { margin: 8px; }
 .device-pager { display: flex; align-items: center; padding: 6px; justify-content: space-between; border-top: 1px solid var(--c-line); }
 .device-list { flex: 1; overflow: auto; }
@@ -542,6 +546,19 @@ onUnmounted(() => {
 .monitor-pager :deep(.el-pagination) { margin-left: auto; flex: none; }
 @media (max-width: 900px) {
   .device-pane { min-height: 190px; }
+  .monitor-workspace > .monitor-device-toggle {
+    display: inline-flex;
+    align-self: flex-start;
+    width: auto;
+    min-height: 36px;
+    padding: 4px 10px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: var(--radius);
+    color: var(--c-text);
+    background: var(--c-panel);
+  }
+  .monitor-device-toggle::before, .monitor-device-toggle::after { display: none; }
+  .monitor-device-toggle-label { display: inline; }
   .monitor-chart { min-height: 380px; }
   .monitor-table { min-height: 420px; }
   .monitor-table .table-wrap { max-height: 55vh; }

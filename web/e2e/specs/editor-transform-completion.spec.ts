@@ -48,8 +48,8 @@ test('数据转换：键盘补全、实际测点试算、保存发布及只读�
  }
  await replace('return val')
  const valueOption=modal.getByRole('option',{name:/value/})
- await expect(valueOption).toBeVisible()
- await code.press('Enter')
+ await expect(valueOption).toHaveAttribute('aria-selected','true')
+ await page.keyboard.press('Enter')
  await expect(code).toHaveText('return value')
  await replace('return Math.')
  await expect(modal.getByRole('option',{name:/sqrt/})).toBeVisible()

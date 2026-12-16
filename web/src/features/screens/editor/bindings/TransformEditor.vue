@@ -42,7 +42,9 @@ function updateDiagnostics(){
 }
 onMounted(()=>{
  view=new EditorView({parent:host.value,doc:source.value,extensions:[
-  javascript(),history(),lineNumbers(),autocompletion({override:[completeTransform],defaultKeymap:false}),
+  // The popup is local and its options are synchronous. Once shown, Enter
+  // must accept the selection even when the user presses it immediately.
+  javascript(),history(),lineNumbers(),autocompletion({override:[completeTransform],defaultKeymap:false,interactionDelay:0}),
   Prec.high(keymap.of(completionKeymap)),keymap.of([...defaultKeymap,...historyKeymap]),
   highlightActiveLine(),syntaxHighlighting(syntax),theme,
   editable.of(editability()),EditorView.lineWrapping,
