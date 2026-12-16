@@ -4,8 +4,8 @@ import { boundedRuntimeJSON, createRuntimeRequestGate } from './runtimeRequests'
 import { createRuntimeStreamClient } from './runtimeStreamClient'
 import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
 import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
-import { markRealtimeUnavailable, normalizeRealtimeSamples } from '../../shared/realtime/realtimeQuality'
-import { SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
+import { createRealtimeSampleNormalizer, markRealtimeUnavailable } from '../../shared/realtime/realtimeQuality'
+import { PUBLISHED_SCENE_POINT_LIMIT, SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
 import { lockPublishedObjectList } from '../../shared/scene/model/compileScene'
 import { buildSceneModel, COMPARE_RUNTIME_SAMPLES } from '../../shared/scene/model/sceneModel'
 import type { SceneModel } from '../../shared/scene/model/sceneModel'
@@ -56,8 +56,11 @@ async function timelyJSON(url:string, options:RequestInit, signal:AbortSignal){
 }
 // Only points named by the loaded, immutable scene are admissible. A broken or
 // partial response must never leave a previous value marked good.
-function scenePointIDs(value:unknown):string[] {
+const scenePointScopes=new WeakMap<object,readonly string[]>()
+function scenePointIDs(value:unknown):readonly string[] {
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('画面格式无效')
+ const prior=scenePointScopes.get(value)
+ if(prior)return prior
  const objects=(value as Record<string,unknown>).objects
  if(!Array.isArray(objects)||objects.length>SCENE_OBJECT_LIMIT)throw Error('画面对象无效')
  const ids=new Set<string>()
@@ -70,17 +73,20 @@ function scenePointIDs(value:unknown):string[] {
    if(!binding||typeof binding!=='object'||Array.isArray(binding))throw Error('画面绑定无效')
    const points=(binding as Record<string,unknown>).pointIds
    if(!Array.isArray(points)||!points.length)throw Error('画面绑定测点无效')
-   for(const point of points){if(typeof point!=='string'||!/^[0-9a-f]{32}$/.test(point))throw Error('画面绑定测点无效');ids.add(point);if(ids.size>1000)throw Error('画面绑定测点过多')}
+   for(const point of points){if(typeof point!=='string'||!/^[0-9a-f]{32}$/.test(point))throw Error('画面绑定测点无效');ids.add(point);if(ids.size>PUBLISHED_SCENE_POINT_LIMIT)throw Error('画面绑定测点过多')}
   }
  }
- return [...ids]
+ const scope=Object.freeze([...ids])
+ scenePointScopes.set(value,scope)
+ return scope
 }
 // Published scenes and validated sample maps are immutable snapshots. Recompute the
 // allowed points when a different scene loads, not for every stream/poll frame.
 const allowedScenePointIDs=computed(()=>scenePointIDs(scene.value))
+const validateSceneSamples=computed(()=>createRealtimeSampleNormalizer(allowedScenePointIDs.value,PUBLISHED_SCENE_POINT_LIMIT))
 // Both transports share subscription and receipt-time validation.
 function normalizeSceneSamples(items:unknown, complete:boolean){
- return normalizeRealtimeSamples(items,allowedScenePointIDs.value,complete)
+ return validateSceneSamples.value(items,complete)
 }
 async function fetchScene(operation:Operation) {
  const {response:res,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/scene`,{cache:'no-store'},operation.signal)
@@ -387,8 +393,10 @@ const sceneModel=computed<SceneModel|null>(()=>{
 const qualityNotice=computed(()=>{
  if(!scene.value||!authenticated.value)return ''
  const ids=allowedScenePointIDs.value
- const invalid=ids.filter(id=>!samples.value[id]||samples.value[id].quality!=='good')
- return invalid.length?`${invalid.length} 个测点尚无有效实时值或数据品质异常；异常值已标识。`:''
+ let invalid=0
+ const sampleMap=samples.value
+ for(const id of ids)if(sampleMap[id]?.quality!=='good')invalid++
+ return invalid?`${invalid} 个测点尚无有效实时值或数据品质异常；异常值已标识。`:''
 })
 function isSelectable(value:{objectId:string;pointId:string;version:string}){
  if(!scene.value||!version.value||value.version!==version.value)return false

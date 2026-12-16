@@ -17,7 +17,7 @@ const (
 	// MaxRuntimeBindings is the largest number of distinct point bindings the
 	// runtime values and runtime stream endpoints serve for one published
 	// version (action-only bindings do not consume values).
-	MaxRuntimeBindings = 1000
+	MaxRuntimeBindings = 20_000
 	// MaxSceneObjects bounds the number of objects in a saved or published scene.
 	MaxSceneObjects = 100_000
 	// MaxSceneBytes bounds persisted JSON independently of object count.

@@ -97,7 +97,7 @@ func assertCapacityPublishUnchanged(t *testing.T, db *sql.DB, screenID, publishe
 
 // The capacity contract is deliberately discoverable in one place.
 func TestRuntimeCapacityConstants(t *testing.T) {
-	if MaxPublishedSceneObjects != 100_000 || MaxRuntimeBindings != 1000 || MaxSceneObjects != 100000 {
+	if MaxPublishedSceneObjects != 100_000 || MaxRuntimeBindings != 20_000 || MaxSceneObjects != 100000 {
 		t.Fatalf("capacity contract changed: objects=%d bindings=%d save=%d", MaxPublishedSceneObjects, MaxRuntimeBindings, MaxSceneObjects)
 	}
 }

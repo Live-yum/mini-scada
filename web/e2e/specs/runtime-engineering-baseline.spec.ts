@@ -26,6 +26,8 @@ const largeScenes=process.env.SCADA_BASELINE_LARGE_SCENES==='1'
 if(largeScenes) for(const objects of [50000,100000]){
  for(const points of [1,500])matrix.push({objects,points,cadence:250})
 }
+const highPointScenes=process.env.SCADA_BASELINE_HIGH_POINTS==='1'
+if(highPointScenes)matrix.push({objects:50000,points:10000,cadence:250},{objects:100000,points:20000,cadence:250})
 const idFor = ({objects,points,cadence}:Scenario) => `${objects}x${points}x${cadence}`
 type Scenario = (typeof matrix)[number]
 const requested = process.env.SCADA_BASELINE_SCENARIOS?.split(',').filter(Boolean)
@@ -66,7 +68,7 @@ async function api<T>(rt:E2ERuntime,path:string,method='GET',body?:unknown):Prom
   if(!r.ok)throw Error(`${method} ${path}: HTTP ${r.status} ${String(json.error?.message??'')}`)
   return json.data as T
 }
-type Group = {id:string;points:string[]}
+type Group = {id:string;points:string[];overflowPoint?:string}
 const groups=new Map<string,Promise<Group>>()
 async function seed(rt:E2ERuntime,s:Scenario,runSuffix:string):Promise<Group>{
   const key=`${s.points}-${s.cadence}${s.objects>=50000?'-large-'+s.objects:''}${runSuffix}`
@@ -76,22 +78,27 @@ async function seed(rt:E2ERuntime,s:Scenario,runSuffix:string):Promise<Group>{
    const {id}=await api<{id:string}>(rt,'/connections','POST',{name,protocol:'simulator',options:{}})
    await api(rt,`/connections/${id}/stop`,'POST',{})
    const step=JSON.stringify({kind:'step',values:s.objects>=50000?values.slice(0,4):values,intervalMs:s.cadence})
-   const rows=Array.from({length:s.points},(_,i)=>[name,'baseline',name+'-'+String(i).padStart(3,'0'),'Baseline '+i,'','float64','','',
+   const total=s.points+(s.points===20000?1:0)
+   const rows=Array.from({length:total},(_,i)=>[name,'baseline',name+'-'+String(i).padStart(3,'0'),'Baseline '+i,'','float64','','',
     s.cadence,'off',10000,0,1,0,false,true,step].map(csvCell).join(','))
-   const form=new FormData()
-   form.append('file',new Blob([[csvHeader,...rows].join('\n')],{type:'text/csv'}),'baseline.csv')
-   const preview=await api<{id:string;version:number;ready:boolean;errors:number;conflicts:number}>(rt,'/point-imports/preview','POST',form)
-   expect([preview.ready,preview.errors,preview.conflicts]).toEqual([true,0,0])
-   const result=await api<{created:number;skipped:number}>(rt,`/point-imports/${preview.id}/commit`,'POST',{expectedVersion:preview.version})
-   expect([result.created,result.skipped]).toEqual([s.points,0])
+   for(let start=0;start<rows.length;start+=5000){
+    const chunk=rows.slice(start,start+5000)
+    const form=new FormData()
+    form.append('file',new Blob([[csvHeader,...chunk].join('\n')],{type:'text/csv'}),'baseline.csv')
+    const preview=await api<{id:string;version:number;ready:boolean;errors:number;conflicts:number}>(rt,'/point-imports/preview','POST',form)
+    expect([preview.ready,preview.errors,preview.conflicts]).toEqual([true,0,0])
+    const result=await api<{created:number;skipped:number}>(rt,`/point-imports/${preview.id}/commit`,'POST',{expectedVersion:preview.version})
+    expect([result.created,result.skipped]).toEqual([chunk.length,0])
+   }
    const points:Array<{id:string;code:string}>=[]
-   for(let page=1;points.length<s.points;page++){
+   for(let page=1;points.length<total;page++){
     const data=await api<{items:typeof points;total:number}>(rt,`/points?connectionId=${id}&page=${page}&pageSize=200`)
-    expect(data.total).toBe(s.points)
+    expect(data.total).toBe(total)
     expect(data.items.length).toBeGreaterThan(0)
     points.push(...data.items)
    }
-   return {id,points:points.sort((a,b)=>a.code.localeCompare(b.code)).map(p=>p.id)}
+   const sorted=points.sort((a,b)=>a.code.localeCompare(b.code)).map(p=>p.id)
+   return {id,points:sorted.slice(0,s.points),overflowPoint:sorted[s.points]}
   })()
   groups.set(key,promise)
   return promise
@@ -129,7 +136,13 @@ function fixtureScene(s:Scenario,points:string[]){
 // colors make each real collector tick visible without a huge repeated
 // binding document. The final-in-array marker detects truncation/overdraw.
 function fixtureLargeScene(s:Scenario,points:string[]){
- const dynamic=s.objects/10,complex=s.objects/100
+ const complex=s.objects/100
+ const pointSlots=new Map<number,number>()
+ if(s.points>1000){
+  // Exactly one changing rectangle per point, distributed across the drawing.
+  pointSlots.set(0,0)
+  for(let i=1;i<points.length;i++)pointSlots.set(complex+1+Math.floor((i-1)*(s.objects-complex-3)/(points.length-2)),i)
+ }
  const bands=values.slice(0,4).map((v,i)=>({min:v,max:v+1,color:colors[i]}))
  const bind=(id:string)=>({property:'fill',op:'rangeColor',pointIds:[id],params:{ranges:bands,defaultColor:'#556677',unknownColor:'#252525'},badPolicy:'placeholder'})
  const objects=Array.from({length:s.objects},(_,i)=>{
@@ -141,7 +154,8 @@ function fixtureLargeScene(s:Scenario,points:string[]){
   return {id:last?'last-sentinel':'shape-'+i,type:'rect',layerId:'main',...(last?{z:s.objects}:{}),
    transform:[1,0,0,1,x,y],geometry:{width:first||last?36:3,height:first||last?36:4},
    style:{fill:last?'#e35077':'#303030'},
-   bindings:first||!last&&i%10===0&&i>complex?[bind(points[(Math.floor(i/10))%points.length])]:[],actions:[]}
+   bindings:s.points>1000?(pointSlots.has(i)?[bind(points[pointSlots.get(i)!])]:[])
+    :first||!last&&i%10===0&&i>complex?[bind(points[(Math.floor(i/10))%points.length])]:[],actions:[]}
  })
  return {dynamic:objects.filter(x=>x.bindings.length>0).length,scene:{schemaVersion:1,mode:'editable',canvas:{width:2100,height:1680,background:'#ffffff',fit:'none',align:'top-left',overflow:'auto'},layers:[{id:'main'}],assets:[],objects}}
 }
@@ -195,9 +209,9 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
  for(const scenario of selected){
   test(idFor(scenario),async({page,browserName},info)=>{
    test.skip(browserName!=='chromium','This fixture uses Chromium pixel/DevTools measurements.')
-   test.setTimeout(135_000)
+   test.setTimeout(scenario.points>1000?240_000:135_000)
    const runSuffix=info.repeatEachIndex||info.retry?`-r${info.repeatEachIndex}-${info.retry}`:''
-   const rt=localFixture(),{id,points}=await seed(rt,scenario,runSuffix)
+   const rt=localFixture(),{id,points,overflowPoint}=await seed(rt,scenario,runSuffix)
    const tag=idFor(scenario), slug='ms001-'+tag+runSuffix
    const screen=await api<{id:string;version:number}>(rt,'/screens','POST',{name:'MS-001 '+tag+runSuffix,slug,mode:'editable'})
    const {scene,dynamic}=fixtureScene(scenario,points)
@@ -206,6 +220,10 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
    const requestBytes=Buffer.byteLength(JSON.stringify(payload),'utf8')
    const large=scenario.objects>=50000
    expect(requestBytes).toBeLessThanOrEqual((large?32:8)*1024*1024)
+   if(scenario.points>1000){
+    expect(dynamic).toBe(scenario.points)
+    expect(new Set(scene.objects.flatMap(object=>object.bindings.flatMap(binding=>binding.pointIds))).size).toBe(scenario.points)
+   }
    if(complex&&!large){
     expect(scene.objects).toHaveLength(scenario.objects)
     expect(scene.objects.filter(o=>o.type==='polyline')).toHaveLength(complex)
@@ -404,6 +422,30 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
      const wire=await response.json() as {data:{objects:Array<{id:string}>}}
      expect(wire.data.objects).toHaveLength(scenario.objects)
      expect(wire.data.objects.at(-1)?.id).toBe('last-sentinel')
+     if(scenario.points>1000){
+      const version=response.headers.get('X-Scene-Version')
+      expect(version).toMatch(/^[0-9a-f]{32}$/)
+      const reply=await fetch(rt.baseURL+`/api/v1/runtime/${slug}/values?version=${version}`,{headers:{Cookie:cookie}})
+      expect(reply.status).toBe(200)
+      const values=await reply.json() as {data:{items:Array<{pointId:string}>}}
+      expect(values.data.items).toHaveLength(scenario.points)
+      expect(new Set(values.data.items.map(item=>item.pointId))).toEqual(new Set(points))
+      if(overflowPoint){
+       const draft=await api<{screenVersion:number}>(rt,`/screens/${screen.id}/draft`)
+       const index=scene.objects.findIndex(o=>o.type==='rect'&&o.id!=='last-sentinel'&&o.bindings.length===0)
+       expect(index).toBeGreaterThan(0)
+       const objects=scene.objects.slice()
+       objects[index]={...objects[index],bindings:[{...scene.objects[0].bindings[0],pointIds:[overflowPoint]}]}
+       await api(rt,`/screens/${screen.id}/draft`,'PUT',{expectedVersion:draft.screenVersion,scene:{...scene,objects}})
+       const next=await api<{screenVersion:number}>(rt,`/screens/${screen.id}/draft`)
+       await expect(api(rt,`/screens/${screen.id}/publish`,'POST',{expectedVersion:next.screenVersion,confirmWarnings:true}))
+        .rejects.toThrow(/绑定点位数 20001 超过运行态上限 20000/)
+       const retained=await fetch(url,{headers:{Cookie:cookie}})
+       expect(retained.status).toBe(200)
+       expect(retained.headers.get('X-Scene-Version')).toBe(version)
+       await retained.body?.cancel()
+      }
+     }
     }
     // Post-measurement interaction checks: don't blend wheel input with
     // timing observations. Check the actual raster again at both scales.

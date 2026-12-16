@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"compress/flate"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -100,12 +101,18 @@ func (s *server) runtimeStream(c *gin.Context) {
 		}
 		return now() < authorizationExpires
 	}
-	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }, ReadBufferSize: 4096, WriteBufferSize: 4096}
+	// Negotiate compression only for dense published scopes. Authorization,
+	// input limits, credential deadlines and the bounded write timeout remain
+	// identical, including for viewers that do not negotiate compression.
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }, ReadBufferSize: 4096, WriteBufferSize: 4096, EnableCompression: len(ids) > 1000}
 	conn, e := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if e != nil {
 		return
 	}
 	defer conn.Close()
+	if len(ids) > 1000 {
+		_ = conn.SetCompressionLevel(flate.BestSpeed)
+	}
 	key := random(16)
 	s.streams.Store(key, activeStream{tokenHash: streamHash, conn: conn, runtimeScreenID: screenID})
 	defer s.streams.Delete(key)
