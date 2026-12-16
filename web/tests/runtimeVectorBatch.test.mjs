@@ -36,3 +36,25 @@ test('only immutable passive rects enter vector tiles; preserve overlap, dynamic
   assert.deepEqual([...nativeRuntimeViewportSlots(model,view,plan.ids)],[...viewportSlots(model,view,plan.ids)])
  }
 })
+
+
+test('plain open polylines guard their stroke extent without blocking disjoint later rectangles',()=>{
+ const line={id:'line',type:'polyline',layerId:'main',transform:[1,0,0,1,0,0],
+  geometry:{closed:false,points:[{x:1,y:5},{x:10,y:1},{x:12,y:5}]},style:{stroke:'#335577',strokeWidth:2}}
+ const nearby=rect('near-stroke',15,5)
+ const grid=Array.from({length:14000},(_,i)=>rect('rect-'+i,100+i%200*6,60+Math.floor(i/200)*6))
+ const build=(first)=>{
+  const doc={canvas:{width:1400,height:720},layers:[{id:'main'}],objects:[first,nearby,...grid]}
+  lockPublishedObjectList(doc)
+  return runtimeVectorBatch(buildSceneModel(doc))
+ }
+ const plan=build(line)
+ assert.ok(plan&&plan.ids.size>10000)
+ assert.equal(plan.ids.has(line.id),false)
+ assert.equal(plan.ids.has(nearby.id),false)
+ assert.ok(plan.ids.has('rect-100'))
+ for(const modified of [{...line,style:{...line.style,endArrow:'arrow'}},
+  {...line,style:{...line.style,pipeBand:true}},
+  {...line,geometry:{...line.geometry,closed:true}},
+  {...line,transform:[1,1,0,1,0,0]}])assert.equal(build(modified),null)
+})
