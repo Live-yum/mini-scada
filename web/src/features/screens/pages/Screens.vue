@@ -368,12 +368,12 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
    <button v-if="showAll" type="button" :disabled="busy||versionStale" @click="openImportPicker">导入</button>
   </template>
   <template #file-tools>
-   <button class="graph-action" type="button" title="重新加载草稿" aria-label="重新加载草稿" :disabled="busy||hasUnsavedChanges||editorPending" @click="choose(selected.id)">
+   <button class="graph-action" type="button" title="重新加载草稿" aria-label="重新加载草稿" :disabled="busy||hasUnsavedChanges||editorPending" @click="editorSelection&&choose(editorSelection.id)">
     <svg viewBox="0 0 18 18"><path d="M9 2a7 7 0 1 0 7 7M6 5l3-3-3-2"/></svg>
    </button>
   </template>
   <template #access-tools>
-   <button class="graph-action" type="button" aria-label="打开版本与发布" title="打开版本与发布（含免登录访问）" :disabled="busy" @click="router.push('/screens/'+selected.id+'/versions')">
+   <button class="graph-action" type="button" aria-label="打开版本与发布" title="打开版本与发布（含免登录访问）" :disabled="busy" @click="editorSelection&&router.push('/screens/'+editorSelection.id+'/versions')">
     <svg viewBox="0 0 18 18"><path d="M2 8l11-5v12L2 11zM5 12l1 4h2l-1-4M15 7v4"/></svg>
    </button>
   </template>
