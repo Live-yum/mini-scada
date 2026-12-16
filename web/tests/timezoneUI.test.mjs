@@ -17,7 +17,7 @@ const fake={
  'echarts/charts':'export const LineChart={}',
  'echarts/components':'export const GridComponent={},TooltipComponent={},DataZoomComponent={},LegendComponent={},AxisPointerComponent={}',
  'echarts/renderers':'export const CanvasRenderer={}',
- api:'export function request(...args){return globalThis.__historyQueryRequest(...args)} export function download(){throw Error("unexpected download")}',
+ api:'export class ApiError extends Error {} export function request(...args){return globalThis.__historyQueryRequest(...args)} export function download(){throw Error("unexpected download")}',
  picker:`import {h} from 'vue';export default {props:['modelValue','disabled'],emits:['update:modelValue'],render(){return h('button',{type:'button',onClick:()=>this.$emit('update:modelValue',[globalThis.__historySelectedPoint||{id:'a'.repeat(32),code:'T1',name:'温度',type:'float64',unit:'℃',archived:true}])},'选择测点')}}`,
  groups:`export default {render(){return null}}`,
  // 用测试可控的 ref 代替真实 store，History 仍使用真实 time.ts 做换算。

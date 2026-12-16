@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { request } from '../../../shared/api/client'
-import { Close, Delete, Plus, RefreshRight, Search } from '@element-plus/icons-vue'
-const dialog=ref<HTMLDialogElement|null>(null)
+import { ApiError, request } from '../../../shared/api/client'
+import { Delete, Plus, RefreshRight, Search } from '@element-plus/icons-vue'
+import TrendGroupDialog from './TrendGroupDialog.vue'
+const groupHeading=ref<HTMLElement|null>(null)
 
 interface GroupSummary { id:string; name:string; description:string; version:number }
 const props=defineProps<{activeId:string; disabled:boolean; dirty:boolean; refreshToken:number}>()
-const emit=defineEmits<{select:[id:string]; removed:[id:string]}>()
+const emit=defineEmits<{select:[id:string]; removed:[id:string]; 'create-pending':[busy:boolean]}>()
 const groups=ref<GroupSummary[]>([]),search=ref(''),error=ref(''),loading=ref(false),saving=ref(false),creating=ref(false)
-const name=ref(''),description=ref('')
+const createError=ref(''), uncertain=ref(false)
 const filtered=computed(()=>groups.value.filter(group=>group.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())))
 let sequence=0,active=true,controller:AbortController|undefined
 async function load(){
@@ -18,21 +19,38 @@ async function load(){
   if(!active||ticket!==sequence)return
   if(!Array.isArray(data?.items)||data.items.length>200||data.items.some(g=>!g||!/^[0-9a-f]{32}$/.test(g.id)||typeof g.name!=='string'||typeof g.description!=='string'||!Number.isSafeInteger(g.version)||g.version<1))throw Error('趋势组列表响应无效')
   groups.value=data.items
+  if(!creating.value)uncertain.value=false
  }catch(e){if(active&&ticket===sequence)error.value=e instanceof Error?e.message:'读取趋势组失败'}
  finally{if(controller===current)controller=undefined;if(active&&ticket===sequence)loading.value=false}
 }
-function openCreate(){name.value='';description.value='';error.value='';creating.value=true;dialog.value?.showModal()}
-async function create(){
- if(saving.value||props.disabled)return
- const title=name.value.trim(),desc=description.value.trim()
- if(!title||Array.from(title).length>20||Array.from(desc).length>200){error.value='趋势组名称需为 1–20 字，描述最多 200 字';return}
- saving.value=true;error.value=''
+function openCreate(){
+ if(saving.value||props.disabled||props.dirty||uncertain.value)return
+ createError.value='';creating.value=true
+}
+function closeCreate(){
+ if(saving.value)return
+ creating.value=false
+ if(uncertain.value)error.value=createError.value
+}
+async function create({name,description}:{name:string;description:string}){
+ if(!creating.value||saving.value||props.disabled||uncertain.value)return
+ saving.value=true;createError.value=''
+ emit('create-pending',true)
+ let id=''
  try{
-  const group=await request<GroupSummary>('/trend-groups','POST',{name:title,description:desc})
+  const group=await request<GroupSummary>('/trend-groups','POST',{name,description})
   if(!active)return
-  if(!group||!/^[0-9a-f]{32}$/.test(group.id))throw Error('创建响应无效，请刷新列表')
-  dialog.value?.close();await load();if(active)emit('select',group.id)
- }catch(e){if(active)error.value=e instanceof Error?e.message:'创建趋势组失败'}
+  if(!group||typeof group.id!=='string'||!/^[0-9a-f]{32}$/.test(group.id))throw Error()
+  id=group.id
+  creating.value=false
+ }catch(e){if(active){
+  const definitive=e instanceof ApiError&&e.status>=400&&e.status<500&&e.status!==408
+  uncertain.value=!definitive
+  createError.value=definitive ? e.message : '创建结果未知。请关闭后刷新趋势组列表核对，不要重复提交。'
+ }}
+ finally{if(active)emit('create-pending',false);if(!id)saving.value=false}
+ if(!id||!active)return
+ try{await load();if(active)emit('select',id)}
  finally{if(active)saving.value=false}
 }
 async function remove(group:GroupSummary){
@@ -49,9 +67,9 @@ onUnmounted(()=>{active=false;sequence++;controller?.abort()})
 
 <template>
  <aside class="pane-tree trend-groups" aria-label="趋势组">
-  <div class="pane-head"><strong>趋势组</strong><span class="group-tools">
+  <div class="pane-head"><strong ref="groupHeading" tabindex="-1">趋势组</strong><span class="group-tools">
    <button type="button" class="iot-icon" title="刷新趋势组" aria-label="刷新趋势组" :disabled="loading||saving||disabled" @click="load"><RefreshRight /></button>
-   <button type="button" class="iot-icon" title="添加趋势组" aria-label="添加趋势组" :disabled="saving||disabled||dirty" @click="openCreate"><Plus /></button>
+   <button type="button" class="iot-icon" title="添加趋势组" aria-label="添加趋势组" :disabled="saving||disabled||dirty||uncertain" @click="openCreate"><Plus /></button>
   </span></div>
   <div class="pane-body group-body">
    <div class="iot-search"><Search aria-hidden="true"/><input v-model="search" type="search" placeholder="搜索名称" aria-label="搜索趋势组"></div>
@@ -60,15 +78,8 @@ onUnmounted(()=>{active=false;sequence++;controller?.abort()})
    <p v-else-if="!filtered.length" class="sub group-empty">{{groups.length?'没有匹配的趋势组':'暂无数据'}}</p>
    <ul v-else class="group-list"><li v-for="group in filtered" :key="group.id" :class="{active:group.id===activeId}"><button type="button" class="group-name" :disabled="disabled||saving" :title="group.description||group.name" @click="emit('select',group.id)">{{group.name}}</button><button type="button" class="group-delete" :disabled="disabled||saving||dirty" :aria-label="'删除趋势组 '+group.name" @click="remove(group)"><Delete /></button></li></ul>
   </div>
-  <dialog ref="dialog" class="iot-dialog group-modal" aria-labelledby="trend-create-title" @cancel="saving && $event.preventDefault()" @close="creating=false">
-   <header><h2 id="trend-create-title">添加趋势组</h2><button type="button" class="iot-icon" aria-label="关闭添加趋势组" :disabled="saving" @click="dialog?.close()"><Close /></button></header>
-   <form @submit.prevent="create">
-    <label><span>趋势组名称</span><input v-model="name" aria-label="趋势组名称" maxlength="40" placeholder="请输入趋势组名称" required autofocus><small>{{Array.from(name).length}} / 20</small></label>
-    <label>描述<textarea v-model="description" aria-label="趋势组描述" maxlength="400" rows="3" placeholder="请输入描述"></textarea><small>{{Array.from(description).length}} / 200</small></label>
-    <p v-if="error" class="alert error" role="alert">{{error}}</p>
-    <footer><button type="button" class="outline" :disabled="saving" @click="dialog?.close()">取消</button><button class="primary" :disabled="saving">确定</button></footer>
-   </form>
-  </dialog>
+  <TrendGroupDialog v-if="creating" title="添加趋势组" submit-label="确定" :return-focus="groupHeading"
+   :busy="saving" :error="createError" :uncertain="uncertain" @dismiss="closeCreate" @submit="create" />
  </aside>
 </template>
 
@@ -83,11 +94,5 @@ onUnmounted(()=>{active=false;sequence++;controller?.abort()})
 .group-name { border: 0; background: transparent; text-align: left; flex: 1; min-width: 0; padding: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-delete { border: 0; background: transparent; color: var(--c-muted); padding: 5px 8px; }
 .group-delete svg { width: 14px; height: 14px; }
-.group-modal form,.group-modal label { display: grid; gap: 18px; }
-.group-modal label { gap: 8px; position: relative; }
-.group-modal label span::before { content: '* '; color: var(--c-bad); }
-.group-modal small { position: absolute; right: 10px; bottom: 7px; color: var(--c-muted); }
-.group-modal input, .group-modal textarea { width: 100%; padding-right: 70px; }
-.group-modal footer { display: flex; justify-content: flex-end; gap: 24px; margin-top: 16px; }
 @media(max-width:900px){.trend-groups{min-height:175px}}
 </style>

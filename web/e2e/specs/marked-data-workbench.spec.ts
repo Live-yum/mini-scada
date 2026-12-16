@@ -73,15 +73,20 @@ test('报警：桌面规则和事件同顶，窄屏表格可滚动且不会改�
  const rule={id:ruleId,pointId:id,pointArchived:false,enabled:true,configurationVersion:'1',severity:'critical',comparator:'high',threshold:40,durationMs:0,maxGapMs:0}
  const at='2026-12-15T09:00:00Z'
  const activated={sequence:'18446744073709551600',kind:'activated',occurredAt:at}
+ const recovered={sequence:'18446744073709551601',kind:'recovered',occurredAt:'2026-12-15T09:01:00Z',activationSequence:activated.sequence}
  let ack=0
+ let finishAck = () => {}
+ const heldAck = new Promise<void>(resolve=>{finishAck=resolve})
  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
  await page.route(url=>url.pathname==='/api/v1/points'&&url.searchParams.get('pageSize')==='50',route=>route.fulfill({json:{data:{items:[point]}}}))
  await page.route(url=>url.pathname==='/api/v1/alarms/rules',route=>route.fulfill({json:{data:{rules:[rule]}}}))
- await page.route('**/alarms/rules/'+ruleId+'/events?**',route=>route.fulfill({json:{data:{items:[activated]}}}))
- await page.route('**/alarms/rules/'+ruleId+'/activations/'+activated.sequence+'/ack',route=>{
+ await page.route('**/alarms/rules/'+ruleId+'/events?**',route=>route.fulfill({json:{data:{items:[activated,recovered]}}}))
+ await page.route('**/alarms/rules/'+ruleId+'/activations/'+activated.sequence+'/ack',async route=>{
   expect(route.request().method()).toBe('POST')
+  expect(route.request().postData()).toBeNull()
   ack++
-  return route.fulfill({json:{data:{created:true,event:{sequence:'18446744073709551601',kind:'acknowledged',occurredAt:at,activationSequence:activated.sequence,actor:'合成测试'}}}})
+  await heldAck
+  return route.fulfill({json:{data:{created:true,event:{sequence:'18446744073709551602',kind:'acknowledged',occurredAt:at,activationSequence:activated.sequence,actor:'合成测试'}}}})
  })
  await page.setViewportSize({width:1280,height:850})
  await page.goto(rt.baseURL+'/#/alarms')
@@ -106,7 +111,89 @@ test('报警：桌面规则和事件同顶，窄屏表格可滚动且不会改�
  const action=table.getByRole('button',{name:'确认 #'+activated.sequence,exact:true})
  await action.focus()
  await page.keyboard.press('Enter')
+ const confirmation=page.getByRole('dialog',{name:'确认报警',exact:true})
+ await expect(confirmation.getByRole('button',{name:'取消',exact:true})).toBeFocused()
+ await expect(confirmation).toContainText(point.name)
+ await expect(confirmation).toContainText(code)
+ await expect(confirmation).toContainText('#'+activated.sequence)
+ await expect(confirmation.locator('time')).toHaveCount(2)
+ await expect(confirmation.locator('time').first()).toHaveAttribute('datetime',at)
+ await expect(confirmation.locator('time').last()).toHaveAttribute('datetime',recovered.occurredAt)
+ await expect(confirmation).toContainText('当前规则阈值（打开时，非触发时配置）')
+ await expect(confirmation).toContainText('只确认，不恢复或清除报警。')
+ expect(ack).toBe(0)
+ await page.keyboard.press('Escape')
+ await expect(confirmation).toBeHidden()
+ await expect(action).toBeFocused()
+ expect(ack).toBe(0)
+ await page.keyboard.press('Enter')
+ const submit=confirmation.getByRole('button',{name:'确认报警',exact:true})
+ try {
+  await submit.click()
+  await expect.poll(()=>ack).toBe(1)
+  await expect(submit).toBeDisabled()
+  await expect(confirmation.getByRole('button',{name:'取消',exact:true})).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(confirmation).toBeVisible()
+  expect(ack).toBe(1)
+ } finally { finishAck() }
+ await expect(confirmation).toBeHidden()
  await expect(page.getByText('报警已确认，不改变报警条件')).toBeVisible()
  await expect(table.getByText('已确认',{exact:true})).toHaveCount(2)
+ await expect(table.getByText('恢复',{exact:true})).toHaveCount(1)
+ await expect(events.getByRole('heading',{name:'事件 严重',exact:true})).toBeFocused()
  expect(ack).toBe(1)
+})
+
+test('报警确认不会从待返回的关联查询切换到另一条触发记录',async({page})=>{
+ const rt=loadRuntime()
+ const pointA={id:'5'.repeat(32),code:'DEMO.SCOPE.A',name:'合成 A',type:'float64'}
+ const pointB={id:'6'.repeat(32),code:'DEMO.SCOPE.B',name:'合成 B',type:'float64'}
+ const ruleA={id:'7'.repeat(32),pointId:pointA.id,enabled:true,severity:'warning',comparator:'high',threshold:10}
+ const ruleB={...ruleA,id:'8'.repeat(32),pointId:pointB.id,threshold:20}
+ const at='2026-12-15T09:00:00Z'
+ const activation={sequence:'1',kind:'activated',occurredAt:at}
+ let switching=false, writes=0
+ let allowSwitch=()=>{}
+ const switchWait=new Promise<void>(resolve=>{allowSwitch=resolve})
+ await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
+ await page.route(url=>url.pathname==='/api/v1/points'&&url.searchParams.get('pageSize')==='50',route=>route.fulfill({json:{data:{items:[pointA,pointB]}}}))
+ await page.route(url=>url.pathname==='/api/v1/alarms/rules',async route=>{
+  const pointId=new URL(route.request().url()).searchParams.get('pointId')
+  if(pointId===pointB.id){switching=true;await switchWait}
+  await route.fulfill({json:{data:{rules:pointId===pointB.id?[ruleB]:[ruleA,ruleB]}}})
+ })
+ await page.route('**/api/v1/alarms/active?**',route=>route.fulfill({json:{data:{items:[{
+  ruleId:ruleB.id,pointId:pointB.id,pointCode:pointB.code,pointName:pointB.name,pointArchived:false,
+  comparator:'high',severity:'warning',activationSequence:activation.sequence,activatedAt:at,acknowledged:false,
+ }]}}}))
+ await page.route('**/alarms/rules/*/events?**',route=>route.fulfill({json:{data:{items:[activation]}}}))
+ await page.route('**/alarms/rules/*/activations/*/ack',route=>{
+  writes++
+  return route.fulfill({status:409,json:{error:{message:'不应写入'}}})
+ })
+ await page.goto(rt.baseURL+'/#/alarms')
+ const rules=page.getByRole('region',{name:'报警规则'})
+ await rules.getByRole('button',{name:new RegExp('DEMO\\.SCOPE\\.A')}).click()
+ const action=page.getByRole('table',{name:'事件历史'}).getByRole('button',{name:'确认 #1',exact:true})
+ await expect(action).toBeVisible()
+ await page.getByText('当前报警',{exact:true}).click()
+ await page.getByRole('region',{name:'当前报警总览'}).getByRole('button',{name:'查看事件',exact:true}).click()
+ const confirmation=page.getByRole('dialog',{name:'确认报警',exact:true})
+ const submit=confirmation.getByRole('button',{name:'确认报警',exact:true})
+ try {
+  await expect.poll(()=>switching).toBe(true)
+  await action.click()
+  await expect(confirmation).toContainText(pointA.code)
+  await expect(submit).toBeEnabled()
+ } finally { allowSwitch() }
+ await expect(confirmation.getByRole('status')).toContainText('此触发记录当前无法确认')
+ await expect(submit).toBeDisabled()
+ await expect(confirmation).toContainText(pointA.code)
+ await expect(confirmation).not.toContainText(pointB.code)
+ expect(writes).toBe(0)
+ await page.keyboard.press('Escape')
+ await expect(confirmation).toBeHidden()
+ await expect(page.getByRole('region',{name:'报警事件',exact:true})).toContainText(pointB.code)
+ expect(writes).toBe(0)
 })

@@ -13,7 +13,7 @@ function revealInvalid(){if(advanced.value)advanced.value.open=true}
 </script>
 
 <template>
- <AppModal label="新建图纸" @dismiss="close">
+ <AppModal label="新建图纸" size="small" @dismiss="close">
   <form class="modal-card screen-new-dialog" @submit.prevent="submit">
    <header><h2>新建图纸</h2><button type="button" class="text-button" aria-label="关闭" :disabled="busy" @click="close">×</button></header>
    <p v-if="error" class="alert error" role="alert">{{error}}</p>

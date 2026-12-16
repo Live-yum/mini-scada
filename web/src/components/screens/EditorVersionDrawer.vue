@@ -16,6 +16,7 @@ const emit = defineEmits<{
 
 const historical = ref<ScreenVersionItem | null>(null)
 const historicalHeading = ref<HTMLElement | null>(null)
+const drawerClose = ref<HTMLButtonElement | null>(null)
 let comparisonOpener: HTMLElement | null = null
 watch(() => props.screen.version, () => { historical.value = null })
 async function inspect(item: ScreenVersionItem, event: MouseEvent) {
@@ -27,7 +28,10 @@ async function inspect(item: ScreenVersionItem, event: MouseEvent) {
 async function closeComparison() {
   historical.value = null
   await nextTick()
-  comparisonOpener?.focus()
+  const opener = comparisonOpener
+  comparisonOpener = null
+  if (opener?.isConnected && opener.getClientRects().length && !opener.matches(':disabled')) opener.focus({preventScroll:true})
+  else drawerClose.value?.focus({preventScroll:true})
 }
 function dismiss() {
   if (!props.busy) emit('dismiss')
@@ -35,11 +39,11 @@ function dismiss() {
 </script>
 
 <template>
-  <AppModal class="version-drawer-mask" label="版本记录" @dismiss="dismiss">
+  <AppModal class="version-drawer-mask" variant="drawer" label="版本记录" @dismiss="dismiss">
     <section class="version-drawer" :aria-busy="busy">
       <header class="drawer-head">
         <div><h2>版本记录</h2><p>{{screen.name}}</p></div>
-        <button type="button" class="drawer-close" aria-label="关闭版本记录" title="关闭版本记录" autofocus :disabled="busy" @click="dismiss">×</button>
+        <button ref="drawerClose" type="button" class="drawer-close" aria-label="关闭版本记录" title="关闭版本记录" autofocus :disabled="busy" @click="dismiss">×</button>
       </header>
       <div class="drawer-body">
         <dl class="version-summary" aria-label="当前版本">

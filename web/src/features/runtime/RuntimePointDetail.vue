@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import QualityBadge from '../../components/ui/QualityBadge.vue'
-import {nextTick,onBeforeUnmount,onMounted,ref} from 'vue'
+import AppModal from '../../components/ui/AppModal.vue'
+import {onBeforeUnmount,onMounted,ref} from 'vue'
 import {boundedRuntimeJSON,createRuntimeRequestGate} from './runtimeRequests'
 import type {Sample} from '../../shared/api/client'
 import {formatInZone} from '../../shared/time/time'
@@ -8,11 +9,10 @@ import {configuredTimeZone} from '../../shared/time/timeZone'
 import RuntimePointHistory from './RuntimePointHistory.vue'
 import RuntimePointAlarms from './RuntimePointAlarms.vue'
 
-const props=defineProps<{slug:string;version:string;objectId:string;pointId:string;sample?:Sample}>()
+const props=defineProps<{slug:string;version:string;objectId:string;pointId:string;sample?:Sample;returnFocus?:HTMLElement|null}>()
 const emit=defineEmits<{close:[];expired:[];invalidated:[]}>()
 type Point={id:string;code:string;name:string;type:string;unit:string}
 const point=ref<Point|null>(null),error=ref(''),loading=ref(true),showHistory=ref(false),showAlarms=ref(false)
-const closeButton=ref<HTMLButtonElement|null>(null)
 const gate=createRuntimeRequestGate()
 let disposed=false
 // 服务端时间为 UTC/RFC3339；按系统配置时区显示。
@@ -32,14 +32,15 @@ async function load(){
   point.value={id:p.id as string,code:p.code,name:p.name,type:p.type as string,unit:p.unit}
  }catch(e){if(!disposed&&operation.current())error.value=e instanceof Error?e.message:'测点详情读取失败'}finally{if(!disposed&&operation.current())loading.value=false}
 }
-onMounted(()=>{void nextTick(()=>closeButton.value?.focus?.());void load()})
+onMounted(()=>{void load()})
 onBeforeUnmount(()=>{disposed=true;gate.cancel()})
 </script>
 <template>
- <div class="overlay" @click.self="emit('close')" @keydown.esc="emit('close')">
-  <section role="dialog" aria-modal="true" aria-label="测点详情" class="dialog">
-   <div class="head"><h2>测点详情</h2><button ref="closeButton" type="button" @click="emit('close')">关闭</button></div>
-   <p v-if="loading">正在读取测点详情…</p>
+ <AppModal label="测点详情" size="medium" variant="drawer" :return-focus="returnFocus" @dismiss="emit('close')">
+  <section class="modal-card runtime-point-drawer">
+   <header><h2>测点详情</h2><button type="button" class="outline" autofocus @click="emit('close')">关闭</button></header>
+   <div class="modal-body runtime-detail-body">
+   <p v-if="loading" role="status">正在读取测点详情…</p>
    <p v-else-if="error" class="error" role="alert">{{error}}</p>
    <template v-else-if="point">
     <dl>
@@ -55,7 +56,17 @@ onBeforeUnmount(()=>{disposed=true;gate.cancel()})
     <button v-if="!showHistory" type="button" @click="showHistory=true">查看最近一小时历史</button>
     <RuntimePointHistory v-else :slug="slug" :version="version" :object-id="objectId" :point-id="pointId" :point-type="point.type" @close="showHistory=false" @expired="emit('expired')" @invalidated="emit('invalidated')" />
    </template>
+   </div>
   </section>
- </div>
+ </AppModal>
 </template>
-<style scoped>.overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:var(--ui-backdrop)}.dialog{max-height:85vh;overflow:auto;width:min(440px,90vw);background:var(--c-panel);border-radius:var(--radius-lg);padding:20px;box-shadow:0 10px 40px #0004}.head{display:flex;align-items:center;justify-content:space-between}.head h2{margin:0}.head button{padding:6px 12px}dl{display:grid;grid-template-columns:6em 1fr;gap:8px}dt{color:var(--c-text-2)}dd{margin:0;overflow-wrap:anywhere}.error{color:var(--c-bad)}.note{font-size:12px;color:var(--c-text-2)}</style>
+<style scoped>
+.runtime-point-drawer{width:min(530px,100%);border-radius:var(--radius-lg) 0 0 var(--radius-lg);min-block-size:0}
+.runtime-point-drawer header{flex:none}
+.runtime-point-drawer header button{min-block-size:36px}
+.runtime-detail-body{flex:1;min-block-size:0;overflow:auto;overscroll-behavior:contain}
+.runtime-detail-body>button{display:block;margin:8px 0;min-block-size:36px}
+.runtime-detail-body>dl{display:grid;grid-template-columns:minmax(5em,6em) minmax(0,1fr);gap:8px;font-variant-numeric:tabular-nums}
+dt{color:var(--c-text-2)}dd{margin:0;overflow-wrap:anywhere}
+.error{color:var(--c-bad)}.note{font-size:12px;color:var(--c-text-2)}
+</style>

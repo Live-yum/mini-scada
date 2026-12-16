@@ -66,9 +66,9 @@ onBeforeUnmount(()=>{directory?.abort();read?.abort()})
 </script>
 <template>
  <Teleport to="body">
-  <AppModal label="点位选择" @dismiss="emit('cancel')">
-   <div class="chooser" @keydown.stop>
-    <header>点位选择<button aria-label="关闭点位选择" @click="emit('cancel')">×</button></header>
+  <AppModal label="点位选择" size="large" @dismiss="emit('cancel')">
+   <div class="modal-card chooser" @keydown.stop>
+    <header>点位选择<button type="button" aria-label="关闭点位选择" autofocus @click="emit('cancel')">×</button></header>
     <div class="columns">
      <section v-for="(title,i) in titles" :key="title">
       <h3>{{title}}<button v-if="!i" aria-label="刷新设备分组" @click="refresh">↻</button></h3>
@@ -100,6 +100,8 @@ onBeforeUnmount(()=>{directory?.abort();read?.abort()})
 .chooser{background:var(--c-panel);color:var(--c-text-2);font:14px/1.5 "Microsoft YaHei",sans-serif;width:min(900px,100%);height:min(670px,100%);display:grid;grid-template-rows:56px minmax(0,1fr) 64px;padding:0 16px;border-radius:2px;box-shadow:0 12px 32px #0002;text-align:left}
 header,h3,footer,.rows button{display:flex;align-items:center;justify-content:space-between}
 header{font-size:18px;color:var(--c-text)}
+.chooser > :is(header,footer){padding:0}
+.chooser > footer{gap:8px;min-width:0}.chooser > footer span{min-width:0}.chooser > footer button{flex:none}
 .chooser button{background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:0;border-radius:0}
 header button,h3 button{color:var(--c-muted);width:24px;font-size:18px}
 .columns{display:grid;grid-template-columns:25.35% repeat(2,minmax(0,1fr));gap:10px;overflow:auto}

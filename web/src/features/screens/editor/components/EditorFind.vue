@@ -89,7 +89,7 @@ function switchTab(i:number){
 switchTab(0)
 </script>
 <template>
- <AppModal label="查找与替换" @dismiss="emit('close')">
+ <AppModal label="查找与替换" size="large" @dismiss="emit('close')">
   <section class="modal-card find-card">
    <header>查找与替换<button aria-label="关闭查找" @click="emit('close')">×</button></header>
    <nav><button v-for="(name,i) in tabs" :key="name" :aria-pressed="tab===i" @click="switchTab(i)">{{name}}</button></nav>

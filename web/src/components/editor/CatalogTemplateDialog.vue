@@ -21,7 +21,7 @@ function insert(){
 </script>
 
 <template>
- <AppModal label="按参数插入组件" @dismiss="emit('cancel')">
+ <AppModal label="按参数插入组件" size="medium" @dismiss="emit('cancel')">
   <form class="modal-card template-dialog" novalidate @submit.prevent="insert">
    <header><h2>按参数插入组件</h2></header>
    <div class="modal-body template-form">

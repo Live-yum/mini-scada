@@ -87,15 +87,45 @@ async function locatePublishFinding(id:string){
   if(!editorPanel.value?.locateObject(id))error.value='这个图元已不可定位，请重新检查草稿'
 }
 const previewMode=ref<'draft'|'published'|null>(null)
+let previewOpener:HTMLElement|null=null
+let previewFocusPending:HTMLElement|null=null
+function rememberPreviewOpener(){
+  if(previewMode.value)return
+  const active=document.activeElement
+  previewOpener=typeof HTMLElement!=='undefined'&&active instanceof HTMLElement&&active!==document.body?active:null
+  previewFocusPending=null
+}
+function restorePreviewFocus(target:HTMLElement|null) {
+  if(!target?.isConnected||!target.getClientRects().length||target.closest('[hidden],[inert]')||previewMode.value)return
+  // Preserve focus if the user has already moved to a different workbench
+  // action, especially when the read completes after the preview is closed.
+  const active=document.activeElement
+  if(active!==document.body&&active!==document.documentElement)return
+  if(target.matches(':disabled')){if(busy.value)previewFocusPending=target;return}
+  target.focus({preventScroll:true})
+}
+function closePreview(){
+  const target=previewOpener
+  previewOpener=null
+  previewMode.value=null
+  void nextTick(()=>restorePreviewFocus(target))
+}
+watch(busy,value=>{
+  if(value||!previewFocusPending)return
+  const target=previewFocusPending
+  previewFocusPending=null
+  void nextTick(()=>restorePreviewFocus(target))
+})
 const draftAvailable=computed(()=>!!draftPreview.value&&!jsonDirty.value&&!editorPending.value)
-function openDraftPreview(){if(draftAvailable.value&&!busy.value)previewMode.value='draft'}
+function openDraftPreview(){if(draftAvailable.value&&!busy.value){rememberPreviewOpener();previewMode.value='draft'}}
 async function openPublishedPreview(){
   if(busy.value||!selected.value?.publishedVersionId||versionStale.value)return
+  rememberPreviewOpener()
   publishedPreview.value=null
   previewMode.value='published'
   await showPublished()
 }
-watch(()=>selected.value?.id,()=>{previewMode.value=null;versionDrawerOpen.value=false;jsonOpen.value=false;checkedDraft.value=null;importChoice.value=null;advancedOpen.value=false})
+watch(()=>selected.value?.id,()=>{previewOpener=null;previewFocusPending=null;previewMode.value=null;versionDrawerOpen.value=false;jsonOpen.value=false;checkedDraft.value=null;importChoice.value=null;advancedOpen.value=false})
 const screenOptions=computed(()=>screens.value.map(s=>({id:s.id,name:s.name,folderId:s.folderId,draftVersionId:s.draftVersionId})))
 const hasUnsavedChanges=computed(()=>mode.value==='editor'
  ? editorHasUnsavedChanges(openDocs.value,activeDocId.value,draftDirty.value,editorPending.value)
@@ -117,8 +147,9 @@ async function loadPending(){pending.value=(await request<{items:PendingBatch[]}
 const stageFlow = useScreensStage({ busy, execute, load, loadPending, notice, error, screenVersionBySlug: slug => screens.value.find(s => s.slug === slug)?.version })
 const screenImport = useScreenImport()
 const batchInput=ref<HTMLInputElement|null>(null)
-type ImportChoice={files:File[];folderId:string}
+type ImportChoice={files:File[];folderId:string;opener?:HTMLElement|null}
 const importChoice=shallowRef<ImportChoice|null>(null)
+let batchOpener:HTMLElement|null=null
 let batchFolder=''
 function importDroppedDrawing(file:File){
  if(!busy.value)importChoice.value={files:[file],folderId:selected.value?.folderId||''}
@@ -152,12 +183,15 @@ function openImportPicker(){openBatchPicker(selected.value?.folderId||'')}
 function openBatchPicker(folderId=''){
  if(busy.value)return
  batchFolder=folderId
+ const active=document.activeElement
+ batchOpener=typeof HTMLElement!=='undefined'&&active instanceof HTMLElement&&active!==document.body?active:null
  batchInput.value?.click()
 }
 function onBatchFilesPicked(e:Event){
  const input=e.target as HTMLInputElement, files=Array.from(input.files||[])
  input.value=''
- if(files.length&&!busy.value)importChoice.value={files,folderId:batchFolder}
+ if(files.length&&!busy.value)importChoice.value={files,folderId:batchFolder,opener:batchOpener}
+ batchOpener=null
 }
 async function submitDrawingImport(options:{mode:DrawingImportMode;folderId:string}){
  const choice=importChoice.value
@@ -190,7 +224,7 @@ async function submitDrawingImport(options:{mode:DrawingImportMode;folderId:stri
   if(!leaving)notice.value=message
  }
 }
-async function cancelScreenImport(){if(!importBusy.value)return;await screenImport.cancelImport()}
+async function cancelScreenImport(){if(!importBusy.value||screenImport.cancelling.value)return;await screenImport.cancelImport()}
 function openEditor(s:Screen){if(showAll.value){void choose(s);return}void router.push(screenRoute('edit',s.id))}
 async function choose(target:Screen|string){if(busy.value||!confirmDiscardScene())return;const previousScene=draftPreview.value,previousText=text.value,previousPending=[...pendingInputs].sort().join('|');await execute(async()=>{const id=typeof target==='string'?target:target.id;const current=await fetchScreenRow(id);let scene:unknown=JSON.parse(blankSceneText());if(current.draftVersionId){const draft=await request<{scene:unknown;versionId:string;screenVersion:number}>(`/screens/${current.id}/draft`);if(!draftSnapshotMatches(draft,current))throw Error('画面在读取时已变化，请重新选择');scene=draft.scene}if(draftPreview.value!==previousScene||text.value!==previousText||[...pendingInputs].sort().join('|')!==previousPending)throw Error('加载期间画面发生修改，请先保存后重试');rememberScreen(ctx,current);applyScreenScene(current,scene)})}
 function onVersionRestored(result:RestoredVersion){if(selected.value?.id===result.screenId){versionStale.value=true;pendingRestore=result}}
@@ -261,19 +295,19 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
  <div v-if="mode==='editor' && (error || catalogIncomplete || importBusy)" class="editor-feedback">
   <div v-if="error && !newDrawing" class="alert error" role="alert">{{error}} <button type="button" class="text-button" @click="error=''">关闭</button></div>
   <div v-if="catalogIncomplete" class="alert warning" role="status">项目目录加载不全。 <button type="button" class="text-button" @click="loadEditorCatalog">重试</button></div>
-  <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" @click="cancelScreenImport">取消</button></div>
+  <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" :disabled="screenImport.cancelling.value" @click="cancelScreenImport">停止等待</button><small>会尝试取消任务，不会撤销已生成的草稿。</small></div>
  </div>
  <template v-if="mode!=='editor'">
  <div v-if="error && !newDrawing" class="alert error" role="alert">{{error}}</div>
  <div v-if="notice" class="visually-hidden" role="status">{{notice}}</div>
- <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" @click="cancelScreenImport">取消</button></div>
+ <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" :disabled="screenImport.cancelling.value" @click="cancelScreenImport">停止等待</button><small>会尝试取消任务，不会撤销已生成的草稿。</small></div>
  </template>
  <ScreensEditorToolbar v-if="mode==='editor'" v-model:auto-save="autoSave" :active-draft-dirty="draftDirty||editorPending" :json-open="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :draft-available="draftAvailable" :open-docs="openDocs" :active-doc-id="activeDocId" :selected="selected" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @switch-doc="switchDoc" @close-doc="closeDoc" @show-draft="openDraftPreview" @show-published="openPublishedPreview" @save="save" @publish="publish" @check-publish="openPublishCheck" @unpublish="unpublish" @open-advanced="advancedOpen = true" @open-versions="versionDrawerOpen = true" @import="openImportPicker">
  </ScreensEditorToolbar>
  <div v-if="showVersions && !selected" class="page-head"><div><h1>版本与发布</h1><p class="sub">选择画面查看版本历史、回滚、发布与只读令牌。</p></div></div>
- <EditorPreviewDialog v-if="selected && previewMode" :mode="previewMode" :title="selected.name" :id="selected.id" :slug="selected.slug" :draft-version="selected.draftVersionId" :published-version="selected.publishedVersionId" :draft="draftAvailable ? draftPreview : null" :published="publishedPreview" :busy="busy" :error="error" :dirty="draftDirty" @draft="openDraftPreview" @published="openPublishedPreview" @close="previewMode=null" />
+ <EditorPreviewDialog v-if="selected && previewMode" :mode="previewMode" :title="selected.name" :id="selected.id" :slug="selected.slug" :draft-version="selected.draftVersionId" :published-version="selected.publishedVersionId" :draft="draftAvailable ? draftPreview : null" :published="publishedPreview" :busy="busy" :error="error" :dirty="draftDirty" @draft="openDraftPreview" @published="openPublishedPreview" @close="closePreview" />
  <EditorVersionDrawer v-if="mode==='editor' && selected && versionDrawerOpen" :key="selected.id" :screen="selected" :busy="busy" :stale="versionStale" :unsaved="draftDirty||editorPending||jsonDirty" @dismiss="versionDrawerOpen=false" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" />
- <DrawingImportDialog v-if="importChoice" :files="importChoice.files" :folders="folders" :folder-id="importChoice.folderId" :editor="mode==='editor'" :busy="busy" @cancel="importChoice=null" @submit="submitDrawingImport"/>
+ <DrawingImportDialog v-if="importChoice" :files="importChoice.files" :folders="folders" :folder-id="importChoice.folderId" :editor="mode==='editor'" :busy="busy" :opener="importChoice.opener" @cancel="!busy&&(importChoice=null)" @submit="submitDrawingImport"/>
  <PublishCheckDialog v-if="checkedDraft" :result="checkedDraft" @dismiss="checkedDraft=null" @locate="locatePublishFinding" />
  <ScreensImportPanel v-if="showImport" />
  <ScreensListPanel v-if="showManage" ref="screenManager" :server-paging="mode==='manage'" @open="openEditor" @create-from-files="openBatchPicker" @new-drawing="openNewDrawing" />

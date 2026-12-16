@@ -8,7 +8,7 @@ import { chartPalette } from '../../../shared/presentation/chartPalette'
 import {LineChart} from 'echarts/charts'
 import {AxisPointerComponent, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent} from 'echarts/components'
 import {CanvasRenderer} from 'echarts/renderers'
-import {request, download, type Point} from '../../../shared/api/client'
+import {ApiError, request, download, type Point} from '../../../shared/api/client'
 import {historyQuery, historyQueryPayload, sameHistoryQuery, chartSeries, normalizeHistoryResponse, type HistoryQuery} from '../historyQuery'
 import {historyStats, historyTextEvents} from '../historyStats'
 import {crosshair, inspectionHTML, inspectionSeries} from '../historyInspection'
@@ -16,6 +16,7 @@ import {formatAxisInZone, formatInZone, formatInputInZone, convertZoneInput, zon
 import {configuredTimeZone} from '../../../shared/time/timeZone'
 import HistoryPointPicker from './HistoryPointPicker.vue'
 import TrendGroupList from './TrendGroupList.vue'
+import TrendGroupDialog from './TrendGroupDialog.vue'
 
 echarts.use([AxisPointerComponent, LineChart, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent, CanvasRenderer])
 type Item = {pointId: string; samples: Array<{timeMs: number; value: unknown; quality: string}>}
@@ -27,7 +28,8 @@ const selected = ref<Point[]>(props.initialPoint?[props.initialPoint]:[]), start
 // Result metadata belongs to the successful query, not the editable picker.
 const resultPoints = ref<Point[]>([])
 const group=ref<TrendGroup|null>(null),temporary=ref(!!props.initialTemporary),groupBusy=ref(false),groupError=ref(''),groupRefresh=ref(0),editingGroup=ref(false)
-const groupName=ref(''),groupDescription=ref('')
+const groupHeading=ref<HTMLElement|null>(null), createPending=ref(false)
+const editGroupError=ref(''), groupWriteUnknown=ref(false)
 const groupsOpen=ref(true)
 const groupDirty=computed(()=>!!group.value&&JSON.stringify(selected.value.map(p=>p.id))!==JSON.stringify(group.value.points.map(p=>p.id)))
 const mode = ref('raw'), aggregation = ref('avg'), bucketMs = ref(60000), lastQuery = ref<HistoryQuery | null>(null)
@@ -137,8 +139,8 @@ function tabKey(event: KeyboardEvent, index: number) {
 function onSelect(points: Point[]) { if (busy.value||groupBusy.value) return; selected.value = points }
 function clearResult(){items.value=[];resultPoints.value=[];cursor.value='';lastQuery.value=null;lastPoint.value='';pageNumber.value=0;error.value='';chartWarning.value=''}
 function mayLeaveGroup(){return !groupDirty.value||confirm('当前趋势组的测点选择尚未保存，确定切换吗？')}
-function warnBeforeUnload(event:BeforeUnloadEvent){if(groupDirty.value||groupBusy.value){event.preventDefault();event.returnValue=''}}
-onBeforeRouteLeave(()=>!groupBusy.value&&mayLeaveGroup())
+function warnBeforeUnload(event:BeforeUnloadEvent){if(groupDirty.value||groupBusy.value||createPending.value){event.preventDefault();event.returnValue=''}}
+onBeforeRouteLeave(()=>!groupBusy.value&&!createPending.value&&mayLeaveGroup())
 function validGroup(g:TrendGroup,id:string):boolean{
  return !!g&&g.id===id&&typeof g.name==='string'&&typeof g.description==='string'&&Number.isSafeInteger(g.version)&&g.version>0&&Array.isArray(g.points)&&g.points.length<=20&&g.points.every(p=>p&&typeof p.id==='string'&&/^[0-9a-f]{32}$/.test(p.id)&&typeof p.code==='string'&&typeof p.name==='string'&&typeof p.type==='string'&&typeof p.archived==='boolean')&&new Set(g.points.map(p=>p.id)).size===g.points.length
 }
@@ -149,7 +151,7 @@ async function selectGroup(id:string){
   const next=await request<TrendGroup>(`/trend-groups/${id}`)
   if(!active)return
   if(!validGroup(next,id))throw Error('趋势组响应无效')
-  group.value=next;selected.value=next.points;temporary.value=false;clearResult()
+  groupWriteUnknown.value=false;group.value=next;selected.value=next.points;temporary.value=false;clearResult()
   void nextTick(()=>chart?.resize())
  }catch(e){if(active)groupError.value=e instanceof Error?e.message:'读取趋势组失败'}
  finally{if(active)groupBusy.value=false}
@@ -157,19 +159,30 @@ async function selectGroup(id:string){
 function startTemporary(){if(busy.value||groupBusy.value||!mayLeaveGroup())return;group.value=null;selected.value=[];temporary.value=true;groupError.value='';clearResult();void nextTick(()=>chart?.resize())}
 function closeTemporary(){if(busy.value||groupBusy.value)return;temporary.value=false;selected.value=[];clearResult()}
 function removeGroup(id:string){if(group.value?.id!==id)return;group.value=null;selected.value=[];temporary.value=false;groupError.value='';clearResult()}
-async function saveGroup(name:string,description:string,points:Point[]){
- const current=group.value;if(!current||busy.value||groupBusy.value)return
- groupBusy.value=true;groupError.value=''
+async function saveGroup(name:string,description:string,points:Point[],fromDialog=false){
+ const current=group.value;if(!current||busy.value||groupBusy.value||createPending.value||groupWriteUnknown.value)return
+ groupBusy.value=true
+ if(fromDialog)editGroupError.value=''
+ else groupError.value=''
  try{
   const updated=await request<TrendGroup>(`/trend-groups/${current.id}`,'PUT',{name,description,pointIds:points.map(p=>p.id),expectedVersion:current.version})
   if(!active)return
-  if(!validGroup(updated,current.id))throw Error('保存响应无效，请重新选择趋势组')
+  if(!validGroup(updated,current.id))throw Error()
   group.value=updated;selected.value=updated.points;groupRefresh.value++;editingGroup.value=false
- }catch(e){if(active)groupError.value=e instanceof Error?e.message:'保存趋势组失败'}
+ }catch(e){if(active){
+  const definitive=e instanceof ApiError&&e.status>=400&&e.status<500&&e.status!==408
+  groupWriteUnknown.value=!definitive
+  const message=definitive ? e.message : '保存结果未知。请重新选择该趋势组核对，不要重复提交。'
+  if(fromDialog)editGroupError.value=message
+  else groupError.value=message
+ }}
  finally{if(active)groupBusy.value=false}
 }
-function openGroupEditor(){if(!group.value||groupDirty.value||busy.value||groupBusy.value)return;groupName.value=group.value.name;groupDescription.value=group.value.description;editingGroup.value=true}
-function saveGroupEditor(){if(!group.value)return;void saveGroup(groupName.value,groupDescription.value,group.value.points)}
+function openGroupEditor(){if(!group.value||groupDirty.value||busy.value||groupBusy.value||createPending.value||groupWriteUnknown.value)return;editGroupError.value='';editingGroup.value=true}
+function closeGroupEditor(){if(!groupBusy.value)editingGroup.value=false}
+function saveGroupEditor({name,description}:{name:string;description:string}){
+ if(group.value&&editingGroup.value)void saveGroup(name,description,group.value.points,true)
+}
 // 初始范围在 setup 内确定（挂载后再改表单会触发一次额外渲染，轻量测试渲染器不支持该场景）。
 setRange(1)
 
@@ -292,7 +305,7 @@ async function exportCSV() {
 
 <template>
   <div class="history-workspace split iot-split">
-    <TrendGroupList v-show="groupsOpen" id="trend-groups" :active-id="group?.id||''" :disabled="busy||groupBusy" :dirty="groupDirty" :refresh-token="groupRefresh" @select="selectGroup" @removed="removeGroup" />
+    <TrendGroupList v-show="groupsOpen" id="trend-groups" :active-id="group?.id||''" :disabled="busy||groupBusy" :dirty="groupDirty" :refresh-token="groupRefresh" @select="selectGroup" @removed="removeGroup" @create-pending="createPending=$event" />
     <button type="button" class="iot-fold" :aria-expanded="groupsOpen" aria-controls="trend-groups" :aria-label="groupsOpen ? '收起趋势组' : '展开趋势组'" @click="groupsOpen = !groupsOpen"></button>
     <div v-if="!group&&!temporary" class="history-empty iot-empty" aria-label="趋势组空状态">
       <p v-if="groupError" class="alert error" role="alert">{{groupError}}</p>
@@ -308,16 +321,16 @@ async function exportCSV() {
       <div class="pane-body history-picker-body">
         <HistoryPointPicker :model-value="selected" :disabled="busy||groupBusy" @update:model-value="onSelect" />
       </div>
-      <div v-if="group" class="pane-foot"><button type="button" class="primary" :disabled="busy||groupBusy||!groupDirty" @click="saveGroup(group.name,group.description,selected)">保存测点</button><span v-if="groupDirty" class="sub"> 有未保存的测点更改</span></div>
+      <div v-if="group" class="pane-foot"><button type="button" class="primary" :disabled="busy||groupBusy||!groupDirty||groupWriteUnknown" @click="saveGroup(group.name,group.description,selected)">保存测点</button><span v-if="groupDirty" class="sub"> 有未保存的测点更改</span></div>
     </aside>
 
     <div class="pane-main history-main">
       <section class="panel history-query">
         <div class="panel-head">
-          <div><h2>{{group?.name||'临时历史查询'}}</h2><p v-if="group?.description" class="sub">{{group.description}}</p></div>
-          <button v-if="group" type="button" class="outline" :disabled="busy||groupBusy||groupDirty" @click="openGroupEditor">编辑趋势组</button><button v-else type="button" class="outline" :disabled="busy||groupBusy" @click="closeTemporary">关闭临时查询</button>
+          <div><h2 ref="groupHeading" tabindex="-1">{{group?.name||'临时历史查询'}}</h2><p v-if="group?.description" class="sub">{{group.description}}</p></div>
+          <button v-if="group" type="button" class="outline" :disabled="busy||groupBusy||groupDirty||groupWriteUnknown" @click="openGroupEditor">编辑趋势组</button><button v-else type="button" class="outline" :disabled="busy||groupBusy" @click="closeTemporary">关闭临时查询</button>
         </div>
-        <p v-if="groupError" class="alert error" role="alert">{{groupError}}</p>
+        <p v-if="groupError || (groupWriteUnknown && !editingGroup)" class="alert error" role="alert">{{groupError || '保存结果未知，请重新选择该趋势组核对。'}}</p>
         <form @submit.prevent="query(false)">
           <div class="history-fields" role="group" aria-label="时间范围">
             <label>开始时间<input v-model="start" type="datetime-local" required></label>
@@ -418,7 +431,9 @@ async function exportCSV() {
       </section>
     </div>
     </div>
-    <div v-if="editingGroup&&group" class="history-modal-backdrop" @click.self="!groupBusy&&(editingGroup=false)"><div class="history-modal" role="dialog" aria-modal="true" aria-labelledby="history-edit-group-title"><header><h2 id="history-edit-group-title">编辑趋势组</h2><button type="button" aria-label="关闭编辑趋势组" :disabled="groupBusy" @click="editingGroup=false">×</button></header><form @submit.prevent="saveGroupEditor"><label>趋势组名称<input v-model="groupName" aria-label="趋势组名称" maxlength="40" required></label><label>描述<textarea v-model="groupDescription" aria-label="趋势组描述" maxlength="400" rows="3"></textarea></label><p v-if="groupError" class="alert error" role="alert">{{groupError}}</p><footer><button type="button" class="outline" :disabled="groupBusy" @click="editingGroup=false">取消</button><button class="primary" :disabled="groupBusy">保存</button></footer></form></div></div>
+    <TrendGroupDialog v-if="editingGroup&&group" title="编辑趋势组" submit-label="保存" :initial-name="group.name"
+      :initial-description="group.description" :return-focus="groupHeading" :busy="groupBusy" :error="editGroupError"
+      :uncertain="groupWriteUnknown" @dismiss="closeGroupEditor" @submit="saveGroupEditor" />
   </div>
 </template>
 
@@ -465,7 +480,6 @@ async function exportCSV() {
 .stats-pane { overflow: auto; }
 .stats-entry + .stats-entry { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--c-line); }
 .events { margin: 6px 0 0; padding-left: 18px; }
-.history-modal-backdrop{position:fixed;inset:0;background:var(--ui-backdrop);z-index:100;display:grid;place-items:center}.history-modal{width:min(500px,calc(100vw - 32px));background:var(--c-panel);padding:16px;box-sizing:border-box;box-shadow:var(--shadow)}.history-modal header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.history-modal h2{margin:0;font-size:18px}.history-modal header button{border:0;background:transparent;font-size:20px}.history-modal form{display:grid;gap:14px}.history-modal label{display:grid;gap:6px}.history-modal input,.history-modal textarea{width:100%;box-sizing:border-box}.history-modal footer{display:flex;justify-content:flex-end;gap:8px}
 @media (max-width: 1100px) {
   .history-session > .history-picker-pane { width: 260px; }
 }

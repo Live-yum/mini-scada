@@ -18,6 +18,7 @@ import RuntimePointDetail from './RuntimePointDetail.vue'
 import RuntimeMultiHistory from './RuntimeMultiHistory.vue'
 import RuntimeActionPopup from './RuntimeActionPopup.vue'
 import WorkbenchFeedback from '../../components/ui/WorkbenchFeedback.vue'
+import AppModal from '../../components/ui/AppModal.vue'
 
 const slug=decodeURIComponent(location.pathname.slice('/view/'.length))
 const authenticated=ref(false), initialized=ref(true), loading=ref(true), loginBusy=ref(false), error=ref(''), scene=shallowRef<unknown>(null), version=ref(''), samples=shallowRef<Record<string,Sample>>({})
@@ -39,6 +40,7 @@ const canLogin=computed(()=>!loginBusy.value&&!!username.value.trim()&&!!passwor
 const selectedPoint=ref<{objectId:string;pointId:string;version:string}|null>(null)
 type Interaction=SceneClickPayload & {navigateTarget:string;version:string}
 const choice=ref<Interaction|null>(null),navigationBusy=ref(false),navigationError=ref('')
+const runtimeRoot=ref<HTMLElement|null>(null)
 let targetVersion='',targetVersionInvalid=false, activeNavigation:Interaction|null=null
 try{targetVersion=expectedNavigationVersion(location.search)}catch{targetVersionInvalid=true}
 let timer: ReturnType<typeof setTimeout> | undefined, disposed=false
@@ -467,6 +469,7 @@ function selectPoint(value:SceneClickPayload){
  }else if(candidate.pointId&&isSelectable(candidate))selectedPoint.value=candidate
 }
 function chooseDetail(){const value=choice.value;choice.value=null;if(value&&isSelectable(value))selectedPoint.value=value}
+function navigateChoice(){const value=choice.value;if(value)void navigate(value)}
 function closeInteractions(){selectedPoint.value=null;choice.value=null;historyObject.value='';popupObject.value='';cancelNavigation();navigationError.value=''}
 function detailExpired(){stopRenewal();closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';initialProjection=null;scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
 function detailInvalidated(){closeInteractions();reads.cancel();void reloadScene('发布版本已变化或测点绑定不可用，正在重新加载')}
@@ -481,7 +484,7 @@ onMounted(()=>{window.addEventListener('hashchange',tokenFragmentChanged);window
 onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(timer);window.removeEventListener('hashchange',tokenFragmentChanged);window.removeEventListener('offline',offline);window.removeEventListener('online',online);window.removeEventListener('focus',revalidate);document.removeEventListener('visibilitychange',revalidate);reads.cancel();authReads.cancel();cancelNavigation()})
 </script>
 <template>
- <main class="runtime" :data-connection="streamState" :data-version="version" :aria-busy="loading">
+ <main ref="runtimeRoot" class="runtime" tabindex="-1" :data-connection="streamState" :data-version="version" :aria-busy="loading">
   <div v-if="loading" class="runtime-state">
    <WorkbenchFeedback class="runtime-status-card" state="loading" title="正在加载画面…" detail="正在核对访问权限。" />
   </div>
@@ -502,10 +505,20 @@ onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(
     <WorkbenchFeedback v-if="!error || streamState==='connecting'" class="runtime-status-card" state="loading" title="正在读取画面…" :detail="error || '正在读取已发布的画面。'" />
     <WorkbenchFeedback v-else class="runtime-status-card" state="error" heading="h1" title="暂时无法显示画面" :detail="error" />
    </div>
-   <div v-if="choice" class="choice-overlay"><section class="choice-dialog" role="dialog" aria-modal="true" aria-label="选择图元操作"><h2>选择图元操作</h2><p>此图元同时关联测点和画面跳转，请选择操作。</p><button type="button" @click="chooseDetail">查看测点详情</button> <button type="button" @click="navigate(choice)">跳转画面</button> <button type="button" @click="choice=null">取消</button></section></div>
+   <AppModal v-if="choice" label="选择图元操作" size="small" :return-focus="runtimeRoot" @dismiss="choice=null">
+    <section class="modal-card runtime-choice">
+     <header><h2>选择图元操作</h2></header>
+     <div class="modal-body">此图元同时关联测点和画面跳转，请选择操作。</div>
+     <footer>
+      <button type="button" class="outline" autofocus @click="choice=null">取消</button>
+      <button type="button" class="outline" @click="chooseDetail">查看测点详情</button>
+      <button type="button" class="primary" @click="navigateChoice">跳转画面</button>
+     </footer>
+    </section>
+   </AppModal>
    <RuntimeActionPopup v-if="popupObject" :key="`popup:${version}:${popupObject}`" :slug="slug" :version="version" :object-id="popupObject" :samples="samples" :subscribed-point-ids="allowedScenePointIDs" @close="popupObject=''" @expired="detailExpired" @invalidated="detailInvalidated" />
    <RuntimeMultiHistory v-if="historyObject" :key="`multi:${version}:${historyObject}`" :slug="slug" :version="version" :object-id="historyObject" @close="historyObject=''" @expired="detailExpired" @invalidated="detailInvalidated" />
-   <RuntimePointDetail v-if="selectedPoint" :key="`${selectedPoint.version}:${selectedPoint.objectId}`" :slug="slug" :version="selectedPoint.version" :object-id="selectedPoint.objectId" :point-id="selectedPoint.pointId" :sample="samples[selectedPoint.pointId]" @close="selectedPoint=null" @expired="detailExpired" @invalidated="detailInvalidated" />
+   <RuntimePointDetail v-if="selectedPoint" :key="`${selectedPoint.version}:${selectedPoint.objectId}`" :slug="slug" :version="selectedPoint.version" :object-id="selectedPoint.objectId" :point-id="selectedPoint.pointId" :sample="samples[selectedPoint.pointId]" :return-focus="runtimeRoot" @close="selectedPoint=null" @expired="detailExpired" @invalidated="detailInvalidated" />
   </template>
   <aside v-if="navigationError || navigationBusy || authenticated && scene && (error || streamNotice || timeZoneError || qualityNotice)" class="runtime-notices" aria-label="画面状态提示">
    <p v-if="authenticated && scene && error" class="runtime-notice error" :data-tone="browserOffline ? 'unavailable' : 'invalid'" role="alert">{{error}}</p>
@@ -530,5 +543,7 @@ onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(
 .login button{min-height:40px}
 .login button:disabled{opacity:1;background:var(--c-panel-2);color:var(--c-muted);border-color:var(--c-line)}
 .runtime-notices{position:absolute;left:8px;bottom:8px;z-index:10;max-width:min(640px,calc(100% - 16px));display:grid;gap:4px;pointer-events:none}
-.choice-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:var(--ui-backdrop)}.choice-dialog{width:min(420px,90vw);background:var(--c-panel);border-radius:8px;padding:20px}.choice-dialog button{padding:6px 10px}
+.runtime-choice footer{flex-wrap:wrap}
+.runtime-choice :is(header,footer){flex:none}
+.runtime-choice :is(header,footer) button{min-block-size:36px}
 </style>

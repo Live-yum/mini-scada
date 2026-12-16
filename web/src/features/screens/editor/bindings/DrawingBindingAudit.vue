@@ -85,9 +85,9 @@ const stateLabel=(value:BindingAuditStatus)=>bindingAuditLabels[value]
 </script>
 
 <template>
- <AppModal v-if="open" label="全图点位绑定" @dismiss="emit('close')">
+ <AppModal v-if="open" label="全图点位绑定" size="large" @dismiss="emit('close')">
   <section class="modal-card audit" aria-label="全图绑定清单">
-   <header><h2>全图点位绑定</h2><button type="button" class="outline" @click="emit('close')">关闭</button></header>
+   <header><h2>全图点位绑定</h2><button type="button" class="outline" autofocus @click="emit('close')">关闭</button></header>
    <p v-if="locateError" class="alert warning" role="alert">{{locateError}}</p>
    <p v-if="pending" class="sub" role="status">存在尚未应用的输入。清单显示已应用内容，完成输入后才能定位。</p>
    <p v-else-if="dirty" class="sub">清单包含未保存的草稿修改。核对不会保存或发布。</p>

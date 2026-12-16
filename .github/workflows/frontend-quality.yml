@@ -104,6 +104,12 @@ jobs:
           e2e/specs/ux-shell-stage1.spec.ts
           e2e/specs/global-point-search.spec.ts
           e2e/specs/ux-core-stage2.spec.ts
+          e2e/specs/ux-modal-stage3.spec.ts
+          e2e/specs/ux-screen-overlays-stage3.spec.ts
+          e2e/specs/channel-template-import-modal.spec.ts
+          e2e/specs/shell-navigation-layout.spec.ts
+          e2e/specs/ux-runtime-dialogs-stage3.spec.ts
+          e2e/specs/trend-group-modal-lifecycle.spec.ts
           e2e/specs/realtime-card-view.spec.ts
           e2e/specs/ux-editor-runtime-stage2.spec.ts
           e2e/specs/ux-runtime-entry-stage2.spec.ts

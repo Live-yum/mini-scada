@@ -100,6 +100,14 @@ const browseEntry = ref<HTMLButtonElement | null>(null)
 const editing = ref('')
 const createOpen = ref(false)
 const importDialog = ref<HTMLDialogElement | null>(null)
+const importEntry = ref<HTMLButtonElement | null>(null)
+const importActivity = ref<'idle' | 'preview' | 'commit'>('idle')
+function closeImportDialog() {
+  if (importActivity.value !== 'commit') importDialog.value?.close()
+}
+function restoreImportFocus() {
+  if (!importDialog.value?.open) importEntry.value?.focus({ preventScroll: true })
+}
 const treeOpen = ref(true), showList = ref(false)
 let savedChannel:ChannelReturn|undefined
 function availableSessionStorage():Storage|undefined{
@@ -759,13 +767,13 @@ onUnmounted(() => {
       </nav>
       <button type="button" class="outline" :aria-pressed="showList && !selectedId" @click="switchAccessView(true)">全部连接</button>
       <div class="page-head-actions">
-        <button type="button" class="outline" @click="importDialog?.showModal()">导入通道</button>
+        <button ref="importEntry" type="button" class="outline" aria-haspopup="dialog" @click="importDialog?.showModal()">导入通道</button>
         <router-link class="link-button" :to="pointImportLink">打开点表导入</router-link>
       </div>
     </div>
-    <dialog ref="importDialog" class="iot-dialog access-import" aria-labelledby="import-title">
-      <header><h2 id="import-title">通道模板导入（Modbus TCP）</h2><button type="button" class="iot-icon" aria-label="关闭导入通道" @click="importDialog?.close()"><Close /></button></header>
-      <ConnectionTemplateImport @committed="loadConnections" />
+    <dialog ref="importDialog" class="iot-dialog access-import" aria-labelledby="import-title" @cancel.prevent="closeImportDialog" @close="restoreImportFocus">
+      <header><h2 id="import-title">通道模板导入（Modbus TCP）</h2><button type="button" class="iot-icon" aria-label="关闭导入通道" :disabled="importActivity === 'commit'" @click="closeImportDialog"><Close /></button></header>
+      <ConnectionTemplateImport @activity="importActivity = $event" @committed="loadConnections" />
     </dialog>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
     <div class="split iot-split access-workspace">
@@ -971,7 +979,7 @@ onUnmounted(() => {
     <OpcuaBrowser v-if="browsing && selected?.protocol==='opcua'" :key="selected.id" :connection-id="selected.id" :connection-name="selected.name" @close="closeBrowse" @created="refreshDetail();loadConnections()" />
     <RecordEditor v-if="editing" :key="editing" kind="connections" :id="editing" @close="editing = ''" @saved="editing = ''; loadConnections(); if (selectedId) refreshDetail()" />
 
-    <AppModal v-if="createOpen" label="新建连接" @dismiss="closeCreate">
+    <AppModal v-if="createOpen" label="新建连接" size="large" @dismiss="closeCreate">
       <div class="modal-card">
         <header><h2>新建连接</h2><button type="button" class="text-button" :disabled="busy" @click="closeCreate">关闭</button></header>
         <div class="modal-body">

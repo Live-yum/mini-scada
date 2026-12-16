@@ -22,7 +22,7 @@ async function submit(){
 }
 </script>
 <template>
- <AppModal label="批量创建模拟点" @dismiss="close">
+ <AppModal label="批量创建模拟点" size="medium" @dismiss="close">
   <form class="modal-card simulation" @submit.prevent="submit">
    <header><h2>批量创建模拟点</h2><button type="button" aria-label="关闭" class="text-button" :disabled="busy" @click="close">×</button></header>
    <div class="fields">
