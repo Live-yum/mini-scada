@@ -152,6 +152,10 @@ func (s *server) runtimeStream(c *gin.Context) {
 	previous := map[string]streamPrev{}
 	var scratch streamScratch
 	wire := runtimeSampleWire{compact: len(ids) > 1000 && c.Query("samples") == runtimeCompactEncoding}
+	var indexed *indexedRuntimeWire
+	if len(ids) > 0 && c.Query("samples") == runtimeIndexedEncoding {
+		indexed = newIndexedRuntimeWire(ids)
+	}
 	var changed []streamItem
 	prepareWrite := func() bool {
 		if now() >= authorizationExpires {
@@ -169,6 +173,11 @@ func (s *server) runtimeStream(c *gin.Context) {
 		return prepareWrite() && conn.WriteJSON(message) == nil
 	}
 	sendSamples := func(message gin.H, items []streamItem) bool {
+		if indexed != nil {
+			message["samples"] = indexed.project(items, message["op"] == "snapshot")
+			message["sampleEncoding"] = runtimeIndexedEncoding
+			return send(message)
+		}
 		message["samples"] = wire.project(items)
 		if wire.compact {
 			message["sampleEncoding"] = runtimeCompactEncoding

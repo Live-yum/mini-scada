@@ -37,7 +37,8 @@ function scalar(value: unknown): value is string | number | boolean { return typ
 // 用精确订阅校验快照、HTTP 轮询与增量帧：完整结果中缺失的测点记为 unknown；
 // 非法或重复的测点 ID 直接拒绝整个结果，而不是意外沿用上一个正常样本。
 export const RUNTIME_COMPACT_ENCODING='compact-v1' as const
-export type RuntimeSampleEncoding=typeof RUNTIME_COMPACT_ENCODING
+export const RUNTIME_INDEXED_ENCODING='indexed-v1' as const
+export type RuntimeSampleEncoding=typeof RUNTIME_COMPACT_ENCODING|typeof RUNTIME_INDEXED_ENCODING
 const STANDARD_REALTIME_POINT_LIMIT=1000
 export function normalizeRealtimeSamples(items: unknown, pointIDs: string[], complete = true): Record<string, Sample> {
   return createRealtimeSampleNormalizer(pointIDs,STANDARD_REALTIME_POINT_LIMIT)(items,complete)
@@ -49,7 +50,10 @@ export function createRealtimeSampleNormalizer(pointIDs: readonly string[], limi
   if(!Array.isArray(pointIDs)||!Number.isSafeInteger(limit)||limit<0||pointIDs.length>limit)throw Error('实时数据格式无效')
   const allowed=new Set(pointIDs)
   if(allowed.size!==pointIDs.length||pointIDs.some(id=>typeof id!=='string'||!id))throw Error('实时订阅无效')
-  return (items:unknown,complete=true,encoding?:RuntimeSampleEncoding)=>normalizeSampleFrame(items,allowed,complete,encoding)
+  let indexedScope: string[]|undefined
+  return (items:unknown,complete=true,encoding?:RuntimeSampleEncoding)=>encoding===RUNTIME_INDEXED_ENCODING
+    ? normalizeIndexedSampleFrame(items,indexedScope??=Array.from(allowed).sort(),allowed,complete)
+    : normalizeSampleFrame(items,allowed,complete,encoding)
 }
 function normalizeSampleFrame(items: unknown, allowed:ReadonlySet<string>,complete:boolean,encoding?:RuntimeSampleEncoding):Record<string,Sample>{
   if (!Array.isArray(items)||items.length>allowed.size)throw Error('实时数据格式无效')
@@ -69,26 +73,93 @@ function normalizeSampleFrame(items: unknown, allowed:ReadonlySet<string>,comple
       source=sample.source;reportedQuality=sample.rawQuality;lastGood=sample.lastGoodTime
     }
     if(typeof pointId!=='string'||!allowed.has(pointId)||Object.hasOwn(output,pointId))throw Error('实时数据测点不匹配')
-    let quality = typeof rawState==='string'&&qualities.has(rawState)?rawState:'unknown'
-    // Good and uncertain require both a scalar and a validated receive time.
-    let value:Sample['value']=null
     const receivedTime=validTime(received)?received:undefined
-    const lastGoodTime=lastGood===receivedTime?receivedTime:validTime(lastGood)?lastGood:undefined
-    let rawQuality=typeof reportedQuality==='string'?reportedQuality:undefined
-    if(quality==='good'||quality==='uncertain'){
-      if(scalar(incoming)&&receivedTime)value=incoming
-      else{
-        quality='unknown'
-        if(!receivedTime)rawQuality='invalid_received_time'
-      }
-    }
-    const normalized:Sample={pointId,quality,value}
-    if(typeof source==='string')normalized.source=source
-    if(receivedTime)normalized.receivedTime=receivedTime
-    if(lastGoodTime)normalized.lastGoodTime=lastGoodTime
-    if(rawQuality!==undefined)normalized.rawQuality=rawQuality
-    output[pointId]=normalized
+    output[pointId]=projectRealtimeSample(pointId,incoming,rawState,receivedTime,lastGood,source,reportedQuality)
   }
   if (complete) for (const id of allowed) if (!Object.hasOwn(output, id)) output[id] = { pointId: id, value: null, quality: 'unknown' }
+  return output
+}
+
+// The legacy and indexed routes share the same value/quality policy. The latter
+// only bypasses RFC3339 parsing for a range-checked canonical UTC receipt.
+function projectRealtimeSample(pointId:string,incoming:unknown,rawState:unknown,receivedTime:string|undefined,lastGood:unknown,source:unknown,reportedQuality:unknown):Sample{
+  let quality = typeof rawState==='string'&&qualities.has(rawState)?rawState:'unknown'
+  let value:Sample['value']=null
+  const lastGoodTime=lastGood===receivedTime?receivedTime:validTime(lastGood)?lastGood:undefined
+  let rawQuality=typeof reportedQuality==='string'?reportedQuality:undefined
+  if(quality==='good'||quality==='uncertain'){
+    if(scalar(incoming)&&receivedTime)value=incoming
+    else{
+      quality='unknown'
+      if(!receivedTime)rawQuality='invalid_received_time'
+    }
+  }
+  const normalized:Sample={pointId,quality,value}
+  if(typeof source==='string')normalized.source=source
+  if(receivedTime)normalized.receivedTime=receivedTime
+  if(lastGoodTime)normalized.lastGoodTime=lastGoodTime
+  if(rawQuality!==undefined)normalized.rawQuality=rawQuality
+  return normalized
+}
+
+const minUnixSecond=-62135596800 // 0001-01-01 (the existing positive-year validation)
+const maxUnixSecond=253402300799 // 9999-12-31
+const nsPerSecond=1_000_000_000
+const maxDelta=86_401 * nsPerSecond
+const numericFrameError=()=>Error('实时索引样本格式无效')
+const int=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)
+function boundedArray(x:unknown,n:number):x is unknown[]{return Array.isArray(x)&&x.length<=n}
+type TimeOverride={i:number;t:string|null}
+
+function checkOverrides(raw:unknown,n:number,nullable:boolean):TimeOverride[]{
+  if(raw===undefined)return []
+  if(!boundedArray(raw,n))throw numericFrameError()
+  let previous=-1
+  for(const row of raw){
+    if(!row||typeof row!=='object'||Array.isArray(row))throw numericFrameError()
+    const {i,t}=row as {i?:unknown;t?:unknown}
+    if(!int(i)||i<=previous||i>=n||(!nullable||t!==null)&&!validTime(t))throw numericFrameError()
+    previous=i
+  }
+  return raw as TimeOverride[]
+}
+
+function normalizeIndexedSampleFrame(raw:unknown,ids:readonly string[],allowed:ReadonlySet<string>,complete:boolean):Record<string,Sample>{
+  if(!Array.isArray(raw)||raw.length!==1||!raw[0]||typeof raw[0]!=='object'||Array.isArray(raw[0]))throw numericFrameError()
+  const {b,r,i,v,t,a,m,l,o,s}=raw[0] as Record<string,unknown>
+  if(!int(b)||b<minUnixSecond||b>maxUnixSecond||!boundedArray(i,ids.length)||!boundedArray(v,i.length)||
+    v.length!==i.length||!boundedArray(t,i.length)||t.length!==i.length||!boundedArray(m,i.length))throw numericFrameError()
+  if(complete){
+    if(!boundedArray(r,ids.length)||r.length!==ids.length||ids.some((id,k)=>id!==r[k]))throw numericFrameError()
+  }else if(r!==undefined)throw numericFrameError()
+  if(i.length&&m.length===0||a!==undefined&&(!boundedArray(a,i.length)||a.length!==i.length)||a===undefined&&m.length>1)throw numericFrameError()
+  for(const row of m)if(!Array.isArray(row)||row.length!==4||row.some(field=>typeof field!=='string'))throw numericFrameError()
+  const last=checkOverrides(l,i.length,true)
+  // The rest of the app presently doesn't show source time. Still enforce
+  // the field's shape and scope instead of granting malformed rows a seq.
+  checkOverrides(s,i.length,false)
+  if(o!==undefined&&!boundedArray(o,ids.length-i.length))throw numericFrameError()
+  const output=o===undefined?Object.create(null) as Record<string,Sample>:normalizeSampleFrame(o,allowed,false)
+  let previous=-1,lastSlot=0,lastSecond=Number.NaN,prefix=''
+  for(let k=0;k<i.length;k++){
+    const slot=i[k],ns=t[k],tag=Array.isArray(a)?a[k]:0
+    if(!int(slot)||slot<=previous||slot>=ids.length||!int(ns)||ns< -maxDelta||ns>=maxDelta||
+      !int(tag)||tag<0||tag>=m.length)throw numericFrameError()
+    previous=slot
+    const pointId=ids[slot]
+    if(o!==undefined&&Object.hasOwn(output,pointId))throw numericFrameError()
+    const secOffset=Math.floor(ns/nsPerSecond),sec=b+secOffset,nanos=ns-secOffset*nsPerSecond
+    if(sec!==lastSecond){
+      if(sec<minUnixSecond||sec>maxUnixSecond)throw numericFrameError()
+      prefix=new Date(sec*1000).toISOString().slice(0,19)
+      lastSecond=sec
+    }
+    // Match Go's RFC3339Nano (drop trailing zeroes, not leading ones).
+    const receivedTime=nanos===0?prefix+'Z':prefix+'.'+String(nanos+nsPerSecond).slice(1).replace(/0+$/,'')+'Z'
+    const lg=last[lastSlot]?.i===k?last[lastSlot++].t:receivedTime
+    const [quality,source,rawQuality]=(m[tag] as [string,string,string,string])
+    output[pointId]=projectRealtimeSample(pointId,v[k],quality,receivedTime,lg,source,rawQuality||undefined)
+  }
+  if(complete)for(const id of ids)if(!Object.hasOwn(output,id))output[id]={pointId:id,value:null,quality:'unknown'}
   return output
 }

@@ -1,6 +1,7 @@
 // One compiled color plan for both the property inspector and the runtime.
 // Legacy two-color boolean bindings retain their no-override behavior on bad
 // quality. Explicit unknown colors always win over good colors in the chain.
+import {bridgeColorRead} from '../../../local-diagnostics/cohortBridge'
 import {compareNumericValue,isComparisonOperator} from './visibilityBinding'
 
 type SceneRecord = Record<string, unknown>
@@ -72,6 +73,7 @@ export function evaluateColorBinding(plan: ColorPlan, samples: SceneSamples): Co
  if (plan.kind === 'invalid') return {color:null, issue:'存在未支持的颜色绑定'}
  const sample = Object.hasOwn(samples, plan.id) ? samples[plan.id] : undefined
  if (plan.kind === 'range') {
+  bridgeColorRead(plan.id,sample)
   if (!sample || sample.quality !== 'good') return {color:plan.unknownColor, issue:'颜色质量不可靠', unknown:true}
   const numeric = sample.value
   if (typeof numeric !== 'number' || !Number.isFinite(numeric)) return {color:plan.unknownColor, issue:'颜色绑定要求数值', unknown:true}

@@ -16,7 +16,8 @@
 // 本模块不发起 HTTP：页面负责有界 HTTP 轮询兜底，只通过注入的 probe（一次有界 GET）在重试前
 // 判断套接字关闭原因（401/403 会话被撤销，409 画面被重新发布）。
 
-import { RUNTIME_COMPACT_ENCODING, type RuntimeSampleEncoding } from '../../shared/realtime/realtimeQuality'
+import {bridgeConfirm} from '../../local-diagnostics/cohortBridge'
+import { RUNTIME_COMPACT_ENCODING, RUNTIME_INDEXED_ENCODING, type RuntimeSampleEncoding } from '../../shared/realtime/realtimeQuality'
 
 export const RUNTIME_STREAM_BACKOFF_MS: readonly number[] = Object.freeze([1000, 2000, 5000, 10000, 15000])
 export const RUNTIME_STREAM_PING_MS = 10000
@@ -47,6 +48,7 @@ export interface RuntimeStreamClientOptions {
   location?: { protocol?: string; host?: string }
   WebSocket?: unknown
   acceptCompactSamples?:boolean
+  acceptIndexedSamples?:boolean
   setTimeout?: (fn: () => void, ms: number) => unknown
   clearTimeout?: (id: unknown) => void
   now?: () => number
@@ -118,18 +120,19 @@ function validDataVersion(value: unknown): value is string | undefined {
 }
 
 // 输入无法组成合法的同源流地址时返回空串；调用方必须视为“推送不可用”并降级。
-export function runtimeStreamURL(location: { protocol?: string; host?: string } | undefined, slug: string, version: string, compact=false): string {
+export function runtimeStreamURL(location: { protocol?: string; host?: string } | undefined, slug: string, version: string, compact=false,indexed=false): string {
   if (!location || typeof location.host !== 'string' || !location.host) return ''
   if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) return ''
   if (typeof version !== 'string' || !/^[0-9a-f]{32}$/.test(version)) return ''
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  return scheme + '://' + location.host + '/api/v1/runtime/' + encodeURIComponent(slug) + '/stream?version=' + version + (compact?'&samples='+RUNTIME_COMPACT_ENCODING:'')
+  return scheme + '://' + location.host + '/api/v1/runtime/' + encodeURIComponent(slug) + '/stream?version=' + version + (indexed?'&samples='+RUNTIME_INDEXED_ENCODING:compact?'&samples='+RUNTIME_COMPACT_ENCODING:'')
 }
 
 export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): RuntimeStreamClient {
   const {
     slug = '',
     acceptCompactSamples=false,
+    acceptIndexedSamples=false,
     location = typeof globalThis === 'object' ? globalThis.location : undefined,
     WebSocket: WebSocketImpl = typeof globalThis === 'object' ? globalThis.WebSocket : undefined,
     setTimeout: schedule = typeof globalThis === 'object' ? globalThis.setTimeout : undefined,
@@ -307,7 +310,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
 
   function openSocket(): void {
     if (stopped || terminal) return
-    const url=runtimeStreamURL(location,slug,version,acceptCompactSamples)
+    const url=runtimeStreamURL(location,slug,version,acceptCompactSamples,acceptIndexedSamples)
     if (!url) {
       terminal = true
       setState('degraded', { reason: '当前环境无法建立实时推送连接' })
@@ -359,7 +362,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
   }
 
   function validEncoding(encoding:unknown):encoding is RuntimeSampleEncoding|undefined{
-    return encoding===undefined||(acceptCompactSamples&&encoding===RUNTIME_COMPACT_ENCODING)
+    return encoding===undefined||(acceptCompactSamples&&encoding===RUNTIME_COMPACT_ENCODING)||(acceptIndexedSamples&&encoding===RUNTIME_INDEXED_ENCODING)
   }
   function applySnapshot(message: StreamMessage): void {
     if (!Array.isArray(message.samples) || !validEncoding(message.sampleEncoding) || !safeInteger(message.seq) || message.seq < 1 ||
@@ -391,6 +394,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     streamId = message.streamId
     activeEncoding=message.sampleEncoding
     watermark = nextWatermark
+    bridgeConfirm(streamId,lastSeq)
     everLive = true
     connectFailures = 0
     attempt = 0
@@ -422,6 +426,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     lastMessageAt = now()
     lastSeq = seq
     watermark = nextWatermark
+    bridgeConfirm(streamId,lastSeq)
   }
 
   function handleMessage(raw: unknown): void {

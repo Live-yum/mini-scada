@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
+import {bridgeRoot} from '../../../local-diagnostics/cohortBridge'
 import {createSceneAnimations} from './sceneAnimations'
 import {createSceneMotionPolicy} from './sceneMotionPolicy'
 import {createSceneSpin} from './sceneSpin'
@@ -85,13 +86,14 @@ let windowKey=''
 let baseScale=1, lastScale=0, lastWidth=0, lastHeight=0, lastDpr=0, lastBackground=''
 let lastScope=''
 let vectorBatch:RuntimeVectorBatch|null=null
+let cohortRoot:ReturnType<typeof bridgeRoot>|undefined
 let nativeGroup:InstanceType<typeof import('leafer-ui')['Group']>|null=null
 function resetImages(){
  const scope=JSON.stringify([props.assetScope?.kind,props.assetScope?.key,props.assetScope?.version])
  if(scope!==lastScope){
   lastScope=scope
   animations.stop();spin.stop()
-  cancelInteractions();leafer?.destroy()
+  cancelInteractions();cohortRoot?.dispose();leafer?.destroy()
   leafer=undefined;nativeGroup=null;vectorBatch=null
   mountedSlots=null;windowKey=''
   lastModel=undefined
@@ -142,9 +144,10 @@ function render(){
   const recreate=!leafer||vectorBatch!==nextBatch||(resized&&typeof leafer.resize!=='function')
   if(recreate){
    spin.stop()
-   cancelInteractions();leafer?.destroy()
+   cancelInteractions();cohortRoot?.dispose();leafer?.destroy()
    state=createSceneState(interactionAllowed)
    leafer=new leaferEngine.Leafer({view:raster.value,width:actualWidth,height:actualHeight,pixelRatio:dpr,fill,pointer:{snap:false},hittable:!!props.interactive})
+   cohortRoot=bridgeRoot(leafer as unknown as Parameters<typeof bridgeRoot>[0],leaferEngine.RenderEvent.START,leaferEngine.RenderEvent.END)
    baseScale=scale
    vectorBatch=nextBatch;nativeGroup=null
    if(vectorBatch){
@@ -240,12 +243,13 @@ function render(){
   const patchIds=patch?.objectIds??null
   animations.sync(state,drawn,patchIds)
   spin.sync(state.spin,patchIds)
+  if(props.assetScope?.kind==='runtime')cohortRoot?.commit(model,state.nodes,{scale,x:leafer.x,y:leafer.y,dpr,width:actualWidth,height:actualHeight})
   if(!recreate&&redraw)leafer.forceRender?.(undefined,true)
   error.value=''
   lastModel=model;lastImages=imageURLs;patchQueue.reset(model)
  }catch{
   // 异常路径先停止动画再销毁，避免计时器继续操作已销毁的节点。
-  animations.stop();spin.stop();cancelInteractions();leafer?.destroy();leafer=undefined;nativeGroup=null;vectorBatch=null;state=createSceneState(interactionAllowed);lastModel=undefined;patchQueue.reset();error.value='画布渲染失败或超过浏览器画布资源上限，请检查画面配置。'
+  animations.stop();spin.stop();cancelInteractions();cohortRoot?.dispose();leafer?.destroy();leafer=undefined;nativeGroup=null;vectorBatch=null;state=createSceneState(interactionAllowed);lastModel=undefined;patchQueue.reset();error.value='画布渲染失败或超过浏览器画布资源上限，请检查画面配置。'
  }
 }
 function schedule(){if(disposed||raf)return;raf=requestAnimationFrame(()=>{raf=0;render()})}
@@ -282,7 +286,7 @@ onMounted(async()=>{
  try{resetImages();engine=await import('leafer-ui');if(disposed)return;render();if(host.value?.parentElement&&typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(schedule);observer.observe(host.value.parentElement)}window.addEventListener('resize',schedule)}
  catch{error.value='Leafer 图形引擎加载失败。'}
 })
-onBeforeUnmount(()=>{disposed=true;stopWatchingFonts?.();animations.stop();spin.stop();assets.clear();if(raf)cancelAnimationFrame(raf);observer?.disconnect();patchQueue.reset();window.removeEventListener('resize',schedule);cancelInteractions();leafer?.destroy()})
+onBeforeUnmount(()=>{disposed=true;stopWatchingFonts?.();animations.stop();spin.stop();assets.clear();if(raf)cancelAnimationFrame(raf);observer?.disconnect();patchQueue.reset();window.removeEventListener('resize',schedule);cancelInteractions();cohortRoot?.dispose();leafer?.destroy()})
 </script>
 <template>
  <div class="scene-wrap" @scroll.passive="onScroll" :class="{'scene-viewport':!!viewport}" :style="viewport?{overflow:viewport.overflow,background:assetScope?.kind==='runtime'||model.background==='none'?'transparent':model.background}:undefined">

@@ -14,6 +14,7 @@ import { applyServerTimeZone, loadConfiguredTimeZone, reportTimeZoneUnavailable,
 import type {Sample} from '../../shared/api/client'
 import type {SceneClickPayload} from '../../shared/scene/renderer/sceneCanvas'
 import RuntimeScene from './RuntimeScene.vue'
+import {bridgeAccept,bridgeBuild,bridgeInvalidate,bridgeIndexedRequested} from '../../local-diagnostics/cohortBridge'
 import RuntimePointDetail from './RuntimePointDetail.vue'
 import RuntimeMultiHistory from './RuntimeMultiHistory.vue'
 import RuntimeActionPopup from './RuntimeActionPopup.vue'
@@ -25,6 +26,7 @@ const sampleFrames=createRuntimeSampleFrames<Sample>(latest=>{
  if(!disposed)samples.value={...samples.value,...latest}
 },scheduleRuntimeSampleFrame)
 function invalidateStreamProjection(){
+ bridgeInvalidate()
  // Keep metadata from accepted pending values, but never expose them as live
  // after a transport fault. An older scheduled flush may no longer commit.
  const pending=sampleFrames.take()
@@ -168,6 +170,7 @@ function tokenFragmentChanged(){
  void boot()
 }
 function stopStream(){
+ bridgeInvalidate()
  streamGeneration++
  sampleFrames.discard()
  if(streamProbeController){streamProbeController.abort();streamProbeController=undefined}
@@ -235,7 +238,9 @@ function handleStreamInvalid(reason:string){
 function applyStreamSamples(items:unknown[], meta:RuntimeStreamSamplesMeta){
  if(disposed)return
  try{
+  const callbackAt=performance.timeOrigin+performance.now()
   const next=normalizeSceneSamples(items,meta.kind==='snapshot',meta.sampleEncoding)
+  bridgeAccept(next,streamGeneration,version.value,meta,callbackAt)
   // Protocol callback must throw immediately for a rejected frame. Never
   // postpone validation or rely on a rendered snapshot to advance sequence.
   if(meta.kind==='snapshot'){
@@ -263,6 +268,7 @@ function startStream(){
  const active=()=>!disposed&&generation===streamGeneration
  const client=createRuntimeStreamClient({
   slug,
+  acceptIndexedSamples:bridgeIndexedRequested(),
   acceptCompactSamples:denseRuntimeScope(),
   location:{protocol:location.protocol,host:location.host},
   WebSocket:(globalThis as unknown as {WebSocket?:unknown}).WebSocket,
@@ -391,6 +397,7 @@ function revalidate(){
 // 样本变更由构建器根据其真实缓存基线推导，避免组件再扫描一次前后快照。
 let modelScene:unknown=null
 let modelSamples:Record<string,Sample>|null=null
+let cohortPrevious:SceneModel|null=null
 const sceneModel=computed<SceneModel|null>(()=>{
  const nextScene=scene.value,nextSamples=samples.value
  const seed=initialProjection
@@ -401,7 +408,8 @@ const sceneModel=computed<SceneModel|null>(()=>{
   if(seed.samples===nextSamples)return seed.model
  }
  const changed=modelScene===nextScene&&modelSamples!==null&&modelSamples!==nextSamples?COMPARE_RUNTIME_SAMPLES:undefined
- const next=buildSceneModel(nextScene,nextSamples,true,changed)
+ const next=bridgeBuild(()=>buildSceneModel(nextScene,nextSamples,true,changed),nextSamples,cohortPrevious)
+ cohortPrevious=next
  modelScene=nextScene
  modelSamples=nextSamples
  return next

@@ -1,0 +1,93 @@
+name: Indexed large view comparison - synthetic only
+on:
+  push:
+    branches: ["verify/indexed-view-synthetic"]
+    paths: [".github/workflows/verify-indexed-view-synthetic.yml"]
+permissions:
+  contents: read
+jobs:
+  visible-cohorts:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shapes: [50000, 100000]
+    timeout-minutes: 28
+    env:
+      SHAPES: ${{ matrix.shapes }}
+      GOTOOLCHAIN: local
+      GOTELEMETRY: "off"
+      CGO_ENABLED: "0"
+      GOMAXPROCS: "3"
+      GOMEMLIMIT: 768MiB
+      TZ: UTC
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.5
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - name: Prepare the pinned tools, browser and modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 4cb44e2c4827b2bf3250e75acbba1705ccf641ee
+          go mod download
+          go mod verify
+          npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund
+          cd web
+          npm ci
+          node node_modules/@playwright/test/cli.js install --with-deps chromium
+          node -e 'const b=require("playwright-core/browsers.json");const c=b.browsers.find(x=>x.name==="chromium-headless-shell"); console.log("bundled Chromium headless shell",c.browserVersion)'
+          grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+          grep -m1 'model name' /proc/cpuinfo
+          printf 'visible CPUs=%s\n' "$(nproc)"
+      - name: Build one full frontend and server for both protocol arms
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd web; VITE_SCADA_LOCAL_PIXEL_COHORT=1 NODE_OPTIONS=--max-old-space-size=4096 npm run build:prod)
+          GOPROXY=off GOSUMDB=off go test -p 2 ./internal/transport -run '^TestIndexedRuntimeDisplayKeepsOldClientAndSlowReaderSemantics$' -count=1
+          (cd web; npm test -- tests/runtimeIndexedSamples.test.mjs tests/realtimeQuality.test.mjs)
+          GOPROXY=off GOSUMDB=off go build -p 2 -trimpath -buildvcs=false -o "$RUNNER_TEMP/indexed-candidate-server" ./cmd/server
+          sha256sum "$RUNNER_TEMP/indexed-candidate-server" web/package-lock.json
+      - name: Compare synthetic authorized loopback views on one runner
+        shell: bash
+        run: |
+          set -uo pipefail
+          export SCADA_VERIFICATION_BINARY="$RUNNER_TEMP/indexed-candidate-server" SCADA_LOCAL_PIXEL_COHORT=1
+          export SCADA_LOCAL_COHORT_SIZE="$SHAPES"
+          mkdir -m 700 "$RUNNER_TEMP/indexed-results"
+          proof="$RUNNER_TEMP/indexed-results"
+          printf 'scope: no outside service; full published view; primary window 60s, 10s observation tail; configured 250ms cadence\n'
+          fail=0
+          for round in first reversed; do
+            case "$round" in
+              first) export SCADA_LOCAL_COHORT_MODES='compact-pixels,indexed-pixels';;
+              reversed) export SCADA_LOCAL_COHORT_MODES='indexed-pixels,compact-pixels,indexed-off';;
+            esac
+            export SCADA_LOCAL_COHORT_OUTPUT="$proof/$round"
+            rc=0
+            (
+              cd web
+              timeout --signal=TERM --kill-after=15s 500s node node_modules/@playwright/test/cli.js test \
+                -c e2e/playwright.config.ts --project=chromium --workers=1 --trace=off --output="$proof/browser" \
+                e2e/specs/runtime-pixel-cohort.local.spec.ts
+            ) >"$proof/$round.log" 2>&1 || rc=$?
+            printf 'round=%s browser_exit=%s\n' "$round" "$rc"
+            grep -E '^\[pixel-(capacity-window|capacity-stage|cohort-stage)\] [a-zA-Z0-9 -]{1,96}$' "$proof/$round.log" || :
+            routes=("$proof/$round"-[0-9].json)
+            if [[ -f "${routes[0]}" ]]; then
+              python3 tools/acceptance/analyze_indexed_synthetic.py "${routes[@]}" || fail=1
+            else
+              echo 'No valid timed window produced.'
+            fi
+            if ((rc!=0));then fail=1;fi
+          done
+          exit "$fail"
