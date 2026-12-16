@@ -4,7 +4,7 @@ import { boundedRuntimeJSON, createRuntimeRequestGate } from './runtimeRequests'
 import { createRuntimeStreamClient } from './runtimeStreamClient'
 import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
 import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
-import { createRealtimeSampleNormalizer, markRealtimeUnavailable } from '../../shared/realtime/realtimeQuality'
+import { createRealtimeSampleNormalizer, markRealtimeUnavailable, type RuntimeSampleEncoding } from '../../shared/realtime/realtimeQuality'
 import { PUBLISHED_SCENE_POINT_LIMIT, SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
 import { lockPublishedObjectList } from '../../shared/scene/model/compileScene'
 import { buildSceneModel, COMPARE_RUNTIME_SAMPLES } from '../../shared/scene/model/sceneModel'
@@ -86,8 +86,8 @@ const allowedScenePointIDs=computed(()=>scenePointIDs(scene.value))
 const denseRuntimeScope=()=>!!scene.value&&allowedScenePointIDs.value.length>1000
 const validateSceneSamples=computed(()=>createRealtimeSampleNormalizer(allowedScenePointIDs.value,PUBLISHED_SCENE_POINT_LIMIT))
 // Both transports share subscription and receipt-time validation.
-function normalizeSceneSamples(items:unknown, complete:boolean){
- return validateSceneSamples.value(items,complete)
+function normalizeSceneSamples(items:unknown, complete:boolean,encoding?:RuntimeSampleEncoding){
+ return validateSceneSamples.value(items,complete,encoding)
 }
 async function fetchScene(operation:Operation) {
  const {response:res,data}=await timelyJSON(`/api/v1/runtime/${encodeURIComponent(slug)}/scene`,{cache:'no-store'},operation.signal)
@@ -234,7 +234,7 @@ function handleStreamInvalid(reason:string){
 function applyStreamSamples(items:unknown[], meta:RuntimeStreamSamplesMeta){
  if(disposed)return
  try{
-  const next=normalizeSceneSamples(items,meta.kind==='snapshot')
+  const next=normalizeSceneSamples(items,meta.kind==='snapshot',meta.sampleEncoding)
   // Protocol callback must throw immediately for a rejected frame. Never
   // postpone validation or rely on a rendered snapshot to advance sequence.
   if(meta.kind==='snapshot'){
@@ -262,6 +262,7 @@ function startStream(){
  const active=()=>!disposed&&generation===streamGeneration
  const client=createRuntimeStreamClient({
   slug,
+  acceptCompactSamples:denseRuntimeScope(),
   location:{protocol:location.protocol,host:location.host},
   WebSocket:(globalThis as unknown as {WebSocket?:unknown}).WebSocket,
   probe:version=>active()?probeStreamSession(version):Promise.resolve({status:0}),

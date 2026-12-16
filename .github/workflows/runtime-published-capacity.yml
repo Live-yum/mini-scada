@@ -80,13 +80,27 @@ jobs:
           export SCADA_BASELINE_EVIDENCE="$RUNNER_TEMP/published-high-points.jsonl"
           export SCADA_BASELINE_REVISION="$(git rev-parse HEAD)"
           npm run e2e -- --project=chromium e2e/specs/runtime-engineering-baseline.spec.ts
+          SCADA_BASELINE_RUNTIME_WIRE=legacy SCADA_BASELINE_EVIDENCE="$RUNNER_TEMP/published-high-points-legacy.jsonl" \
+            npm run e2e -- --project=chromium e2e/specs/runtime-engineering-baseline.spec.ts
           python3 - <<'PY'
           import json, os
           from pathlib import Path
-          rows = [json.loads(s) for s in Path(os.environ['SCADA_BASELINE_EVIDENCE']).read_text().splitlines()]
+          proof = Path(os.environ['SCADA_BASELINE_EVIDENCE'])
+          rows = [json.loads(s) for s in proof.read_text().splitlines()]
+          reference = [json.loads(s) for s in proof.with_name('published-high-points-legacy.jsonl').read_text().splitlines()]
           assert {r["tag"]: r["boundaryCoverage"] for r in rows} == {"50000x10000x250":10000,"100000x20000x250":20000}
-          assert len(rows)==2
-          assert all(r["revision"]==os.environ["SCADA_BASELINE_REVISION"] and r["requestBytes"]<=32*1024*1024 for r in rows)
+          assert len(rows)==len(reference)==2
+          keyed = {r['tag']: r for r in reference}
+          for r in rows:
+              old = keyed[r['tag']]
+              assert r['boundaryCoverage'] == old['boundaryCoverage']
+              assert r['details']['fixtureSHA256'] == old['details']['fixtureSHA256']
+              for measured, mode in [(r, 'compact-v1'), (old, 'objects')]:
+                  assert measured['revision'] == os.environ['SCADA_BASELINE_REVISION']
+                  assert measured['requestBytes'] <= 32*1024*1024
+                  assert not any((measured['invalidClockSamples'], measured['details']['pageErrors'], measured['details']['failedRequests']))
+                  assert measured['sampleCount'] == len(measured['details']['observations']) == 10
+                  assert measured['details']['wireFrames'] and all(f['mode']==mode for f in measured['details']['wireFrames'])
           PY
       - name: Save only synthetic measurements
         if: always()
@@ -95,6 +109,7 @@ jobs:
           name: published-capacity-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/published-capacity.jsonl
-            ${{ runner.temp }}/published-high-points.jsonl
+            ${{ runner.temp }}/published-high-points.jsonl*
+            ${{ runner.temp }}/published-high-points-legacy.jsonl*
           if-no-files-found: warn
           retention-days: 7
