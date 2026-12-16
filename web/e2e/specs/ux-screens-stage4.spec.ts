@@ -72,12 +72,19 @@ test('窄屏目录→移动只关最内层，挂起或版本冲突不重复写',
 test('同一导入页 A→B→C：读旧请求或失败时没有旧批次写入口', async ({ page }) => {
   const rt = await authenticated(page)
   const a = 'a1'.repeat(16), b = 'b2'.repeat(16), c = 'c3'.repeat(16), missing = 'd4'.repeat(16)
-  const delayed = latch(), staleFinished = latch(), heldWrite = latch()
-  let bStarted = false, writeStarted = false
+  const delayed = latch(), staleFinished = latch(), heldWrite = latch(), heldCatalog = latch()
+  let bStarted = false, writeStarted = false, catalogStarted = false, catalogReleased = false
   const items = [a, b, c, missing].map(id => ({ id, kind: 'zip', createdMs: 1, status: 'staged', version: 1 }))
   const writes: string[] = []
   page.on('request', req => {
     if (req.method() !== 'GET' && new URL(req.url()).pathname.startsWith('/api/v1/imports')) writes.push(req.method())
+  })
+  await page.route(url => url.pathname === '/api/v1/screens', async route => {
+    if (route.request().method() !== 'GET' || catalogStarted) return route.fallback()
+    catalogStarted = true
+    await heldCatalog.pause
+    catalogReleased = true
+    await route.continue()
   })
   await page.route(url => url.pathname === '/api/v1/imports', route => route.fulfill({ json: { data: { items } } }))
   await page.route('**/api/v1/imports/' + c + '/cancel', async route => {
@@ -95,11 +102,20 @@ test('同一导入页 A→B→C：读旧请求或失败时没有旧批次写入�
     }] } } }).catch(() => {}) // Superseded read can already be aborted.
     if(id===b)staleFinished.release()
   })
-  await page.goto(rt.baseURL + '/#/imports/' + a)
   const stage = page.getByRole('region', { name: '暂存预览' })
   const switchBatch = (id: string) => page.getByRole('region', { name: '暂存批次' }).getByRole('button', { name: new RegExp(id.slice(0, 8)) })
   const commit = page.getByRole('button', { name: '确认创建草稿（整批）' })
-  await expect(stage).toContainText(a.slice(0, 8))
+  try {
+    await page.goto(rt.baseURL + '/#/imports')
+    await expect(page.getByRole('heading', { name: '导入任务', exact: true })).toBeVisible()
+    await expect.poll(() => catalogStarted).toBe(true)
+    await page.evaluate(id => { location.hash = '/imports/' + id }, a)
+    await expect.poll(() => new URL(page.url()).hash).toBe('#/imports/' + a)
+    await expect(stage).toContainText(a.slice(0, 8))
+    await expect(commit).toBeDisabled()
+    expect(catalogReleased).toBe(false)
+    expect(writes).toEqual([])
+  } finally { heldCatalog.release() }
   await expect(commit).toBeEnabled()
   try {
     await switchBatch(b).click()

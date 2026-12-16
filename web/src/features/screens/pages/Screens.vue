@@ -322,9 +322,12 @@ function onManualSaved(result:RestoredVersion){if(selected.value?.id===result.sc
 function onManualUncertain(id:string){if(selected.value?.id===id){versionStale.value=true;error.value='绑定结果需要核对，请重新选择画面'}}
 function onManualBusy(value:boolean){busy.value=value;if(!value&&pendingManual){const result=pendingManual;pendingManual=null;void finishRestore(result,'绑定已保存为新草稿，已发布画面未改变')}}
 function warnBeforeUnload(event:BeforeUnloadEvent){if(busy.value||hasUnsavedChanges.value){event.preventDefault();event.returnValue=''}}
+// Only the initial import catalog/list GETs may hold the shared busy flag
+// without owning a write. They still disable forms until they complete.
+let importBootstrapReading=false
 const removeNavigationGuard=router.beforeEach((to,from)=>{
   if(to.fullPath===from.fullPath)return true
-  if(mode.value==='import'&&(busy.value||stageFlow.stageWriteBusy||stageFlow.versionStageBusy)){
+  if(mode.value==='import'&&((busy.value&&!importBootstrapReading)||stageFlow.stageWriteBusy||stageFlow.versionStageBusy)){
     notice.value='当前导入操作仍在处理，请等待结果后再切换批次或离开。'
     return false
   }
@@ -374,10 +377,13 @@ onMounted(async()=>{
   }
   if(mode.value==='manage'){await execute(loadFolders);return}
   if(mode.value==='versions')return
-  await execute(async()=>{
-    await Promise.all([load(),loadFolders(),...(showImport.value||showAll.value?[loadPending().catch(()=>{})]:[])])
-  })
-  if(showImport.value)void stageFlow.loadMgpCapability()
+  importBootstrapReading=mode.value==='import'
+  try{
+    await execute(async()=>{
+      await Promise.all([load(),loadFolders(),...(showImport.value||showAll.value?[loadPending().catch(()=>{})]:[])])
+    })
+  }finally{importBootstrapReading=false}
+  if(!leaving&&showImport.value)void stageFlow.loadMgpCapability()
   if(props.screenId)await choose(props.screenId)
 })
 onBeforeUnmount(()=>{
