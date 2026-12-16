@@ -1,7 +1,7 @@
 // 系统管理分页的共享状态：只调用既有 API（GET/PATCH /settings、POST /settings/test），
 // 保留原 SystemSettings.vue 的字段、校验、错误与请求语义；页面切换时清理定时器与未完成请求。
 import { inject, onMounted, onUnmounted, reactive, ref, type InjectionKey, type Ref } from 'vue'
-import { request } from '../../shared/api/client'
+import { ApiError, request } from '../../shared/api/client'
 import { setConfiguredTimeZone } from '../../shared/time/timeZone'
 
 export const SETTINGS_SECTIONS = ['general', 'historian', 'limits', 'status', 'logs', 'backup', 'security'] as const
@@ -157,6 +157,9 @@ export interface SavedSettings {
   historyRetentionDays: number
   iotdb: IoTDBSettings | null
 }
+function activeIoTDBKey(value: IoTDBRuntime | undefined): string {
+  return value?.configured && value.source === 'runtime' ? JSON.stringify([value.host, value.port, value.username]) : ''
+}
 export interface SettingsMessage { error: string; notice: string }
 interface SaveSettingsResponse { settings: SystemSettingsDoc; version: number }
 
@@ -166,6 +169,9 @@ export interface SettingsState {
   status: Ref<SystemStatus | null>
   loading: Ref<boolean>
   readError: Ref<string>
+  configReady: Ref<boolean>
+  configurationWarning: Ref<string>
+  reloadConfiguration: () => void
   updatedAt: Ref<Date | null>
   historianForm: { historyRetentionDays: number }
   iotdbForm: { host: string; port: number; username: string; password: string }
@@ -190,6 +196,8 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
   const status = ref<SystemStatus | null>(null)
   const loading = ref(false)
   const readError = ref('')
+  const configReady = ref(false)
+  const configurationWarning = ref('')
   const updatedAt = ref<Date | null>(null)
   const historianForm = reactive({ historyRetentionDays: 365 })
   const iotdbForm = reactive({ host: '', port: 6667, username: '', password: '' })
@@ -212,6 +220,8 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
   let auto = false
   let timer: ReturnType<typeof setInterval> | undefined
   let pending: AbortController | undefined
+  let writeGeneration = 0
+  let dependencyPending: AbortController | undefined
 
   function clearMessage(scope: SettingsSection) {
     messages[scope].error = ''
@@ -226,25 +236,28 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     messages[scope].error = ''
   }
 
-  // 从 GET /settings 中同步表单；版本未变化时不覆盖用户正在编辑的内容（与原实现一致）。
-  function syncSettings(data: SystemStatus | null) {
+  // A server restore can lower its version. Reject stale *requests* by
+  // generation, not versions by magnitude; any new revision still respects edits.
+  function syncSettings(data: SystemStatus | null, discardEdits = false) {
     const system = data?.system
-    if (!system || typeof system.version !== 'number' || !system.settings) return
-    // 配置时区是服务端全局状态：即使版本未变（表单不被覆盖）也同步给全局时区，
-    // 让历史/日志等页面在重新读取后立刻使用最新配置。
+    if (!system || !Number.isSafeInteger(system.version) || system.version < 0 || !system.settings) return
     setConfiguredTimeZone(system.settings.timezone)
-    if (system.version === saved.value.version) return
-    // Do not rebase a local edit onto a newer server revision without consent.
+    if (configReady.value && !discardEdits && system.version === saved.value.version) {
+      configurationWarning.value = ''
+      return
+    }
     const prior = saved.value
     const limits = importLimits.value ?? IMPORT_LIMIT_DEFAULTS
-    if (prior.version && (historianForm.historyRetentionDays !== prior.historyRetentionDays ||
+    if (configReady.value && !discardEdits && (historianForm.historyRetentionDays !== prior.historyRetentionDays ||
         iotdbForm.host !== (prior.iotdb?.host ?? '') || iotdbForm.port !== (prior.iotdb?.port ?? 6667) ||
         iotdbForm.username !== (prior.iotdb?.username ?? '') || iotdbForm.password ||
         importForm.maxArchiveMB !== limits.maxArchiveMB || importForm.maxJsonMB !== limits.maxJsonMB ||
         importForm.maxEntries !== limits.maxEntries)) {
-      readError.value = '配置已在其他窗口更新，已保留未提交的输入。请复制修改后刷新页面，再核对新配置。'
+      configurationWarning.value = '服务端配置版本已变化；未提交的输入已保留。核对后可重载当前配置并放弃未保存的修改。'
       return
     }
+    configReady.value = true
+    configurationWarning.value = ''
     const iotdb = system.settings.iotdb ?? null
     saved.value = {
       version: system.version,
@@ -263,28 +276,45 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     importForm.maxEntries = system.settings.importLimits?.maxEntries ?? IMPORT_LIMIT_DEFAULTS.maxEntries
   }
 
-  async function refresh(): Promise<void> {
-    if (loading.value) return
+  function reloadConfiguration() {
+    if (!busy.value && !loading.value && !readError.value) syncSettings(status.value, true)
+  }
+
+  async function readStatus(replace: boolean): Promise<void> {
+    if (!active || (!replace && (loading.value || busy.value))) return
+    if (replace) pending?.abort()
     loading.value = true
     const controller = new AbortController()
+    const generation = writeGeneration
+    const current = () => active && pending === controller && generation === writeGeneration
     pending = controller
     const timeout = setTimeout(() => controller.abort(), 10000)
     try {
       const data = await request<SystemStatus>('/settings', 'GET', undefined, controller.signal)
-      if (!active) return
+      if (!current()) return
       if (!data || typeof data !== 'object' || !data.history || !data.disk) throw Error('系统状态响应无效')
+      if (activeIoTDBKey(status.value?.iotdb) !== activeIoTDBKey(data.iotdb)) {
+        dependencyStatus.value = ''
+        dependencyPending?.abort()
+        dependencyPending = undefined
+        dependencyBusy.value = false
+      }
       status.value = data
       readError.value = ''
       syncSettings(data)
       updatedAt.value = new Date()
     } catch (e) {
-      if (active) readError.value = controller.signal.aborted ? '读取系统状态超时' : e instanceof Error ? e.message : '读取系统状态失败'
+      if (current()) readError.value = controller.signal.aborted ? '读取系统状态超时' : e instanceof Error ? e.message : '读取系统状态失败'
     } finally {
       clearTimeout(timeout)
-      if (pending === controller) pending = undefined
-      if (active) loading.value = false
+      if (pending === controller) {
+        pending = undefined
+        if (active) loading.value = false
+      }
     }
   }
+
+  const refresh = () => readStatus(false)
 
   function startAuto() {
     auto = true
@@ -308,8 +338,12 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     success: string,
     apply: (result: SaveSettingsResponse) => void,
   ): Promise<void> {
-    if (busy.value) return
+    if (busy.value || !configReady.value || configurationWarning.value) return
     busy.value = true
+    writeGeneration++
+    pending?.abort()
+    pending = undefined
+    loading.value = false
     clearMessage(scope)
     // expectedVersion is unconditional on the server, including the very first
     // write (version 0). Sending it every time keeps the API contract honest and
@@ -318,14 +352,18 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     const payload: Record<string, unknown> = { ...body, expectedVersion: saved.value.version }
     try {
       const result = await request<SaveSettingsResponse>('/settings', 'PATCH', payload)
+      if (!active) return
       if (!result || typeof result.version !== 'number' || result.version < 1 || !result.settings) throw Error('保存响应无效')
       saved.value = { ...saved.value, version: result.version }
       apply(result)
+      if (status.value) status.value = { ...status.value, system: result }
       setNotice(scope, success)
-      await refresh()
+      await readStatus(true)
     } catch (e) {
+      if (!active) return
+      if (e instanceof ApiError && e.status === 409) configurationWarning.value = '配置发生冲突；请先核对服务端的最新版本。'
       setError(scope, e instanceof Error && e.message ? e.message : '保存失败')
-      await refresh()
+      await readStatus(true)
     } finally {
       busy.value = false
     }
@@ -343,7 +381,7 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
       iotdb: { host: iotdbForm.host.trim(), port: iotdbForm.port, username: iotdbForm.username.trim() },
     }
     if (iotdbForm.password) (body.iotdb as Record<string, unknown>).password = iotdbForm.password
-    await patchSettings('historian', body, 'IoTDB 连接已保存并已应用到历史写入与查询。', result => {
+    await patchSettings('historian', body, 'IoTDB 连接已保存；请在上方核对运行时连接与健康状态。', result => {
       const iotdb = result.settings.iotdb ?? null
       saved.value = { ...saved.value, iotdb }
       iotdbForm.host = iotdb?.host ?? ''
@@ -354,7 +392,7 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
   }
 
   async function clearIoTDB(): Promise<void> {
-    if (busy.value || !saved.value.iotdb) return
+    if (busy.value || !configReady.value || configurationWarning.value || !saved.value.iotdb) return
     if (!confirm('清除已保存的 IoTDB 连接？重启后将改为使用环境变量。')) return
     await patchSettings('historian', { iotdb: { host: '', port: 0, username: '' } }, '已清除保存的 IoTDB 连接；重启后使用环境变量配置。', result => {
       saved.value = { ...saved.value, iotdb: result.settings.iotdb ?? null }
@@ -378,16 +416,28 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
   }
 
   async function testDependency(): Promise<void> {
-    if (dependencyBusy.value) return
+    if (dependencyBusy.value || !activeIoTDBKey(status.value?.iotdb) || readError.value) return
     dependencyBusy.value = true
     dependencyStatus.value = ''
+    const controller = new AbortController()
+    dependencyPending = controller
+    const timeout = setTimeout(() => controller.abort(), 6000)
     try {
-      const result = await request<{ kind: string; status: string }>('/settings/test', 'POST', { kind: 'iotdb' })
-      dependencyStatus.value = result?.status === 'available' ? '历史数据库可用' : '历史数据库不可用'
+      const result = await request<{ kind: string; status: string }>('/settings/test', 'POST', { kind: 'iotdb' }, controller.signal)
+      if (!active || dependencyPending !== controller) return
+      dependencyStatus.value = result?.kind === 'iotdb' && result.status === 'available' ? '历史数据库可用'
+        : result?.kind === 'iotdb' && result.status === 'unavailable' ? '运行时历史数据库不可用' : '探测返回无法确认的结果'
     } catch (e) {
-      dependencyStatus.value = e instanceof Error ? e.message : '探测失败'
+      if (active && dependencyPending === controller) dependencyStatus.value = controller.signal.aborted ? '探测超时'
+        : e instanceof ApiError && e.status === 429 ? '已有探测正在运行，请稍后重试'
+        : e instanceof ApiError && e.code === 'HISTORIAN_UNAVAILABLE' ? '运行时历史数据库未配置或不可用'
+        : '无法确认探测结果，请刷新后重试'
     } finally {
-      dependencyBusy.value = false
+      clearTimeout(timeout)
+      if (dependencyPending === controller) {
+        dependencyPending = undefined
+        dependencyBusy.value = false
+      }
     }
   }
 
@@ -399,12 +449,17 @@ export function createSettingsState(options: { autoRefresh?: boolean } = {}): Se
     stopAuto()
     pending?.abort()
     pending = undefined
+    dependencyPending?.abort()
+    dependencyPending = undefined
   })
 
   return {
     status,
     loading,
     readError,
+    configReady,
+    configurationWarning,
+    reloadConfiguration,
     updatedAt,
     historianForm,
     iotdbForm,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ApiError, request } from '../../../shared/api/client'
 
 const props = defineProps<{ kind: 'connections' | 'points'; id: string }>()
@@ -8,6 +8,12 @@ type Detail = { id: string; name: string; version: number; description: string; 
 const record = ref<Detail | null>(null), json = ref(''), error = ref(''), notice = ref(''), busy = ref(false), needsReload = ref(false)
 // B13：保存已写入数据库、但采集器尚未应用时的待“重试应用”状态；applyNotice 保存 details 明细。
 const applyPending = ref(false), applyBusy = ref(false), applyNotice = ref('')
+const savingPoint = ref(false)
+const writesInProgress = computed(() => savingPoint.value || applyBusy.value)
+const pointCode = ref<HTMLInputElement|null>(null)
+const pointStatus = ref<HTMLElement|null>(null)
+const pointApply = ref<HTMLElement|null>(null)
+const pointError = ref<HTMLElement|null>(null)
 const baseline = ref(''), baselineJSON = ref(''), aliasesJSON = ref(''), baselineAliasesJSON = ref('')
 const credentials = reactive({ mode: 'bearer', username: '', password: '', token: '', clientKey: '' })
 type PreviewCandidate = { path: string; type: string }
@@ -24,6 +30,14 @@ const httpsTarget = computed(() => {
   return !!value && typeof value === 'object' && 'url' in value && typeof value.url === 'string' && value.url.startsWith('https://')
 })
 const dirty = computed(() => !!record.value && (JSON.stringify(record.value) !== baseline.value || json.value !== baselineJSON.value || aliasesJSON.value !== baselineAliasesJSON.value))
+function requestClose() {
+  if (props.kind==='points') {
+    if(writesInProgress.value)return
+    if(dirty.value&&!needsReload.value&&!window.confirm('关闭后会丢弃未保存的测点修改，是否继续？')) return
+  } else if (busy.value) return
+  emit('close')
+}
+defineExpose({writesInProgress,requestClose})
 const tlsBroker = computed(() => {
   const value = record.value?.options
   return !!value && typeof value === 'object' && 'broker' in value && typeof value.broker === 'string' && value.broker.startsWith('ssl://')
@@ -68,7 +82,13 @@ async function reload() {
   busy.value = true; error.value = ''; notice.value = ''
   try { await load(); credentials.username = ''; credentials.password = ''; credentials.token = '' }
   catch (e) { needsReload.value = true; error.value = e instanceof Error ? e.message : '加载失败' }
-  finally { busy.value = false }
+  finally {
+    busy.value = false
+    if(props.kind==='points'&&!applyBusy.value){
+      await nextTick()
+      ;(error.value?pointError.value:pointCode.value)?.focus?.({preventScroll:true})
+    }
+  }
 }
 onMounted(reload)
 
@@ -95,6 +115,10 @@ async function save() {
       ? { expectedVersion: x.version, name: x.name, groupName: x.groupName, description: x.description, options: source }
       : { expectedVersion: x.version, code: x.code, name: x.name, deviceLabel: x.deviceLabel, description: x.description, unit: x.unit, precision: x.precision, enabled: x.enabled, scanMs: x.scanMs, historyMode: x.historyMode, historyMs: x.historyMs, deadband: x.deadband, invert: x.invert, source, aliases }
     submitted = true
+    if(props.kind==='points'){
+      savingPoint.value=true
+      void nextTick(()=>pointStatus.value?.focus?.({preventScroll:true}))
+    }
     await request(`/${props.kind}/${props.id}`, 'PATCH', payload)
     emit('saved')
   } catch (e) {
@@ -106,17 +130,31 @@ async function save() {
       error.value = ''
     } else {
       const reason = e instanceof Error ? e.message : '保存失败'
-      if (submitted) { needsReload.value = true; error.value = `${reason}。操作结果可能已改变，请重新加载后检查。` }
+      const definitelyRejectedPoint = props.kind==='points' && e instanceof ApiError &&
+        e.status>=400 && e.status<500 && e.status!==408 && e.status!==409
+      if (submitted && !definitelyRejectedPoint) {
+        needsReload.value = true
+        error.value = props.kind==='points' && e instanceof ApiError && e.status===409
+          ? `${reason}。请重新加载最新版本后比较，避免覆盖其他修改。`
+          : `${reason}。操作结果可能已改变，请重新加载后检查。`
+      }
       else error.value = reason
     }
   }
-  finally { busy.value = false }
+  finally {
+    busy.value = false; savingPoint.value = false
+    if(props.kind==='points'&&(error.value||applyPending.value)){
+      await nextTick()
+      ;(pointError.value??pointApply.value??pointStatus.value)?.focus?.({preventScroll:true})
+    }
+  }
 }
 
 // B13：只重新应用数据库里已保存的配置，不重发 PATCH（避免重复写配置或版本冲突）。
 async function retryApply() {
   if (!applyPending.value || applyBusy.value || busy.value) return
   applyBusy.value = true; error.value = ''; applyNotice.value = ''
+  if(props.kind==='points')void nextTick(()=>pointStatus.value?.focus?.({preventScroll:true}))
   try {
     await request('/system/collector/resync', 'POST')
     applyPending.value = false
@@ -129,6 +167,10 @@ async function retryApply() {
     error.value = `采集器重新应用失败：${reason}`
   } finally {
     applyBusy.value = false
+    if(props.kind==='points'){
+      await nextTick()
+      ;(pointError.value??pointStatus.value??pointCode.value)?.focus?.({preventScroll:true})
+    }
   }
 }
 
@@ -197,24 +239,34 @@ async function setCredentials(action: 'replace' | 'clear') {
 
 <template>
   <section class="panel">
-    <div class="panel-head"><h2>编辑{{ kind === 'connections' ? '连接' : '测点' }}</h2><button class="text-button" :disabled="busy" @click="emit('close')">关闭</button></div>
-    <div v-if="error" class="alert error" role="alert">{{ error }}</div><div v-if="notice" class="visually-hidden">{{ notice }}</div>
-    <div v-if="applyPending" class="alert warning" role="alert">配置已保存，但采集器尚未应用{{ applyNotice }}。请点击“重试应用”重新应用，或重新加载后检查。<button type="button" class="outline" :disabled="applyBusy || busy" @click="retryApply">{{ applyBusy ? '正在重试应用…' : '重试应用' }}</button></div>
+    <div class="panel-head"><h2>编辑{{ kind === 'connections' ? '连接' : '测点' }}</h2><button type="button" class="text-button" :disabled="busy || (kind==='points' && writesInProgress)" @click="requestClose">关闭</button></div>
+    <div v-if="error" ref="pointError" class="alert error" role="alert" :tabindex="kind==='points'?-1:undefined">{{ error }}</div>
+    <p v-if="kind==='points' && (writesInProgress||(!record && busy)||notice)" ref="pointStatus" class="sub" role="status" tabindex="-1">{{ savingPoint?'正在保存测点…':applyBusy?'正在重新应用采集配置…':notice||'正在读取测点…' }}</p>
+    <div v-else-if="notice" class="visually-hidden">{{ notice }}</div>
+    <div v-if="applyPending" class="alert warning" role="alert" ref="pointApply" :tabindex="kind==='points'?-1:undefined">配置已保存，但采集器尚未应用{{ applyNotice }}。请点击“重试应用”重新应用，或重新加载后检查。<button type="button" class="outline" :disabled="applyBusy || busy" @click="retryApply">{{ applyBusy ? '正在重试应用…' : '重试应用' }}</button></div>
     <form v-if="record" class="point-form" @submit.prevent="save">
-      <label v-if="kind === 'points'">代码<input v-model="record.code" required maxlength="120"></label>
-      <label>名称<input v-model="record.name" required maxlength="120"></label>
-      <label v-if="kind === 'connections'">分组<input v-model="record.groupName"></label>
-      <template v-else>
+      <fieldset v-if="kind==='points'" class="record-point-grid" :disabled="busy || applyBusy">
+      <label>代码<input ref="pointCode" v-model="record.code" required maxlength="120"></label>
+        <label>名称<input v-model="record.name" required maxlength="120"></label>
         <label>设备标签<input v-model="record.deviceLabel"></label><label>单位<input v-model="record.unit"></label>
         <label>精度<input v-model.number="record.precision" type="number" min="0" max="12"></label><label>采样周期（毫秒）<input v-model.number="record.scanMs" type="number" min="100" max="3600000"></label>
         <label>历史策略<select v-model="record.historyMode"><option value="off">关闭</option><option value="interval">定期</option><option value="change">变化</option><option value="all">全部</option></select></label>
         <label>历史间隔（毫秒）<input v-model.number="record.historyMs" type="number" min="100" max="86400000"></label><label>死区<input v-model.number="record.deadband" type="number" min="0" step="any"></label>
-        <label><input v-model="record.enabled" type="checkbox" style="display:inline;width:auto;min-height:0"> 启用</label>
+        <label><input v-model="record.enabled" type="checkbox" class="record-enabled"> 启用</label>
+        <label class="record-span">备注<input v-model="record.description"></label>
+        <details class="record-span" open>
+          <summary>协议地址与测点别名</summary>
+          <label>测点别名（JSON 字符串数组，最多 100 个）<textarea v-model="aliasesJSON" spellcheck="false"></textarea><span class="sub">保留原始空格和大小写；不同测点可使用相同别名。</span></label>
+          <label>协议地址（JSON）<textarea v-model="json" spellcheck="false"></textarea></label>
+        </details>
+      </fieldset>
+      <template v-else>
+        <label>名称<input v-model="record.name" required maxlength="120"></label>
+        <label>分组<input v-model="record.groupName"></label>
+        <label>备注<input v-model="record.description"></label>
+        <label style="flex-basis:100%">协议配置（JSON）<textarea v-model="json" spellcheck="false" style="width:100%;height:110px;margin-top:8px;border:1px solid var(--c-line);padding:10px;font:13px monospace"></textarea></label>
       </template>
-      <label v-if="kind === 'points'" style="flex-basis:100%">测点别名（JSON 字符串数组，最多 100 个）<textarea v-model="aliasesJSON" spellcheck="false" style="width:100%;height:90px;margin-top:8px;border:1px solid var(--c-line);padding:10px;font:13px monospace"></textarea><span class="sub">保留原始空格和大小写；不同测点可使用相同别名。</span></label>
-      <label>备注<input v-model="record.description"></label>
-      <label style="flex-basis:100%">{{ kind === 'connections' ? '协议配置' : '协议地址' }}（JSON）<textarea v-model="json" spellcheck="false" style="width:100%;height:110px;margin-top:8px;border:1px solid var(--c-line);padding:10px;font:13px monospace"></textarea></label>
-      <button class="primary" :disabled="busy || needsReload">保存修改</button>
+      <button class="primary" :disabled="busy || needsReload || (kind==='points' && applyBusy)">{{ savingPoint?'正在保存…':'保存修改' }}</button>
     </form>
     <p class="sub">协议、测点类型与所属连接不能直接更改。保存时会检查版本，避免覆盖其他修改。</p>
     <template v-if="record && isMQTT">
@@ -286,6 +338,16 @@ async function setCredentials(action: 'replace' | 'clear') {
         </form>
       </template>
     </template>
-    <button v-if="needsReload || (record && dirty)" type="button" class="outline" :disabled="busy" @click="reload">重新加载并放弃未保存的修改</button>
+    <button v-if="(needsReload || (record && dirty)) && (kind !== 'points' || !applyPending)" type="button" class="outline" :disabled="busy || (kind==='points' && applyBusy)" @click="reload">{{ record ? '重新加载并放弃未保存的修改' : '重试读取' }}</button>
   </section>
 </template>
+
+<style scoped>
+.record-point-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; border:0; min-inline-size:0; padding:0; margin:0; flex:1 0 100%; }
+.record-point-grid label { display:grid; gap:5px; min-inline-size:0; }
+.record-point-grid label:has(.record-enabled) { display:flex; align-items:center; }
+.record-point-grid .record-enabled { inline-size:auto; min-block-size:0; }
+.record-point-grid .record-span { grid-column:1/-1; min-inline-size:0; }
+.record-point-grid textarea { width:100%; height:90px; margin-block-end:6px; font-family:var(--font-mono,monospace); }
+@media(max-width:560px) { .record-point-grid { grid-template-columns:minmax(0,1fr); } }
+</style>

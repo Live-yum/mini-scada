@@ -9,7 +9,7 @@ import { thumbURL } from '../../features/screens/screensList'
 import ScreenVersions from '../../features/screens/components/ScreenVersions.vue'
 import SceneVersionCompare from '../../features/screens/components/SceneVersionCompare.vue'
 
-const props=defineProps<{ selected: Screen | null; versionStale: boolean; hasUnsavedChanges: boolean }>()
+const props=defineProps<{ selected: Screen | null; versionStale: boolean; hasUnsavedChanges: boolean; addressed?:boolean; reading?:boolean; loadError?:string }>()
 const emit = defineEmits<{
   publish: [note:string]
   unpublish: []
@@ -17,17 +17,11 @@ const emit = defineEmits<{
   restored: [result: RestoredVersion]
   'restore-uncertain': [id: string]
   'busy-change': [busy: boolean]
-  choose: [screen: Screen]
+  retry: []
 }>()
 const host = inject(screensContextKey)!
 const screens = host.screens
-const flow = host.flow
 const busy = host.busy
-const stageWriteBusy = computed(() => flow.stageWriteBusy)
-const versionStageBusy = computed(() => flow.versionStageBusy)
-const versionFile = computed(() => flow.versionFile)
-const pickVersion = (event: Event) => flow.pickVersion(event)
-const importVersionZip = () => flow.importVersionZip()
 const publishNote=ref('')
 const failedPreview=ref('')
 const previewURL=computed(()=>props.selected ? thumbURL(props.selected) : '')
@@ -39,7 +33,6 @@ const showPublished = () => emit('show-published')
 const onVersionRestored = (result: RestoredVersion) => emit('restored', result)
 const onRestoreUncertain = (id: string) => emit('restore-uncertain', id)
 const onVersionBusy = (value: boolean) => emit('busy-change', value)
-const choose = (screen: Screen) => emit('choose', screen)
 </script>
 <template>
  <div v-if="selected" class="release-page">
@@ -81,19 +74,32 @@ const choose = (screen: Screen) => emit('choose', screen)
   <p v-if="hasUnsavedChanges" class="alert warning">当前修改尚未保存；保存后才能发布。</p>
   <SceneVersionCompare v-if="!versionStale" :key="selected.id + '-comparison'" :screen-id="selected.id" :expected-version="selected.version" :draft-id="selected.draftVersionId" :published-id="selected.publishedVersionId" :unsaved="hasUnsavedChanges" />
   <ScreenVersions :key="selected.id" :screen-id="selected.id" :expected-version="selected.version" :can-restore="!busy && !versionStale && !hasUnsavedChanges" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" />
-  <div class="version-upload"><h3>导入版本 ZIP</h3>
-  <div class="inline-form"><label>版本 ZIP（单画面版本导出包）<span class="upload-picker"><input type="file" accept=".zip" :disabled="busy||stageWriteBusy||versionStageBusy" @change="pickVersion"><span aria-hidden="true">选择文件</span><span aria-hidden="true" :title="versionFile?.name">{{ versionFile?.name || '未选择文件' }}</span></span></label><button class="outline" :disabled="busy||stageWriteBusy||versionStageBusy||!versionFile" @click="importVersionZip">暂存回导版本</button></div></div>
+  <div class="version-upload">
+   <h3>回导版本 ZIP</h3>
+   <p class="sub">在导入任务中选择版本包，核对后再提交为草稿。不会自动改变已发布画面。</p>
+   <router-link class="outline link-button" :to="{path:'/imports',query:{versionOf:selected.id}}">前往回导版本 ZIP</router-link>
+  </div>
   </section>
  </div>
- <section v-if="!selected" class="panel">
+ <section v-else-if="addressed" class="panel">
+  <h2>版本与发布</h2>
+  <p v-if="busy||reading" role="status">正在读取指定画面…</p>
+  <template v-else>
+   <p v-if="!loadError" class="sub">没有可操作的指定画面。</p>
+   <button type="button" class="outline" @click="emit('retry')">重新读取指定画面</button>
+   <router-link class="link-button" to="/screens">返回画面管理</router-link>
+  </template>
+ </section>
+ <section v-else class="panel">
   <h2>选择画面</h2>
   <div class="cards">
-   <article v-for="s in screens" :key="s.id" class="card" @click="choose(s)">
+   <article v-for="s in screens" :key="s.id" class="card">
     <div class="card-body"><strong>{{s.name}}</strong><span class="sub">{{s.slug}} · v{{s.version}} · {{s.publishedVersionId?'已发布':'未发布'}}</span></div>
-    <div class="card-actions"><button class="text-button" @click="choose(s)">选择</button><router-link class="text-button" :to="'/screens/'+s.id+'/versions'">版本</router-link></div>
+    <div class="card-actions"><router-link class="text-button" :to="'/screens/'+encodeURIComponent(s.id)+'/versions'">查看版本</router-link></div>
    </article>
   </div>
-  <p v-if="!screens.length" class="empty">{{busy?'正在读取…':'暂无画面'}}</p>
+  <p v-if="!screens.length" class="empty" :role="busy||reading?'status':undefined">{{busy||reading?'正在读取…':loadError?'未能读取画面列表':'暂无画面'}}</p>
+  <button v-if="loadError&&!reading" type="button" class="outline" @click="emit('retry')">重新读取画面列表</button>
  </section>
 </template>
 <style scoped>

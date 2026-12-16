@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 管理员安全：只调用既有 POST /auth/password 与 GET /auth/me；成功后服务端删除所有会话。
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { request, setCsrf } from '../../shared/api/client'
 
 const form = reactive({ oldPassword: '', newPassword: '', confirm: '' })
@@ -10,22 +10,27 @@ const notice = ref('')
 const changed = ref(false)
 const username = ref('')
 const meError = ref('')
+const invalidField = ref<'old' | 'new' | 'confirm' | null>(null)
+const reLoginButton = ref<HTMLButtonElement | null>(null)
 let active = true
 
 // 服务端按字节校验新密码长度（12–256 字节），客户端使用同一规则提前提示。
 const newPasswordBytes = computed(() => new TextEncoder().encode(form.newPassword).length)
 
-function validate(): string {
-  if (!form.oldPassword) return '请输入原密码'
-  if (newPasswordBytes.value < 12 || newPasswordBytes.value > 256) return '新密码长度应为 12 至 256 字节'
-  if (form.newPassword !== form.confirm) return '两次输入的新密码不一致'
-  return ''
+function validate(): { field: 'old' | 'new' | 'confirm'; message: string } | null {
+  if (!form.oldPassword) return { field: 'old', message: '请输入原密码' }
+  if (newPasswordBytes.value < 12 || newPasswordBytes.value > 256) return { field: 'new', message: '新密码长度应为 12 至 256 字节' }
+  if (form.newPassword !== form.confirm) return { field: 'confirm', message: '两次输入的新密码不一致' }
+  return null
+}
+function clearFieldValidation() {
+  if (invalidField.value) { invalidField.value = null; error.value = '' }
 }
 
 async function submit(): Promise<void> {
   if (busy.value || changed.value) return
   const invalid = validate()
-  if (invalid) { error.value = invalid; notice.value = ''; return }
+  if (invalid) { invalidField.value = invalid.field; error.value = invalid.message; notice.value = ''; return }
   error.value = ''
   notice.value = ''
   busy.value = true
@@ -38,6 +43,8 @@ async function submit(): Promise<void> {
     form.newPassword = ''
     form.confirm = ''
     notice.value = '密码已修改；服务端已使所有会话失效并清除登录 Cookie。请重新登录后继续操作。'
+    await nextTick()
+    if (active) reLoginButton.value?.focus()
   } catch (e) {
     if (active) error.value = e instanceof Error ? e.message : '修改密码失败'
   } finally {
@@ -67,13 +74,13 @@ onUnmounted(() => { active = false })
       <section class="panel">
         <div class="panel-head"><div><h2>修改管理员密码</h2><p class="sub">修改后，所有管理员会话都需重新登录。</p></div></div>
         <p v-if="meError" class="alert warning">{{ meError }}</p>
-        <p v-if="error" class="alert error" role="alert">{{ error }}</p>
-        <p v-if="notice" class="visually-hidden">{{ notice }}</p>
-        <form v-if="!changed" class="form-grid" @submit.prevent="submit">
+        <p v-if="error" id="security-password-error" class="alert error" role="alert">{{ error }}</p>
+        <p v-if="notice" class="alert success" role="status">{{ notice }}</p>
+        <form v-if="!changed" class="form-grid" @input="clearFieldValidation" @submit.prevent="submit">
           <label>当前账号<input :value="username || '（未读取）'" disabled autocomplete="username"></label>
-          <label>原密码<input v-model="form.oldPassword" type="password" required maxlength="256" autocomplete="current-password"></label>
-          <label>新密码<input v-model="form.newPassword" type="password" required maxlength="256" autocomplete="new-password"></label>
-          <label>确认新密码<input v-model="form.confirm" type="password" required maxlength="256" autocomplete="new-password"></label>
+          <label>原密码<input v-model="form.oldPassword" :aria-invalid="invalidField === 'old' || undefined" :aria-describedby="invalidField === 'old' ? 'security-password-error' : undefined" type="password" required maxlength="256" autocomplete="current-password"></label>
+          <label>新密码<input v-model="form.newPassword" :aria-invalid="invalidField === 'new' || undefined" :aria-describedby="invalidField === 'new' ? 'security-password-error' : undefined" type="password" required maxlength="256" autocomplete="new-password"></label>
+          <label>确认新密码<input v-model="form.confirm" :aria-invalid="invalidField === 'confirm' || undefined" :aria-describedby="invalidField === 'confirm' ? 'security-password-error' : undefined" type="password" required maxlength="256" autocomplete="new-password"></label>
           <p class="sub span-2">密码长度为 12–256 个 UTF-8 字节。</p>
           <div class="quick">
             <button class="primary" :disabled="busy">{{ busy ? '提交中…' : '修改密码' }}</button>
@@ -81,8 +88,8 @@ onUnmounted(() => { active = false })
           </div>
         </form>
         <div v-else class="quick">
-          <button class="primary" @click="reLogin">重新登录</button>
-          <span class="sub">会话已失效，点击按钮重新加载登录界面；不要继续使用当前页面。</span>
+          <button ref="reLoginButton" class="primary" @click="reLogin">重新登录</button>
+
         </div>
       </section>
 

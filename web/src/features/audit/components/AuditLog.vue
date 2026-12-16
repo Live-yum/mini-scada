@@ -10,11 +10,18 @@ const current = ref<string | null>(null), previous = ref<(string | null)[]>([])
 const filter = ref('')
 const scopeID=ref(''), outcome=ref('')
 const scopeQuery=ref('')
+const scopeDraft = computed(() => {
+ const params = new URLSearchParams()
+ if (scopeID.value.trim()) params.set('objectId', scopeID.value.trim())
+ if (outcome.value) params.set('outcome', outcome.value)
+ return params.size ? '&' + params.toString() : ''
+})
+const appliedScope = computed(() => {
+ const params = new URLSearchParams(scopeQuery.value.replace(/^&/, ''))
+ return [params.get('objectId') ? '对象 ' + params.get('objectId') : '', params.get('outcome') ? outcomeText(params.get('outcome')!) : ''].filter(Boolean).join('，') || '全部对象及结果'
+})
 async function applyScope(){
- const params=new URLSearchParams()
- if(scopeID.value.trim())params.set('objectId',scopeID.value.trim())
- if(outcome.value)params.set('outcome',outcome.value)
- const query=params.size?'&'+params.toString():''
+ const query=scopeDraft.value
  if(await load(null,query)){scopeQuery.value=query;previous.value=[]}
 }
 const visibleRows = computed(() => {
@@ -102,7 +109,7 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
       </div>
     </div>
     <p v-if="exportError" class="alert error" role="alert">{{ exportError }}</p>
-    <p v-if="exportNotice" class="visually-hidden">{{ exportNotice }}</p>
+    <p v-if="exportNotice" class="sub" role="status">{{ exportNotice }}</p>
     <p v-if="error" class="alert error" role="alert">{{ error }}<template v-if="loaded">；下方仍为上次成功读取的记录。</template></p>
     <p v-if="busy && loaded" class="sub">正在读取；当前仍显示上次成功读取的记录。</p>
 
@@ -112,6 +119,7 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
       <button :disabled="busy" class="outline">跨页查询</button>
       <button :disabled="busy" type="button" class="text-button" @click="scopeID=outcome=filter='';applyScope()">重置</button>
     </form>
+    <p v-if="loaded" class="sub applied-scope" role="status">当前结果：{{ appliedScope }}。<template v-if="scopeDraft !== scopeQuery">输入的筛选条件尚未应用。</template></p>
     <div class="filters"><input v-model="filter" type="search" aria-label="筛选本页操作记录" placeholder="操作、对象、时间或结果">
       <span class="sub">本页匹配 {{visibleRows.length}} 条 · CSV 导出不限于当前页，不受筛选影响</span>
     </div>
@@ -126,7 +134,7 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
             <td><code v-if="item.objectId">{{ item.objectId }}</code><template v-else>—</template></td>
             <td><span :class="outcomeTag(item.outcome)">{{ outcomeText(item.outcome) }}</span></td>
           </tr>
-          <tr v-if="!visibleRows.length"><td colspan="5" class="empty">{{ busy ? '正在读取…' : error && !loaded ? '读取失败' : '暂无记录' }}</td></tr>
+          <tr v-if="!visibleRows.length"><td colspan="5" class="empty">{{ busy ? '正在读取…' : error && !loaded ? '读取失败' : items.length && filter.trim() ? '本页无匹配记录' : loaded ? '当前范围暂无记录' : '尚未读取记录' }}</td></tr>
         </tbody>
       </table>
     </div>
@@ -138,3 +146,7 @@ onUnmounted(() => { active = false; pending?.abort(); exportPending?.abort() })
 
   </section>
 </template>
+
+<style scoped>
+.applied-scope { overflow-wrap: anywhere; }
+</style>

@@ -238,7 +238,7 @@ onUnmounted(() => {
                 <span v-if="task.kind === 'restore' && task.destination" class="sub">目标：{{ task.destination }}</span>
               </td>
             </tr>
-            <tr v-if="!items.length"><td colspan="8" class="empty">{{ loading ? '正在读取…' : '暂无备份任务' }}</td></tr>
+            <tr v-if="!items.length"><td colspan="8" class="empty">{{ loading ? '正在读取…' : listError && !loaded ? '读取备份任务失败' : loaded ? '暂无备份任务' : '尚未读取备份任务' }}</td></tr>
           </tbody>
         </table>
       </div>

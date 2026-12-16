@@ -489,3 +489,42 @@ test('status deep link reads recorded transitions with stable event IDs and sepa
   assert.deepEqual(ids(),['channel-event-2','channel-event-1'])
  }finally{view.close()}
 })
+
+test('same-connection incoming URL owns tab, matching panel and tree/point query without re-polling realtime',async()=>{
+ const calls=[]
+ const qCode='RETURN-SECOND'
+ globalThis.__connectionsRequest=async(path,method)=>{
+  calls.push({path,method})
+  if(path.startsWith('/connections?'))return page([conn(A,'连接A')])
+  if(path==='/connections/'+A+'/status')return {id:A,state:'connected',pointCount:51}
+  if(path.startsWith('/connections/'+A+'/logs?'))return {items:[],next:null}
+  if(path.startsWith('/points?')){
+   const p=new URL(path,'http://local').searchParams
+   const number=Number(p.get('page'))
+   return page([point('point',number===2?qCode:'ORIGINAL',A)],{total:51,page:number})
+  }
+  throw Error('unexpected '+path)
+ }
+ const view=mountView({id:A,query:{channelTab:'logs'}})
+ try{
+  await settle()
+  assert.equal(button(view.host,'实时日志').props['aria-selected'],true)
+  resetRoute(A,{channelTab:'points',pointsQ:qCode,pointsPage:'2',treeQ:'项目A'})
+  await settle()
+  const current=button(view.host,'点位')
+  assert.equal(current.props['aria-selected'],true)
+  assert.equal(current.props.tabindex,0)
+  assert.equal(nodes(view.host).filter(n=>n.props.role==='tab'&&n.props.tabindex===0).length,1)
+  const panel=nodes(view.host).find(n=>n.props.id===current.props['aria-controls'])
+  assert.equal(panel.props.role,'tabpanel')
+  assert.equal(panel.props['aria-labelledby'],current.props.id)
+  assert.match(text(panel),new RegExp(qCode))
+  assert.doesNotMatch(text(panel),/ORIGINAL/)
+  const lastPoints=new URL(calls.filter(c=>c.path.startsWith('/points?')).at(-1).path,'http://local')
+  const lastTree=new URL(calls.filter(c=>c.path.startsWith('/connections?')).at(-1).path,'http://local')
+  assert.equal(lastPoints.searchParams.get('q'),qCode)
+  assert.equal(lastPoints.searchParams.get('page'),'2')
+  assert.equal(lastTree.searchParams.get('q'),'项目A')
+  assert.ok(calls.every(c=>c.method==='GET'||c.method===undefined))
+ }finally{view.close()}
+})

@@ -94,8 +94,11 @@ test('搜索加载或失败时不让操作者编辑上一范围测点，重试�
  const code='OLD-'+key
  await api('/points','POST',{connectionId:c.id,code,name:code,type:'float64',historyMode:'off',scanMs:1000,source:{kind:'constant',value:14}})
  let release!:()=>void,attempts=0
+ const queries:string[][]=[]
  const held=new Promise<void>(resolve=>{release=resolve})
  await page.route(url=>url.pathname==='/api/v1/points'&&url.searchParams.get('q')==='NOMATCH-'+key,async route=>{
+  const params=new URL(route.request().url()).searchParams
+  queries.push(['q','connectionId','page','pageSize'].map(name=>params.get(name)||''))
   if(++attempts===1){await held;return route.fulfill({status:503,json:{error:{message:'测试：列表请求失败'}}})}
   await route.continue()
  })
@@ -113,8 +116,13 @@ test('搜索加载或失败时不让操作者编辑上一范围测点，重试�
   await expect(page.getByRole('alert').filter({hasText:'列表请求失败'})).toBeVisible()
   await expect(row).toHaveCount(0)
   await page.getByRole('button',{name:'重试',exact:true}).click()
-  await expect(page.getByRole('status').filter({hasText:'暂无测点'})).toBeVisible()
+  const table=page.getByRole('table',{name:'测点列表'})
+  await expect(table.getByRole('status')).toHaveText('没有匹配的测点，可调整筛选或搜索。')
+  await expect(row).toHaveCount(0)
+  await expect(table.getByRole('button',{name:'编辑',exact:true})).toHaveCount(0)
+  await expect(table.getByRole('button',{name:'归档',exact:true})).toHaveCount(0)
   expect(attempts).toBe(2)
+  expect(queries).toEqual(Array.from({length:2},()=>['NOMATCH-'+key,c.id,'1','20']))
  }finally{release()}
 })
 
