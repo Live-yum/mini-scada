@@ -9,7 +9,7 @@ import { thumbURL } from '../../features/screens/screensList'
 import ScreenVersions from '../../features/screens/components/ScreenVersions.vue'
 import SceneVersionCompare from '../../features/screens/components/SceneVersionCompare.vue'
 
-const props=defineProps<{ selected: Screen | null; versionStale: boolean; hasUnsavedChanges: boolean; addressed?:boolean; loadError?:string }>()
+const props=defineProps<{ selected: Screen | null; versionStale: boolean; hasUnsavedChanges: boolean; addressed?:boolean; reading?:boolean; loadError?:string }>()
 const emit = defineEmits<{
   publish: [note:string]
   unpublish: []
@@ -83,7 +83,7 @@ const onVersionBusy = (value: boolean) => emit('busy-change', value)
  </div>
  <section v-else-if="addressed" class="panel">
   <h2>版本与发布</h2>
-  <p v-if="busy" role="status">正在读取指定画面…</p>
+  <p v-if="busy||reading" role="status">正在读取指定画面…</p>
   <template v-else>
    <p v-if="!loadError" class="sub">没有可操作的指定画面。</p>
    <button type="button" class="outline" @click="emit('retry')">重新读取指定画面</button>
@@ -98,7 +98,8 @@ const onVersionBusy = (value: boolean) => emit('busy-change', value)
     <div class="card-actions"><router-link class="text-button" :to="'/screens/'+encodeURIComponent(s.id)+'/versions'">查看版本</router-link></div>
    </article>
   </div>
-  <p v-if="!screens.length" class="empty">{{busy?'正在读取…':'暂无画面'}}</p>
+  <p v-if="!screens.length" class="empty" :role="busy||reading?'status':undefined">{{busy||reading?'正在读取…':loadError?'未能读取画面列表':'暂无画面'}}</p>
+  <button v-if="loadError&&!reading" type="button" class="outline" @click="emit('retry')">重新读取画面列表</button>
  </section>
 </template>
 <style scoped>

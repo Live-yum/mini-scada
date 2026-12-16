@@ -21,7 +21,7 @@ import { createFolderState, createScreensEditorContext, fetchScreenRow, remember
 import ScreensCreateDialog from '../../../components/screens/ScreensCreateDialog.vue'
 import DrawingImportDialog from '../../../components/screens/DrawingImportDialog.vue'
 import {drawingImportAccept,type DrawingImportMode} from '../drawingImportOptions'
-import { screenRoute, screenCreateBody, newScreenSlug } from '../screensList'
+import { fetchScreenById, screenDetailPath, screenRoute, screenCreateBody, newScreenSlug } from '../screensList'
 import {
   blankSceneText, draftSnapshotMatches, editorHasUnsavedChanges, restoreSnapshotMatches, restoredDraftMatches,
   selectedHasUnsavedChanges,
@@ -175,7 +175,47 @@ function openImportBatch(id:string){
   if(id===props.batchId){void loadRouteBatch(true);return}
   void router.push('/imports/'+encodeURIComponent(id))
 }
-const versionSelection=computed(()=>!props.screenId||selected.value?.id===props.screenId?selected.value:null)
+const versionSelection=computed(()=>mode.value!=='versions'?selected.value:props.screenId&&selected.value?.id===props.screenId?selected.value:null)
+const versionWrite=ref(false), versionScopeReading=ref(false)
+let versionReader:AbortController|undefined
+async function loadVersionScope(id:string|undefined){
+  versionReader?.abort()
+  const reader=new AbortController()
+  versionReader=reader;versionScopeReading.value=true
+  error.value=''
+  try{
+    if(!id){
+      selected.value=null
+      // The list can already be used while ancillary metadata is pending.
+      const results=await Promise.allSettled([load({signal:reader.signal}),loadFolders(reader.signal)])
+      if(results[0].status==='rejected')throw results[0].reason
+      return
+    }
+    const current=await fetchScreenById(key=>request<Screen>(screenDetailPath(key),'GET',undefined,reader.signal),id)
+    if(reader.signal.aborted)return
+    let scene:unknown=JSON.parse(blankSceneText())
+    if(current.draftVersionId){
+      const draft=await request<{scene:unknown;versionId:string;screenVersion:number}>(`/screens/${current.id}/draft`,'GET',undefined,reader.signal)
+      if(reader.signal.aborted)return
+      if(!draftSnapshotMatches(draft,current))throw Error('画面在读取时已变化，请重新选择')
+      scene=draft.scene
+    }
+    if(props.screenId===id&&versionReader===reader){rememberScreen(ctx,current);applyScreenScene(current,scene)}
+  }catch(e){
+    if(!reader.signal.aborted&&versionReader===reader)error.value=e instanceof Error?e.message:'读取画面版本失败'
+  }finally{
+    if(versionReader===reader){versionReader=undefined;versionScopeReading.value=false}
+  }
+}
+async function runVersionWrite(action:()=>Promise<void>){
+  if(mode.value!=='versions'){await action();return}
+  if(versionWrite.value||busy.value||versionScopeReading.value||!versionSelection.value)return
+  versionWrite.value=true
+  try{await action()}finally{versionWrite.value=false}
+}
+function publishFromVersions(note:string){void runVersionWrite(()=>publish(note))}
+function unpublishFromVersions(){void runVersionWrite(unpublish)}
+function retryVersionScope(){if(!versionScopeReading.value)void loadVersionScope(props.screenId)}
 const editorAddressUnresolved=ref(false)
 const editorSelection=computed(()=>editorAddressUnresolved.value?null:selected.value)
 async function openAddressedEditor(id:string){
@@ -268,7 +308,15 @@ function openEditor(s:Screen){if(showAll.value){void choose(s);return}void route
 async function choose(target:Screen|string){if(busy.value||!confirmDiscardScene())return;const previousScene=draftPreview.value,previousText=text.value,previousPending=[...pendingInputs].sort().join('|');await execute(async()=>{const id=typeof target==='string'?target:target.id;const current=await fetchScreenRow(id);let scene:unknown=JSON.parse(blankSceneText());if(current.draftVersionId){const draft=await request<{scene:unknown;versionId:string;screenVersion:number}>(`/screens/${current.id}/draft`);if(!draftSnapshotMatches(draft,current))throw Error('画面在读取时已变化，请重新选择');scene=draft.scene}if(draftPreview.value!==previousScene||text.value!==previousText||[...pendingInputs].sort().join('|')!==previousPending)throw Error('加载期间画面发生修改，请先保存后重试');rememberScreen(ctx,current);applyScreenScene(current,scene)})}
 function onVersionRestored(result:RestoredVersion){if(selected.value?.id===result.screenId){versionStale.value=true;pendingRestore=result}}
 function onRestoreUncertain(id:string){if(selected.value?.id===id){versionStale.value=true;error.value='恢复结果需要核对，请重新选择画面'}}
-function onVersionBusy(value:boolean){busy.value=value;if(!value&&pendingRestore){const result=pendingRestore;pendingRestore=null;void finishRestore(result)}}
+function onVersionBusy(value:boolean){
+  busy.value=value
+  const managingVersions=mode.value==='versions'
+  if(value){if(managingVersions)versionWrite.value=true;return}
+  const result=pendingRestore
+  pendingRestore=null
+  if(result){void finishRestore(result).finally(()=>{if(managingVersions)versionWrite.value=false})}
+  else if(managingVersions)versionWrite.value=false
+}
 async function finishRestore(result:RestoredVersion,message='历史版本已恢复为新草稿，已发布画面未改变'){const previousScene=draftPreview.value,previousText=text.value;await execute(async()=>{const current=await fetchScreenRow(result.screenId);if(!restoreSnapshotMatches(current,result))throw Error('更新后画面已变化，请重新选择并核对');const draft=await request<{scene:unknown;versionId:string;screenVersion:number}>(`/screens/${result.screenId}/draft`);if(!restoredDraftMatches(draft,result,draftPreview.value===previousScene&&text.value===previousText))throw Error('更新后画面已变化，请重新选择并核对');rememberScreen(ctx,current);applyScreenScene(current,draft.scene);syncActiveDocFromScreen();notice.value=message})}
 function onManualSaved(result:RestoredVersion){if(selected.value?.id===result.screenId){versionStale.value=true;pendingManual=result}}
 function onManualUncertain(id:string){if(selected.value?.id===id){versionStale.value=true;error.value='绑定结果需要核对，请重新选择画面'}}
@@ -280,7 +328,7 @@ const removeNavigationGuard=router.beforeEach((to,from)=>{
     notice.value='当前导入操作仍在处理，请等待结果后再切换批次或离开。'
     return false
   }
-  if((mode.value==='editor'||mode.value==='versions')&&busy.value)return false
+  if((mode.value==='editor'&&busy.value)||(mode.value==='versions'&&versionWrite.value))return false
   return docs.isAuthorizedDocumentRoute(to.fullPath)||confirmDiscardScene()
 })
 const catalogIncomplete = ref(false)
@@ -301,8 +349,9 @@ async function loadEditorCatalog() {
 }
 
 watch(()=>props.batchId,()=>void loadRouteBatch(),{immediate:true})
+watch(()=>props.screenId, id=>{if(mode.value==='versions')void loadVersionScope(id)},{immediate:true})
 watch(()=>props.screenId,async id=>{
-  if(!id)return
+  if(!id||mode.value==='versions')return
   if(mode.value==='editor'){
     await openAddressedEditor(id)
     return
@@ -324,6 +373,7 @@ onMounted(async()=>{
     return
   }
   if(mode.value==='manage'){await execute(loadFolders);return}
+  if(mode.value==='versions')return
   await execute(async()=>{
     await Promise.all([load(),loadFolders(),...(showImport.value||showAll.value?[loadPending().catch(()=>{})]:[])])
   })
@@ -331,7 +381,7 @@ onMounted(async()=>{
   if(props.screenId)await choose(props.screenId)
 })
 onBeforeUnmount(()=>{
-  leaving=true;catalogController?.abort();batchReader?.abort();pendingRequest++
+  leaving=true;catalogController?.abort();batchReader?.abort();versionReader?.abort();versionReader=undefined;pendingRequest++
   window.removeEventListener('beforeunload',warnBeforeUnload)
   removeNavigationGuard();sceneDraftDirty.value=false
 })
@@ -360,7 +410,7 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
   :pending-loading="pendingLoading" :pending-error="pendingError" :version-source="props.versionSource"
   @open-batch="openImportBatch" @retry-batches="loadPending().catch(()=>{})" />
  <ScreensListPanel v-if="showManage" ref="screenManager" :server-paging="mode==='manage'" @open="openEditor" @create-from-files="openBatchPicker" @new-drawing="openNewDrawing" />
- <ScreensVersionsPanel v-if="showVersions" :selected="versionSelection" :addressed="!!props.screenId" :load-error="error" @retry="props.screenId&&choose(props.screenId)" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @publish="publish" @unpublish="unpublish" @show-published="openPublishedPreview" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" />
+ <ScreensVersionsPanel v-if="showVersions" :selected="versionSelection" :addressed="!!props.screenId" :reading="versionScopeReading" :load-error="error" @retry="retryVersionScope" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @publish="publishFromVersions" @unpublish="unpublishFromVersions" @show-published="openPublishedPreview" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" />
  <ScreensCreateDialog v-if="newDrawing" :folders="folders" :folder-id="newDrawing.folderId" :initial-name="newDrawing.initialName" :busy="busy" :error="error" @dismiss="newDrawing=null" @create="createDrawing"/>
  <ScreensEditorPanel :notice="mode==='editor' ? notice : ''" v-if="editorSelection && showEditor" ref="editorPanel" :text="(jsonOpen||jsonDirty) ? draftApi.displayText.value : ''" @update:text="text=$event" v-model:json-dirty="jsonDirty" :show-json="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :selected="currentScreen" :show-all="showAll" :draft-preview="draftPreview" :published-preview="publishedPreview" :pending-inputs="[...pendingInputs]" :editor-pending="editorPending" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" :active-draft-dirty="draftDirty" :screen-options="screenOptions" :folders="folders" :active-doc-id="activeDocId" @change="editorChange" @selection-change="onEditorSelection" @open-advanced="onOpenAdvanced" @open-screen="openDocById" @import-file="importDroppedDrawing" @binding-saved="onManualSaved" @binding-uncertain="onManualUncertain" @binding-busy="onManualBusy" @mark-input="markEditorInput" @render-draft="renderDraft" @save="save" @publish="publish" @unpublish="unpublish" @show-published="showPublished" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy"  >
   <template #file-menu>

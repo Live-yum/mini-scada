@@ -156,3 +156,79 @@ test('版本 ZIP 单一入口可返回原画面，缺失 ID 不显示其他画�
   await expect(page.locator('.editor-feedback').getByRole('alert').getByRole('link', { name: '返回画面管理', exact: true })).toBeVisible()
   await expect(page.locator('.canvas-scroll canvas')).toHaveCount(0)
 })
+
+test('版本索引后台读取不阻断链接，跨画面只应用最新读取，发布仍锁定切换', async ({ page }, info) => {
+  const rt = await authenticated(page)
+  const headers = { Origin: rt.baseURL, Cookie: 'session=' + rt.session, 'X-CSRF-Token': rt.csrf, 'Content-Type': 'application/json' }
+  const name = '版本并发验收 ' + info.project.name
+  const created = await fetch(rt.baseURL + '/api/v1/screens', { method: 'POST', headers,
+    body: JSON.stringify({ name, slug: 'version-reads-' + info.project.name + '-' + Date.now().toString(36), mode: 'editable' }) })
+  expect(created.ok).toBe(true)
+  const latest = (await created.json()).data
+  const saved = await fetch(rt.baseURL + '/api/v1/screens/' + latest.id + '/draft', { method: 'PUT', headers,
+    body: JSON.stringify({ expectedVersion: latest.version, scene: { schemaVersion: 1, mode: 'editable',
+      canvas: { width: 100, height: 80 }, objects: [], layers: [{ id: 'main' }], assets: [] } }) })
+  expect(saved.ok).toBe(true)
+  const seedResponse=await fetch(rt.baseURL+'/api/v1/screens/'+rt.screenId,{headers})
+  expect(seedResponse.ok).toBe(true)
+  const seed=(await seedResponse.json()).data
+  const previousPath = '/screens/' + rt.screenId + '/versions'
+  const latestPath = '/screens/' + latest.id + '/versions'
+  const indexRead = latch(), previousRead = latch(), staleReadFinished = latch(), publishWrite = latch()
+  let indexPending = false, previousReads = 0, writes = 0
+  await page.route('**/api/v1/screens/folders', async route => {
+    indexPending = true
+    await indexRead.pause
+    await route.continue().catch(() => {})
+  })
+  await page.route('**/api/v1/screens/' + rt.screenId, async route => {
+    if (++previousReads === 1) {
+      await previousRead.pause
+      await route.continue().catch(() => {})
+      staleReadFinished.release()
+    }else await route.continue()
+  })
+  await page.route('**/api/v1/screens/' + latest.id + '/publish', async route => {
+    expect(route.request().method()).toBe('POST')
+    writes++
+    await publishWrite.pause
+    await route.fulfill({ status: 409, json: { error: { message: '合成发布请求未提交' } } })
+  })
+  try {
+    await page.goto(rt.baseURL + '/#/screens/versions')
+    await expect.poll(() => indexPending).toBe(true)
+    await page.locator('a[href="#' + previousPath + '"]').press('Enter')
+    await expect.poll(() => new URL(page.url()).hash).toBe('#' + previousPath)
+    await expect.poll(() => previousReads).toBe(1)
+    await expect(page.getByRole('status').filter({ hasText: '正在读取指定画面' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '发布草稿', exact: true })).toHaveCount(0)
+    await page.evaluate(path => { location.hash = path }, latestPath)
+    const heading = page.getByRole('heading', { name: '版本与发布：' + name, exact: true })
+    await expect(heading).toBeVisible()
+    indexRead.release()
+    previousRead.release()
+    await staleReadFinished.pause
+    await expect(heading).toBeVisible()
+
+    await page.getByRole('button', { name: '发布草稿', exact: true }).press('Enter')
+    await expect.poll(() => writes).toBe(1)
+    await page.evaluate(path => { location.hash = path }, previousPath)
+    await expect.poll(() => new URL(page.url()).hash).toBe('#' + latestPath)
+    await expect.poll(() => previousReads).toBe(1)
+    await expect(heading).toBeVisible()
+    publishWrite.release()
+    await expect(page.getByRole('alert').filter({ hasText: '合成发布请求未提交' })).toBeVisible()
+
+    await page.evaluate(path => { location.hash = path }, previousPath)
+    await expect.poll(() => previousReads).toBe(2)
+    await expect(page.getByRole('heading', { name: '版本与发布：' + seed.name, exact: true })).toBeVisible()
+    await page.evaluate(() => { location.hash = '/screens/versions' })
+    await expect(page.getByRole('heading', { name: '选择画面', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '发布草稿', exact: true })).toHaveCount(0)
+  } finally {
+    indexRead.release()
+    previousRead.release()
+    publishWrite.release()
+  }
+  expect(writes).toBe(1)
+})
