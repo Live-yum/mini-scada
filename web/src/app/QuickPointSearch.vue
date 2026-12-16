@@ -122,14 +122,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', quickKey); cancel(
 </script>
 
 <template>
-  <button type="button" class="top-action quick-point-trigger" aria-label="搜索测点" title="搜索测点（Ctrl / ⌘ + K）"
+  <button type="button" class="top-action quick-point-trigger" aria-label="全局搜索测点" title="全局搜索测点（Ctrl / ⌘ + K）"
     aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" :disabled="disabled" @click="show">
-    <Search aria-hidden="true" /><span>搜索测点</span>
+    <Search aria-hidden="true" /><span>全局搜索测点</span>
   </button>
-  <AppModal v-if="open" label="搜索测点" @dismiss="close">
+  <AppModal v-if="open" label="全局搜索测点" @dismiss="close">
     <section class="modal-card quick-point-card" @keydown.esc.prevent.stop="close">
       <header class="quick-point-heading">
-        <h2>搜索测点</h2>
+        <h2>全局搜索测点</h2>
         <button type="button" class="text-button quick-point-close" @click="close">关闭</button>
       </header>
       <form class="quick-point-form" aria-label="搜索测点表单" @submit.prevent="search">

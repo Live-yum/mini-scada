@@ -107,7 +107,7 @@ test('两份管理会话确认同一次激活，刷新后按服务端时间查�
   await expect(page).toHaveURL(new RegExp('/history[?]alarmPoint='+p.id+'$'))
   await expect(page.getByRole('list',{name:'已选测点代码'}).getByText(code,{exact:true})).toBeVisible()
   await second.goto(rt.baseURL+'/#/history?alarmPoint=invalid')
-  await expect(second.getByText('未能定位报警测点，请手动选择。')).toBeVisible()
+  await expect(second.getByText('未能定位测点，请手动选择。')).toBeVisible()
   await expect(second.locator('.history-point-picker').getByText('未选择',{exact:true})).toBeVisible()
   await expect(second.getByRole('list',{name:'已选测点代码'})).toHaveCount(0)
   expect(await events()).toEqual(ledger)
