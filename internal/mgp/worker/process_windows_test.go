@@ -33,6 +33,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -596,6 +597,8 @@ func TestRunWorkerEDRFailureMatrixFailsClosedThenExplicitDegrade(t *testing.T) {
 // JobList 原子创建（观察到“已入 Job、尚未 Resume”的挂起中间态），结束后 Job
 // 句柄恰好关闭一次。
 func TestRunWorkerUsesJobListAtomicPath(t *testing.T) {
+	t.Setenv(envAllowNoLimits, "0")
+	t.Setenv(envMemoryMB, "1024")
 	recorder := installCountingJob(t)
 	var (
 		suspendedPID   int
@@ -603,7 +606,14 @@ func TestRunWorkerUsesJobListAtomicPath(t *testing.T) {
 	)
 	installSuspendedHook(t, func(pid int) {
 		suspendedPID = pid
-		inJobAtSuspend = processInJob(t, pid, recorder.current().Handle())
+		job := recorder.current().Handle()
+		inJobAtSuspend = processInJob(t, pid, job)
+		var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+		err := windows.QueryInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)), nil)
+		const flags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY
+		if err != nil || limits.BasicLimitInformation.LimitFlags&flags != flags || limits.ProcessMemoryLimit != 1024<<20 {
+			t.Errorf("Windows kernel did not confirm the configured memory and cleanup limits: %v", err)
+		}
 	})
 	events := installResumeHook(t)
 
