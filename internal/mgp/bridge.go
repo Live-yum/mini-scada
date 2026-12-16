@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 )
 
@@ -25,10 +26,10 @@ type Stages struct {
 	Overlay  func(ctx context.Context, model map[string]any, png []byte) (overlay map[string]any, warnings []any, err error)
 }
 
-type outFile struct {
-	name string
-	data []byte
-	mime string
+type htSerializer func(name string, model any) ([]byte, ManifestFile, error)
+
+func describeOutput(name, mime string, data []byte) ManifestFile {
+	return ManifestFile{Name: name, MIME: mime, SHA256: sha256Hex(data), Size: int64(len(data))}
 }
 
 // ConvertWith 按 bridge.py 的顺序执行各阶段，生成与参考实现相同的文件与 manifest。
@@ -39,6 +40,18 @@ func ConvertWith(stages Stages, data []byte, mode string) (*Result, error) {
 
 // ConvertWithContext 与 ConvertWith 相同，但在各阶段边界检查取消信号。
 func ConvertWithContext(ctx context.Context, stages Stages, data []byte, mode string) (*Result, error) {
+	return convertWithHTSerializer(ctx, stages, data, mode, serializeHTBytes)
+}
+
+func serializeHTBytes(name string, model any) ([]byte, ManifestFile, error) {
+	data, err := marshalJSON(model)
+	if err != nil {
+		return nil, ManifestFile{}, err
+	}
+	return data, describeOutput(name, "application/json", data), nil
+}
+
+func convertWithHTSerializer(ctx context.Context, stages Stages, data []byte, mode string, serializeHT htSerializer) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -73,14 +86,11 @@ func ConvertWithContext(ctx context.Context, stages Stages, data []byte, mode st
 	if err != nil {
 		return nil, fmt.Errorf("渲染预览: %w", err)
 	}
-	editableJSON, err := marshalJSON(model)
+	editableJSON, editableFile, err := serializeHT("editable.ht.json", model)
 	if err != nil {
 		return nil, fmt.Errorf("序列化可编辑模型: %w", err)
 	}
-	files := []outFile{
-		{name: "editable.ht.json", data: editableJSON, mime: "application/json"},
-		{name: "preview.png", data: png, mime: "image/png"},
-	}
+	files := []ManifestFile{editableFile}
 	var appearanceJSON []byte
 	if mode == ModeAppearance || mode == ModeHybrid {
 		if err := ctx.Err(); err != nil {
@@ -90,18 +100,19 @@ func ConvertWithContext(ctx context.Context, stages Stages, data []byte, mode st
 		if err != nil {
 			return nil, fmt.Errorf("生成 PNG 一致模型: %w", err)
 		}
-		appearanceJSON, err = marshalJSON(overlay)
+		var appearanceFile ManifestFile
+		appearanceJSON, appearanceFile, err = serializeHT("appearance.ht.json", overlay)
 		if err != nil {
 			return nil, fmt.Errorf("序列化外观模型: %w", err)
 		}
-		files = append(files, outFile{name: "appearance.ht.json", data: appearanceJSON, mime: "application/json"})
+		files = append(files, appearanceFile)
 		modelWarnings = append(modelWarnings, overlayWarnings...)
 	}
 	candidatesJSON, err := marshalJSON(map[string]any{"points": points, "issues": issues})
 	if err != nil {
 		return nil, fmt.Errorf("序列化候选点: %w", err)
 	}
-	files = append(files, outFile{name: "candidates.json", data: candidatesJSON, mime: "application/json"})
+	files = append(files, describeOutput("candidates.json", "application/json", candidatesJSON))
 	diagnostics := []map[string]any{}
 	appendDiagnostics := func(code, severity string, values []any, withObject bool) {
 		for _, value := range values {
@@ -161,9 +172,9 @@ func ConvertWithContext(ctx context.Context, stages Stages, data []byte, mode st
 	if err != nil {
 		return nil, fmt.Errorf("序列化诊断: %w", err)
 	}
-	files = append(files, outFile{name: "diagnostics.json", data: diagnosticsJSON, mime: "application/json"})
+	files = append(files, describeOutput("diagnostics.json", "application/json", diagnosticsJSON), describeOutput("preview.png", "image/png", png))
 
-	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
+	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 	manifest := Manifest{
 		SchemaVersion:    1,
 		SourceSHA256:     sha256Hex(data),
@@ -173,23 +184,14 @@ func ConvertWithContext(ctx context.Context, stages Stages, data []byte, mode st
 		Parsed:           intOf(graph["parsed"]),
 		Expected:         intOf(graph["expected"]),
 		Status:           "ok",
-	}
-	for _, file := range files {
-		manifest.Files = append(manifest.Files, ManifestFile{
-			Name:   file.name,
-			SHA256: sha256Hex(file.data),
-			MIME:   file.mime,
-			Size:   int64(len(file.data)),
-		})
+		Files:            files,
 	}
 	if len(diagnostics) > 0 || manifest.Parsed != manifest.Expected {
 		manifest.Status = "partial"
 	}
-	manifestJSON, err := marshalJSON(manifest)
-	if err != nil {
+	if _, err := marshalJSON(manifest); err != nil {
 		return nil, err
 	}
-	files = append(files, outFile{name: "manifest.json", data: manifestJSON, mime: "application/json"})
 
 	result := &Result{
 		Manifest:        manifest,
@@ -204,13 +206,17 @@ func ConvertWithContext(ctx context.Context, stages Stages, data []byte, mode st
 
 func marshalJSON(value any) ([]byte, error) {
 	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(value); err != nil {
+	if err := encodeJSON(&buffer, value); err != nil {
 		return nil, err
 	}
 	return bytes.TrimRight(buffer.Bytes(), "\n"), nil
+}
+
+func encodeJSON(w io.Writer, value any) error {
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(value)
 }
 
 func sha256Hex(data []byte) string {
