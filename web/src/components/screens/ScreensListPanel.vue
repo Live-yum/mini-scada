@@ -300,7 +300,9 @@ function createFromFiles() { if(!busy.value)emit('create-from-files',folderFilte
           <button class="primary" :disabled="busy" @click="openCreateDialog">新建图纸</button>
         </div>
       </div>
-      <dialog ref="editorDialog"  @close="choosingEditor=false" class="screen-create-dialog" aria-labelledby="open-editor-title">
+      <!-- A focused native search field otherwise consumes Escape to clear the
+           query instead of dismissing this read-only picker. -->
+      <dialog ref="editorDialog" @keydown.esc.stop.prevent="editorDialog?.close()" @close="choosingEditor=false" class="screen-create-dialog" aria-labelledby="open-editor-title">
         <form v-if="choosingEditor" @submit.prevent="editChoice">
           <header><h2 id="open-editor-title">打开编辑器</h2><button type="button" class="text-button" aria-label="关闭" @click="editorDialog?.close()">×</button></header>
           <label v-if="serverPaging">搜索图纸<input v-model="screenSearch" type="search" maxlength="120" autofocus></label>

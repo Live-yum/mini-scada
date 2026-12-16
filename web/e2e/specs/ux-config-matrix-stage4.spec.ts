@@ -184,7 +184,7 @@ test('22 个管理地址：窄屏可达、设置与未知 Hash 归位、兼容�
   const versionsPath = '/screens/' + check.rt.screenId + '/versions'
   const routes: [string, () => Locator][] = [
     ['/overview', () => heading(page, '运行概览')],
-    ['/connections', () => heading(page, '全部连接')],
+    ['/connections', () => page.getByRole('button', { name: '通道视图', exact: true, pressed: true })],
     ['/connections/' + connection.id, () => heading(page, connectionName)],
     ['/devices', () => heading(page, '设备视图')],
     ['/points', () => heading(page, '测点管理')],
@@ -205,6 +205,18 @@ test('22 个管理地址：窄屏可达、设置与未知 Hash 归位、兼容�
     await check.open(page, hash)
     await expect(page).toHaveURL(check.origin + '/#' + hash)
     await expect(ready()).toBeVisible()
+    if (hash === '/connections') {
+      // Both historical and current builds open the channel workbench by
+      // default. The register is a separate view within this same route.
+      await expect(page.getByText('请选择一个通道', { exact: true })).toBeVisible()
+      const register = page.getByRole('button', { name: '全部连接', exact: true })
+      await expect(register).toHaveAttribute('aria-pressed', 'false')
+      await register.press('Enter')
+      await expect(register).toHaveAttribute('aria-pressed', 'true')
+      await expect(heading(page, '全部连接')).toBeVisible()
+      await expect(page.getByRole('table', { name: '全部连接', exact: true })).toBeVisible()
+      await expect(page).toHaveURL(check.origin + '/#/connections')
+    }
     await noDocumentOverflow(page, 390, hash)
   }
   // Same-component history must not assign a previous preview to a
@@ -267,7 +279,9 @@ test('失效深链不是成功：冷启动缺失四类 ID，不显示错误对�
   await expect(page.getByRole('tablist', { name: '通道详情', exact: true })).toHaveCount(0)
   await cold('/screens/' + missing + '/versions')
   await expect(page.locator('.app-main').getByRole('alert')).toBeVisible()
-  await expect(heading(page, '选择画面')).toBeVisible()
+  await expect(heading(page, '版本与发布')).toBeVisible()
+  await expect(page.getByRole('button', { name: '重新读取指定画面', exact: true })).toBeEnabled()
+  await expect(heading(page, '选择画面')).toHaveCount(0)
   await expect(page.locator('.release-page')).toHaveCount(0)
   await cold('/screens/' + missing + '/edit')
   await expect(page.locator('.editor-route').getByRole('alert')).toBeVisible()
