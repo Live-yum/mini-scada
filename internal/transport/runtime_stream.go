@@ -151,6 +151,8 @@ func (s *server) runtimeStream(c *gin.Context) {
 	var watermark int64
 	previous := map[string]streamPrev{}
 	var scratch streamScratch
+	wire := runtimeSampleWire{compact: len(ids) > 1000 && c.Query("samples") == runtimeCompactEncoding}
+	var changed []streamItem
 	prepareWrite := func() bool {
 		if now() >= authorizationExpires {
 			return false
@@ -166,6 +168,13 @@ func (s *server) runtimeStream(c *gin.Context) {
 	send := func(message any) bool {
 		return prepareWrite() && conn.WriteJSON(message) == nil
 	}
+	sendSamples := func(message gin.H, items []streamItem) bool {
+		message["samples"] = wire.project(items)
+		if wire.compact {
+			message["sampleEncoding"] = runtimeCompactEncoding
+		}
+		return send(message)
+	}
 	snapshot := func() bool {
 		items := s.projectStreamItems(ids, &scratch)
 		previous = map[string]streamPrev{}
@@ -176,7 +185,7 @@ func (s *server) runtimeStream(c *gin.Context) {
 		}
 		watermark = itemsWatermark(items)
 		seq++
-		return send(gin.H{"op": "snapshot", "samples": streamWires(items), "streamId": streamID, "seq": seq, "watermark": watermark, "version": version})
+		return sendSamples(gin.H{"op": "snapshot", "streamId": streamID, "seq": seq, "watermark": watermark, "version": version}, items)
 	}
 	if !snapshot() {
 		return
@@ -243,7 +252,8 @@ func (s *server) runtimeStream(c *gin.Context) {
 			}
 		case <-tick.C:
 			items := s.projectStreamItems(ids, &scratch)
-			changed := make([]streamItem, 0, 8)
+			clear(changed)
+			changed = changed[:0]
 			for i := range items {
 				item := &items[i]
 				// 类型化比较替代逐点 json.Marshal + 字符串比较：unknown 常量
@@ -263,7 +273,7 @@ func (s *server) runtimeStream(c *gin.Context) {
 					watermark = w
 				}
 			}
-			if !send(gin.H{"op": "delta", "samples": streamWires(changed), "seq": seq, "watermark": watermark}) {
+			if !sendSamples(gin.H{"op": "delta", "seq": seq, "watermark": watermark}, changed) {
 				return
 			}
 		}

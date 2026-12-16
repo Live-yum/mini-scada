@@ -16,6 +16,8 @@
 // 本模块不发起 HTTP：页面负责有界 HTTP 轮询兜底，只通过注入的 probe（一次有界 GET）在重试前
 // 判断套接字关闭原因（401/403 会话被撤销，409 画面被重新发布）。
 
+import { RUNTIME_COMPACT_ENCODING, type RuntimeSampleEncoding } from '../../shared/realtime/realtimeQuality'
+
 export const RUNTIME_STREAM_BACKOFF_MS: readonly number[] = Object.freeze([1000, 2000, 5000, 10000, 15000])
 export const RUNTIME_STREAM_PING_MS = 10000
 export const RUNTIME_STREAM_RESYNC_MS = 30000
@@ -37,12 +39,14 @@ export interface RuntimeStreamSamplesMeta {
   seq: number
   watermark: number
   streamId: string
+  sampleEncoding?:RuntimeSampleEncoding
 }
 
 export interface RuntimeStreamClientOptions {
   slug: string
   location?: { protocol?: string; host?: string }
   WebSocket?: unknown
+  acceptCompactSamples?:boolean
   setTimeout?: (fn: () => void, ms: number) => unknown
   clearTimeout?: (id: unknown) => void
   now?: () => number
@@ -90,6 +94,7 @@ type StreamSocketConstructor = new (url: string) => StreamSocket
 interface StreamMessage {
   op?: unknown
   samples?: unknown
+  sampleEncoding?:unknown
   seq?: unknown
   watermark?: unknown
   streamId?: string
@@ -113,17 +118,18 @@ function validDataVersion(value: unknown): value is string | undefined {
 }
 
 // 输入无法组成合法的同源流地址时返回空串；调用方必须视为“推送不可用”并降级。
-export function runtimeStreamURL(location: { protocol?: string; host?: string } | undefined, slug: string, version: string): string {
+export function runtimeStreamURL(location: { protocol?: string; host?: string } | undefined, slug: string, version: string, compact=false): string {
   if (!location || typeof location.host !== 'string' || !location.host) return ''
   if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) return ''
   if (typeof version !== 'string' || !/^[0-9a-f]{32}$/.test(version)) return ''
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  return scheme + '://' + location.host + '/api/v1/runtime/' + encodeURIComponent(slug) + '/stream?version=' + version
+  return scheme + '://' + location.host + '/api/v1/runtime/' + encodeURIComponent(slug) + '/stream?version=' + version + (compact?'&samples='+RUNTIME_COMPACT_ENCODING:'')
 }
 
 export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): RuntimeStreamClient {
   const {
     slug = '',
+    acceptCompactSamples=false,
     location = typeof globalThis === 'object' ? globalThis.location : undefined,
     WebSocket: WebSocketImpl = typeof globalThis === 'object' ? globalThis.WebSocket : undefined,
     setTimeout: schedule = typeof globalThis === 'object' ? globalThis.setTimeout : undefined,
@@ -156,6 +162,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
   let connectFailures = 0
   let lastSeq = 0
   let streamId = ''
+  let activeEncoding:RuntimeSampleEncoding|undefined
   let watermark = 0
   let lastMessageAt = 0
   let pingSeq = 0
@@ -300,7 +307,8 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
 
   function openSocket(): void {
     if (stopped || terminal) return
-    if (!runtimeStreamURL(location, slug, version)) {
+    const url=runtimeStreamURL(location,slug,version,acceptCompactSamples)
+    if (!url) {
       terminal = true
       setState('degraded', { reason: '当前环境无法建立实时推送连接' })
       return
@@ -312,7 +320,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     }
     let ws: StreamSocket
     try {
-      ws = new (WebSocketImpl as StreamSocketConstructor)(runtimeStreamURL(location, slug, version))
+      ws = new (WebSocketImpl as StreamSocketConstructor)(url)
     } catch {
       attempt++
       if (!everLive) connectFailures++
@@ -323,6 +331,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     socket = ws
     lastSeq = 0
     streamId = ''
+    activeEncoding=undefined
     watermark = 0
     lastMessageAt = now()
     const current = session
@@ -349,14 +358,17 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     }, snapshotMs)
   }
 
+  function validEncoding(encoding:unknown):encoding is RuntimeSampleEncoding|undefined{
+    return encoding===undefined||(acceptCompactSamples&&encoding===RUNTIME_COMPACT_ENCODING)
+  }
   function applySnapshot(message: StreamMessage): void {
-    if (!Array.isArray(message.samples) || !safeInteger(message.seq) || message.seq < 1 ||
+    if (!Array.isArray(message.samples) || !validEncoding(message.sampleEncoding) || !safeInteger(message.seq) || message.seq < 1 ||
         typeof message.streamId !== 'string' || !message.streamId ||
         !validDataWatermark(message.watermark) || !validDataVersion(message.version)) {
       protocolError('实时快照格式无效')
       return
     }
-    if (streamId && (message.streamId !== streamId || message.seq <= lastSeq)) {
+    if (streamId && (message.streamId !== streamId || message.seq <= lastSeq || message.sampleEncoding!==activeEncoding)) {
       protocolError('实时快照与当前推送流不一致')
       return
     }
@@ -369,7 +381,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     // 页面校验成功后才提交序号/水位/状态：校验失败时整帧作废并进入重连，
     // 避免“seq 已推进但仍 live”让后续非法帧被继续接受。
     try {
-      onSamples(message.samples, { kind: 'snapshot', seq: message.seq, watermark: nextWatermark, streamId: message.streamId })
+      onSamples(message.samples, { kind: 'snapshot', seq: message.seq, watermark: nextWatermark, streamId: message.streamId, ...(message.sampleEncoding?{sampleEncoding:message.sampleEncoding}:{}) })
     } catch {
       protocolError('实时数据校验失败')
       return
@@ -377,6 +389,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     lastMessageAt = now()
     lastSeq = message.seq
     streamId = message.streamId
+    activeEncoding=message.sampleEncoding
     watermark = nextWatermark
     everLive = true
     connectFailures = 0
@@ -389,7 +402,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
   function applyDelta(message: StreamMessage): void {
     // 增量帧不重复 streamId（服务端只在快照中下发）；若携带则仍必须与当前流一致。
     const seq = message.seq
-    if (!Array.isArray(message.samples) || !safeInteger(seq) || !streamId ||
+    if (!Array.isArray(message.samples) || !safeInteger(seq) || !streamId || message.sampleEncoding!==activeEncoding ||
         (message.streamId !== undefined && message.streamId !== streamId) || seq !== lastSeq + 1) {
       protocolError('实时数据序号缺口或流标识不匹配')
       return
@@ -401,7 +414,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     const nextWatermark = safeInteger(message.watermark) && message.watermark > watermark ? message.watermark : watermark
     // 与快照一致：只有页面校验成功后才推进 lastSeq，失败帧不能成为后续 delta 的基线。
     try {
-      onSamples(message.samples, { kind: 'delta', seq, watermark: nextWatermark, streamId })
+      onSamples(message.samples, { kind: 'delta', seq, watermark: nextWatermark, streamId, ...(activeEncoding?{sampleEncoding:activeEncoding}:{}) })
     } catch {
       protocolError('实时数据校验失败')
       return

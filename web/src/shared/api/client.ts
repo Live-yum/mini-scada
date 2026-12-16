@@ -30,8 +30,8 @@ export async function upload<T>(path:string, body:FormData, signal?:AbortSignal)
   if(!response.ok) throw new Error(result.error?.message || `请求失败 (${response.status})`)
   return result.data as T
 }
-export async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, { method, headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(csrf ? { 'X-CSRF-Token': csrf } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), ...(signal ? { signal } : {}) })
+export async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal, encoding?:'encoded-json'): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, { method, headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(csrf ? { 'X-CSRF-Token': csrf } : {}) }, ...(body !== undefined ? { body: encoding==='encoded-json' ? body as Blob : JSON.stringify(body) } : {}), ...(signal ? { signal } : {}) })
   let result: { data?: T; error?: { message?: string; code?: string; details?: unknown } }
   try { result = await response.json() } catch { throw new Error(`服务返回无效响应 (${response.status})`) }
   if (!response.ok) throw apiError(result, response.status)

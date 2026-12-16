@@ -2,6 +2,7 @@
 // JSON editing; the API serializes the captured scene once at the save boundary.
 import { computed, onScopeDispose, toRaw, watch } from 'vue'
 import { request } from '../../shared/api/client'
+import { encodeDraftInSlices, shouldEncodeDraftInSlices } from './screensDraftBody'
 import { blankSceneText, sceneText, saveSnapshotMatches } from './screensDraft'
 import { fetchScreenRow, rememberScreen, type ScreensEditorContext } from './screensEditorContext'
 import type { EditorDocuments } from './useEditorDocuments'
@@ -83,7 +84,9 @@ export function useScreenDraft({ ctx, docs, autoSaveEnabled }: ScreenDraftDeps) 
       const isCurrent = () => ctx.selected.value?.id === id
       let written = false
       try {
-        const result = await request<{ versionId: string }>(`/screens/${id}/draft`, 'PUT', { expectedVersion: expected, scene })
+        const result = !wasJSONDirty&&shouldEncodeDraftInSlices(scene)
+          ? await request<{versionId:string}>(`/screens/${id}/draft`,'PUT',await encodeDraftInSlices(expected,scene),undefined,'encoded-json')
+          : await request<{ versionId: string }>(`/screens/${id}/draft`, 'PUT', { expectedVersion: expected, scene })
         written = true
         // Read back the originally written screen even if UI context changed.
         let current: Screen

@@ -60,7 +60,12 @@ const cache = new WeakMap<object, CompiledScene>()
 // A fill series never changes geometry, rules, visibility, opacity, or hit
 // behavior. The unforgeable identity survives coalesced renderer patches
 // without keeping previous model snapshots alive.
-const fillSeries=new WeakMap<SceneShape,object>()
+// Limit retained variants to four per stable geometry. If a palette cycles
+// (e.g. alarm status or repeated ranges), reuse frozen projections instead of
+// allocating a shape and style on every update. A quality/geometry change
+// takes the normal path and leaves this cache behind.
+type FillSeries={variants:[SceneShape,SceneShape?,SceneShape?,SceneShape?];next:number}
+const fillSeries=new WeakMap<SceneShape,FillSeries>()
 export function paletteOnlyChange(previous:SceneShape,next:SceneShape):boolean{
  const series=fillSeries.get(previous)
  return series!==undefined&&series===fillSeries.get(next)
@@ -76,9 +81,17 @@ function changeOnlyFill(entry:IncludedEntry,old:SceneShape,samples:SceneSamples)
  const color=evaluateColorBinding(selection.plan,samples)
  if(color.issue||typeof color.color!=='string')return null
  if(old.style.fill===color.color)return old
+ let series=fillSeries.get(old)
+ if(series){
+  for(const cached of series.variants)if(cached?.style.fill===color.color)return cached
+ }else{
+  series={variants:[old,undefined,undefined,undefined],next:1}
+  fillSeries.set(old,series)
+ }
  const shape=Object.freeze({...old,style:Object.freeze({...old.style,fill:color.color})})
- const series=fillSeries.get(old)??{}
- fillSeries.set(old,series);fillSeries.set(shape,series)
+ series.variants[series.next]=shape
+ series.next=(series.next+1)&3
+ fillSeries.set(shape,series)
  return shape
 }
 // Share the immutable layout across live sample snapshots without retaining

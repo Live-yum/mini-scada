@@ -41,6 +41,7 @@ if (enabled) {
   if (requested?.some(id => !matrix.some(scenario => idFor(scenario) === id))) throw Error('Unknown baseline scenario')
 }
 const selected = requested?.length ? matrix.filter(s => requested.includes(idFor(s))) : matrix
+const forceLegacyWire=process.env.SCADA_BASELINE_RUNTIME_WIRE==='legacy'
 const diagnosticGC = process.env.SCADA_BASELINE_TRACE_GC === '1'
 if (enabled && diagnosticGC && selected.length !== 1) throw Error('Run the GC diagnostic separately for one scenario')
 const palette = Array.from({length:32}, (_, i)=>[36+i*5,67+i*3,124+i*2])
@@ -201,7 +202,7 @@ function quantile(items:number[],fraction:number){
 }
 
 type Observation={sampleAgeMs:number;deliveryMs:number;paintMs:number}
-type Capture={coverage:number;observations:Observation[];frameIntervals:number[];longTasks:number[];goodSamples:number;superseded:number;invalidClock:number;
+type Capture={coverage:number;observations:Observation[];frameIntervals:number[];longTasks:number[];wireFrames:Array<{characters:number;parseMs:number;rows:number;mode:string;op:string}>;goodSamples:number;superseded:number;invalidClock:number;
  firstPixel:number;started:number;end:number;stop:()=>void}
 
 test.describe('MS-001 opt-in runtime baseline',()=>{
@@ -248,42 +249,63 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     const {token}=await api<{token:string}>(rt,`/screens/${screen.id}/tokens`,'POST',{expiresInHours:1})
     viewFragment='#token='+encodeURIComponent(token)
    }else await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
-   await page.addInitScript(({slug,pointId,palette,warmup,sampleCount,expectedIds})=>{
+   await page.addInitScript(({slug,pointId,palette,warmup,sampleCount,expectedIds,forceLegacyWire})=>{
     const w=window as Window & { __ms001?:Capture }
     const pendingIds=new Set(expectedIds)
-    const data:Capture={coverage:0,observations:[],frameIntervals:[],longTasks:[],goodSamples:0,superseded:0,invalidClock:0,firstPixel:0,started:0,end:0,stop:()=>{}}
+    const data:Capture={coverage:0,observations:[],frameIntervals:[],longTasks:[],wireFrames:[],goodSamples:0,superseded:0,invalidClock:0,firstPixel:0,started:0,end:0,stop:()=>{}}
     w.__ms001=data
     const epoch=()=>performance.timeOrigin+performance.now()
     const Base=window.WebSocket
     type Signal={value:number;sampleAt:number;deliveryAt:number;color:number[]}
     let pending:Signal|undefined,last:number|undefined,frames=0,observer:PerformanceObserver|undefined,handle=0
     let canvas:HTMLCanvasElement|null,ctx:CanvasRenderingContext2D|null
+    const streamPath='/api/v1/runtime/'+slug+'/stream'
+    const nativeParse=JSON.parse.bind(JSON)
+    let wireRaw:string|undefined,wireArrival=0
+    type SampleFields={pointId:string;quality:string;value:unknown;receivedTime?:string}
+    function measureFrame(frame:{op?:string;sampleEncoding?:string;samples?:Array<SampleFields|{i:string;q:string;v:unknown;t?:string}>},arrival:number,characters:number,parseMs:number){
+     if(!frame||(frame.op!=='snapshot'&&frame.op!=='delta')||!Array.isArray(frame.samples))return
+     data.wireFrames.push({characters,parseMs,rows:frame.samples.length,mode:frame.sampleEncoding??'objects',op:frame.op})
+     let gotValue:unknown,gotQuality:unknown,gotTime:unknown
+     for(const sample of frame.samples){
+      if(!sample||typeof sample!=='object')continue
+      const compact='i' in sample
+      const id=compact?sample.i:sample.pointId
+      const quality=compact?sample.q:sample.quality
+      const value=compact?sample.v:sample.value
+      if(pendingIds.size&&typeof id==='string'&&quality==='good'&&typeof value==='number'&&Number.isInteger(value)&&palette[value-1])pendingIds.delete(id)
+      if(id===pointId){gotValue=value;gotQuality=quality;gotTime=compact?sample.t:sample.receivedTime}
+      if(!pendingIds.size&&gotQuality!==undefined)break
+     }
+     data.coverage=expectedIds.length-pendingIds.size
+     if(gotQuality!=='good'||typeof gotValue!=='number'||!Number.isInteger(gotValue)||!palette[gotValue-1])return
+     data.goodSamples++
+     if(gotValue===last||gotValue===pending?.value)return
+     const stamp=Date.parse(typeof gotTime==='string'?gotTime:'')
+     if(!Number.isFinite(stamp)||stamp>arrival+5){data.invalidClock++;return}
+     if(pending)data.superseded++
+     pending={value:gotValue,sampleAt:stamp,deliveryAt:arrival,color:palette[gotValue-1]}
+    }
+    // Observe the application's genuine parse instead of parsing the raw
+    // frame again. Record arrival before scanning coverage or finding pixels.
+    JSON.parse=((input:string,reviver?:Parameters<typeof JSON.parse>[1])=>{
+     if(wireRaw===undefined||input!==wireRaw)return nativeParse(input,reviver)
+     const arrival=wireArrival
+     wireRaw=undefined
+     const started=performance.now()
+     const parsed=nativeParse(input,reviver)
+     const parseMs=performance.now()-started
+     if(!data.end)measureFrame(parsed,arrival,input.length,parseMs)
+     return parsed
+    }) as typeof JSON.parse
     class ObservedSocket extends Base {
      constructor(url:string|URL,protocols?:string|string[]){
-      super(url,protocols)
-      if(new URL(this.url).pathname!==`/api/v1/runtime/${slug}/stream`) return
-      this.addEventListener('message',e=>{
-       if(data.end||typeof e.data!=='string')return
-       let frame:{op:string;samples?:Array<{pointId:string;quality:string;value:unknown;receivedTime?:string}>}
-       try{frame=JSON.parse(e.data)}catch{return}
-       if(!frame || (frame.op!=='snapshot'&&frame.op!=='delta'))return
-       if(pendingIds.size){
-        for(const sample of frame.samples??[]){
-         if(sample.quality==='good'&&typeof sample.value==='number'&&Number.isInteger(sample.value)&&palette[sample.value-1]){
-          pendingIds.delete(sample.pointId)
-         }
-        }
-        data.coverage=expectedIds.length-pendingIds.size
-       }
-       const got=frame.samples?.find(sample=>sample.pointId===pointId)
-       if(!got||got.quality!=='good'||typeof got.value!=='number'||!Number.isInteger(got.value)||!palette[got.value-1])return
-       data.goodSamples++
-       if(got.value===last||got.value===pending?.value)return
-       const stamp=Date.parse(got.receivedTime??'')
-       const delivery=epoch()
-       if(!Number.isFinite(stamp)||stamp>delivery+5){data.invalidClock++;return}
-       if(pending)data.superseded++
-       pending={value:got.value,sampleAt:stamp,deliveryAt:delivery,color:palette[got.value-1]}
+      const parsed=new URL(url)
+      if(forceLegacyWire&&parsed.pathname===streamPath)parsed.searchParams.delete('samples')
+      super(parsed,protocols)
+      if(parsed.pathname!==streamPath)return
+      this.addEventListener('message',event=>{
+       if(!data.end&&typeof event.data==='string'){wireArrival=epoch();wireRaw=event.data}
       })
      }
     }
@@ -324,7 +346,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
      handle=requestAnimationFrame(draw)
     }
     handle=requestAnimationFrame(draw)
-   },{slug,pointId:points[0],palette,warmup,sampleCount,expectedIds:complex||large?points:[]})
+   },{slug,pointId:points[0],palette,warmup,sampleCount,expectedIds:complex||large?points:[],forceLegacyWire})
    // Service-generated point IDs differ across runs. Hash the same fixture
    // with stable ID aliases, not any session, URL or customer data.
    const fixtureSHA256=detailed?createHash('sha256').update(JSON.stringify({
@@ -386,6 +408,11 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     const durationMs=(after.Timestamp-before.Timestamp)*1000
     const taskMs=(after.TaskDuration-before.TaskDuration)*1000
     const renderMeasure=(n:number)=>Number.isFinite(n)?Math.round(n):null
+    if(detailed&&scenario.points>1000){
+     // Retain the actual measurement if a later auth/viewport assertion fails.
+     appendFileSync(output!+'.observed',JSON.stringify({revision,scenario,tag,startupMs,coverage:observation.coverage,
+      pageErrors,failedRequests,observations,wireFrames:observation.wireFrames,superseded:observation.superseded})+'\n')
+    }
     if(detailed){
      expect([pageErrors,failedRequests,observation.invalidClock]).toEqual([0,0,0])
      expect(heapSamples.length).toBeGreaterThan(0)
@@ -395,6 +422,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     let viewportStress:Awaited<ReturnType<typeof measureLargeViewport>>|undefined
     if(large){
      expect(observation.coverage).toBe(scenario.points)
+     if(scenario.points>1000&&!forceLegacyWire)expect(observation.wireFrames.every(frame=>frame.mode==='compact-v1')).toBe(true)
      // The end-to-end samples above are complete. Do not compete with
      // collector updates during static hit/last-object checks.
      await api(rt,`/connections/${id}/stop`,'POST',{})
@@ -480,7 +508,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
      }
      expect([pageErrors,failedRequests,observation.invalidClock]).toEqual([0,0,0])
     }
-    const details=detailed?{fixtureSHA256,lockSHA256,visibleMs,coldValueRequests,firstPixelAfterStartMs:observation.firstPixel-startRequest,
+    const details=detailed?{fixtureSHA256,lockSHA256,visibleMs,coldValueRequests,wireFrames:observation.wireFrames,firstPixelAfterStartMs:observation.firstPixel-startRequest,
      heapSamples:heapSamples.length,heapSampleMaxBytes:Math.max(before.JSHeapUsedSize,...heapSamples,after.JSHeapUsedSize),
      pageErrors,failedRequests,observations}:undefined
     const result={revision,round:Number(process.env.SCADA_BASELINE_ROUND??info.repeatEachIndex+1),scenario,dynamic,complex,requestBytes,saveMs,publishMs,boundaryCoverage:complex||large?observation.coverage:null,viewportStress,tag,startupMs,sampleCount,details,browser:page.context().browser()?.version(),viewport:page.viewportSize(),

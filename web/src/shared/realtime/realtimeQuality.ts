@@ -36,6 +36,8 @@ function scalar(value: unknown): value is string | number | boolean { return typ
 
 // 用精确订阅校验快照、HTTP 轮询与增量帧：完整结果中缺失的测点记为 unknown；
 // 非法或重复的测点 ID 直接拒绝整个结果，而不是意外沿用上一个正常样本。
+export const RUNTIME_COMPACT_ENCODING='compact-v1' as const
+export type RuntimeSampleEncoding=typeof RUNTIME_COMPACT_ENCODING
 const STANDARD_REALTIME_POINT_LIMIT=1000
 export function normalizeRealtimeSamples(items: unknown, pointIDs: string[], complete = true): Record<string, Sample> {
   return createRealtimeSampleNormalizer(pointIDs,STANDARD_REALTIME_POINT_LIMIT)(items,complete)
@@ -47,35 +49,45 @@ export function createRealtimeSampleNormalizer(pointIDs: readonly string[], limi
   if(!Array.isArray(pointIDs)||!Number.isSafeInteger(limit)||limit<0||pointIDs.length>limit)throw Error('实时数据格式无效')
   const allowed=new Set(pointIDs)
   if(allowed.size!==pointIDs.length||pointIDs.some(id=>typeof id!=='string'||!id))throw Error('实时订阅无效')
-  return (items:unknown,complete=true)=>normalizeSampleFrame(items,allowed,complete)
+  return (items:unknown,complete=true,encoding?:RuntimeSampleEncoding)=>normalizeSampleFrame(items,allowed,complete,encoding)
 }
-function normalizeSampleFrame(items: unknown, allowed:ReadonlySet<string>,complete:boolean):Record<string,Sample>{
+function normalizeSampleFrame(items: unknown, allowed:ReadonlySet<string>,complete:boolean,encoding?:RuntimeSampleEncoding):Record<string,Sample>{
   if (!Array.isArray(items)||items.length>allowed.size)throw Error('实时数据格式无效')
   const output: Record<string, Sample> = Object.create(null)
   for (const raw of items as unknown[]) {
-    const sample = raw as Record<string, unknown> | null
-    if (!sample || typeof sample !== 'object' || Array.isArray(sample) || typeof sample.pointId !== 'string' || !allowed.has(sample.pointId) || Object.hasOwn(output, sample.pointId)) throw Error('实时数据测点不匹配')
-    let quality = typeof sample.quality === 'string' && qualities.has(sample.quality) ? sample.quality : 'unknown'
-    // 与后端详情/历史载荷保持同一可显示契约：good 与 uncertain 必须携带真实标量
-    // 和接收时间，其余一律折叠为 unknown 并屏蔽值；uncertain 保留自身标签，绝不升级成 good。
-    let value: Sample['value'] = null
-    const receivedTime = validTime(sample.receivedTime) ? sample.receivedTime : undefined
-    const lastGoodTime = sample.lastGoodTime === receivedTime ? receivedTime : validTime(sample.lastGoodTime) ? sample.lastGoodTime : undefined
-    let rawQuality = typeof sample.rawQuality === 'string' ? sample.rawQuality : undefined
-    if (quality === 'good' || quality === 'uncertain') {
-      if (scalar(sample.value) && receivedTime) value = sample.value
-      else {
-        quality = 'unknown'
-        if (!receivedTime) rawQuality = 'invalid_received_time'
+    let pointId:unknown,incoming:unknown,rawState:unknown,received:unknown,lastGood:unknown,source:unknown,reportedQuality:unknown
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('实时数据测点不匹配')
+    const sample=raw as Record<string,unknown>
+    if(encoding===RUNTIME_COMPACT_ENCODING&&Object.hasOwn(sample,'i')){
+      if((sample.g!==undefined&&sample.g!==true)||(sample.g===true&&sample.l!==undefined))throw Error('实时压缩样本格式无效')
+      // Project directly from the compact sample; expanding it first would
+      // recreate another full object for every point in a dense frame.
+      pointId=sample.i;incoming=sample.v;rawState=sample.q;received=sample.t;source=sample.s
+      reportedQuality=sample.r;lastGood=sample.g===true?received:sample.l
+    }else{
+      pointId=sample.pointId;incoming=sample.value;rawState=sample.quality;received=sample.receivedTime
+      source=sample.source;reportedQuality=sample.rawQuality;lastGood=sample.lastGoodTime
+    }
+    if(typeof pointId!=='string'||!allowed.has(pointId)||Object.hasOwn(output,pointId))throw Error('实时数据测点不匹配')
+    let quality = typeof rawState==='string'&&qualities.has(rawState)?rawState:'unknown'
+    // Good and uncertain require both a scalar and a validated receive time.
+    let value:Sample['value']=null
+    const receivedTime=validTime(received)?received:undefined
+    const lastGoodTime=lastGood===receivedTime?receivedTime:validTime(lastGood)?lastGood:undefined
+    let rawQuality=typeof reportedQuality==='string'?reportedQuality:undefined
+    if(quality==='good'||quality==='uncertain'){
+      if(scalar(incoming)&&receivedTime)value=incoming
+      else{
+        quality='unknown'
+        if(!receivedTime)rawQuality='invalid_received_time'
       }
     }
-    output[sample.pointId] = {
-      pointId: sample.pointId, quality, value,
-      ...(typeof sample.source === 'string' ? { source: sample.source } : {}),
-      ...(receivedTime ? { receivedTime } : {}),
-      ...(lastGoodTime ? { lastGoodTime } : {}),
-      ...(rawQuality !== undefined ? { rawQuality } : {}),
-    }
+    const normalized:Sample={pointId,quality,value}
+    if(typeof source==='string')normalized.source=source
+    if(receivedTime)normalized.receivedTime=receivedTime
+    if(lastGoodTime)normalized.lastGoodTime=lastGoodTime
+    if(rawQuality!==undefined)normalized.rawQuality=rawQuality
+    output[pointId]=normalized
   }
   if (complete) for (const id of allowed) if (!Object.hasOwn(output, id)) output[id] = { pointId: id, value: null, quality: 'unknown' }
   return output
