@@ -98,6 +98,9 @@ jobs:
           e2e/specs/alarm-admin.spec.ts
           e2e/specs/appearance.spec.ts
           e2e/specs/interaction-consistency.spec.ts
+          e2e/specs/marked-data-workbench.spec.ts
+          e2e/specs/import-workspace-presentation.spec.ts
+          e2e/specs/editor-preview-dialog.spec.ts
           e2e/specs/leafer-engine-contract.spec.ts
           e2e/specs/candidate-mapping.spec.ts
           e2e/specs/alarm-active-overview.spec.ts

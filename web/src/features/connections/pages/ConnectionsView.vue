@@ -921,23 +921,32 @@ onUnmounted(() => {
           <div class="quick"><button class="outline" @click="goAllConnections">返回连接列表</button></div>
         </section>
         <section v-else-if="!showList" class="iot-empty"><ElEmpty description="请选择一个通道"><button type="button" class="outline" @click="openCreate">添加通道</button></ElEmpty></section>
-        <section v-else class="panel">
-          <div class="panel-head"><div><h2>全部连接</h2><p class="sub">左侧选择连接查看详情；也可在列表中直接操作。</p></div></div>
-          <p class="sub">共 {{ connectionsTotal }} 个连接，本页 {{ connections.length }} 个；可在左侧搜索、翻页进入第 200 个之后的连接。</p>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>名称</th><th>协议</th><th>分组</th><th>启用</th><th>运行状态</th><th>备注</th><th>操作</th></tr></thead>
-              <tbody>
-                <tr v-for="c in connections" :key="c.id">
-                  <td><button type="button" class="text-button" @click="select(c)">{{ c.name }}</button></td>
-                  <td>{{ protocolText(c.protocol) }}</td>
-                  <td>{{ c.groupName || '默认分组' }}</td>
-                  <td><span :class="c.enabled ? 'tag good' : 'tag'">{{ c.enabled ? '已启用' : '已停止' }}</span></td>
-                  <td><span :class="stateTag(c)">{{ stateText(c) }}</span></td>
-                  <td class="sub">{{ c.description || '—' }}</td>
-                  <td><button class="text-button" :disabled="busy" @click="toggle(c)">{{ c.enabled ? '停止' : '启动' }}</button> <button class="text-button" :disabled="busy" @click="testConnection(c)">{{ tested===c.id ? "通过" : "测试" }}</button> <button class="text-button" @click="editing = c.id">编辑</button></td>
+        <section v-else class="panel connection-register-panel" aria-labelledby="connection-register-title">
+          <div class="panel-head connection-register-head">
+            <div><h2 id="connection-register-title">全部连接</h2><p class="sub">选择名称查看详情；也可以在左侧搜索或翻页。</p></div>
+            <span class="connection-register-count" :title="'共 '+connectionsTotal+' 个连接'">本页 {{ connections.length }} / 共 {{ connectionsTotal }} 个</span>
+          </div>
+          <div class="table-wrap connection-register">
+            <table role="table" aria-label="全部连接">
+              <colgroup>
+                <col class="register-name-col"><col class="register-protocol-col"><col class="register-group-col"><col class="register-enabled-col"><col class="register-state-col"><col><col class="register-actions-col">
+              </colgroup>
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">名称</th><th role="columnheader" scope="col">协议</th><th role="columnheader" scope="col">分组</th><th role="columnheader" scope="col">启用</th><th role="columnheader" scope="col">运行状态</th><th role="columnheader" scope="col">备注</th><th role="columnheader" scope="col">操作</th></tr></thead>
+              <tbody role="rowgroup">
+                <tr v-for="c in connections" :key="c.id" role="row" class="connection-register-row">
+                  <td role="cell" class="register-name"><button type="button" class="text-button register-name-button" :title="c.name" @click="select(c)">{{ c.name }}</button></td>
+                  <td role="cell" class="register-protocol"><span class="register-field" aria-hidden="true">协议</span><span class="register-protocol-value">{{ protocolText(c.protocol) }}</span></td>
+                  <td role="cell" class="register-group"><span class="register-field" aria-hidden="true">分组</span><span class="register-group-value" :title="c.groupName || '默认分组'">{{ c.groupName || '默认分组' }}</span></td>
+                  <td role="cell" class="register-enabled"><span class="register-field" aria-hidden="true">启用</span><span :class="c.enabled ? 'tag good' : 'tag'">{{ c.enabled ? '已启用' : '已停止' }}</span></td>
+                  <td role="cell" class="register-state"><span class="register-field" aria-hidden="true">运行状态</span><span :class="stateTag(c)">{{ stateText(c) }}</span></td>
+                  <td role="cell" class="register-note"><span class="register-field" aria-hidden="true">备注</span><span class="register-note-copy" :title="c.description || undefined">{{ c.description || '—' }}</span></td>
+                  <td role="cell" class="register-actions"><div class="register-action-group" role="group" :aria-label="c.name + '的操作'">
+                    <button type="button" class="outline" :disabled="busy" @click="toggle(c)">{{ c.enabled ? '停止' : '启动' }}</button>
+                    <button type="button" class="outline" :disabled="busy" @click="testConnection(c)">{{ tested===c.id ? "通过" : "测试" }}</button>
+                    <button type="button" class="outline" @click="editing = c.id">编辑</button>
+                  </div></td>
                 </tr>
-                <tr v-if="!connections.length"><td colspan="7" class="empty">{{ loading ? '正在读取…' : connectionsError ? '连接列表读取失败：' + connectionsError : '暂无连接，点击右上角新建连接' }}</td></tr>
+                <tr v-if="!connections.length" role="row"><td role="cell" colspan="7" class="empty register-empty"><span role="status">{{ loading ? '正在读取…' : connectionsError ? '连接列表读取失败：' + connectionsError : '暂无连接，点击右上角新建连接' }}</span></td></tr>
               </tbody>
             </table>
           </div>
@@ -1072,6 +1081,42 @@ onUnmounted(() => {
 .access-workspace .tabs { background: var(--c-panel-2); margin: 0 -16px; border-top: 1px solid var(--c-line); }
 .access-workspace .tabs button { height: 40px; padding: 0 18px; }
 .access-workspace .tabs button.active { background: var(--c-panel); color: var(--c-accent); border-bottom: 0; }
+/* The list width is the central pane, not the browser: a visible tree and
+   navigation can make the register narrow even on a desktop. */
+.connection-register-head{align-items:center}
+.connection-register-count{flex:none;white-space:nowrap;padding:3px 9px;border:1px solid var(--c-line);border-radius:var(--radius);color:var(--c-text-2);background:var(--c-panel-2);font-size:12px;font-variant-numeric:tabular-nums}
+.connection-register{container:connection-register / inline-size}
+.connection-register table{table-layout:fixed}
+.connection-register .register-name-col{width:25%}
+.connection-register .register-protocol-col{width:76px}
+.connection-register .register-group-col{width:78px}
+.connection-register .register-enabled-col{width:70px}
+.connection-register .register-state-col{width:80px}
+.connection-register .register-actions-col{width:145px}
+.iot-page .connection-register :is(th,td){padding:9px 9px;border-right:0;text-align:left}
+.iot-page .connection-register td{height:52px}
+.register-field{display:none}
+.register-protocol-value,.connection-register .tag{white-space:nowrap}
+.register-name-button,.register-group-value{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iot-page .connection-register .register-name-button{text-align:left;padding:4px 0;font-weight:650}
+.register-note-copy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;color:var(--c-muted);font-size:12px;line-height:1.45}
+.register-action-group{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.register-action-group button{min-height:28px;white-space:nowrap;padding:3px 6px;font-size:12px}
+@container connection-register (max-width: 679px){
+ .connection-register table,.connection-register tbody{display:block;position:relative}
+ .connection-register colgroup{display:none}
+ .connection-register thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .connection-register-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px;border-bottom:1px solid var(--c-line-light)}
+ .connection-register-row:last-child{border-bottom:0}
+ .iot-page .connection-register .connection-register-row td{height:auto;min-width:0;padding:0;border:0}
+ .register-name,.register-note,.register-actions{grid-column:1/-1}
+ .connection-register .register-name-button{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.4}
+ .register-field{display:block;color:var(--c-muted);font-size:11.5px;margin-bottom:2px}
+ .register-note-copy{-webkit-line-clamp:unset}
+ .register-action-group{padding-top:4px;gap:7px}
+ .register-action-group button{min-height:34px;padding-inline:10px}
+ .connection-register .register-empty{width:100%}
+}
 @media (max-width: 900px) {
   .access-tools { padding: 10px; }
   .access-tools .page-head-actions { margin-left: 0; gap: 6px; }

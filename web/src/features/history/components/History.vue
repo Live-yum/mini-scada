@@ -297,26 +297,34 @@ async function exportCSV() {
         </div>
         <p v-if="groupError" class="alert error" role="alert">{{groupError}}</p>
         <form @submit.prevent="query(false)">
-          <div class="filters">
+          <div class="history-fields" role="group" aria-label="时间范围">
             <label>开始时间<input v-model="start" type="datetime-local" required></label>
             <label>结束时间<input v-model="end" type="datetime-local" required></label>
+          </div>
+          <div class="history-presets">
+            <div class="history-button-group" role="group" aria-label="快速范围">
+              <button type="button" class="outline" :disabled="busy" @click="setRange(1)">最近 1 小时</button>
+              <button type="button" class="outline" :disabled="busy" @click="setRange(24)">最近 24 小时</button>
+              <button type="button" class="outline" :disabled="busy" @click="setRange(168)">最近 7 天</button>
+            </div>
+            <span class="sub">当前时区：{{ zoneText }}</span>
+          </div>
+          <div class="history-fields history-mode" role="group" aria-label="查询选项">
             <label>查询方式<select v-model="mode"><option value="raw">原始值</option><option value="aggregate">时间桶聚合</option></select></label>
             <template v-if="mode === 'aggregate'">
               <label>聚合<select v-model="aggregation"><option v-for="value in aggregationOptions" :key="value">{{ value }}</option></select></label>
               <label>时间桶（毫秒）<input v-model.number="bucketMs" type="number" min="1" required></label>
             </template>
-            <button class="primary" :disabled="busy||groupBusy">{{ busy ? '查询中…' : '查询' }}</button>
-            <button type="button" class="outline" :disabled="busy || groupBusy || !cursor || !matchesResult" @click="query(true)">下一页</button>
           </div>
-          <div class="toolbar history-actions">
-            <span class="sub">快速范围</span>
-            <button type="button" class="outline" :disabled="busy" @click="setRange(1)">最近 1 小时</button>
-            <button type="button" class="outline" :disabled="busy" @click="setRange(24)">最近 24 小时</button>
-            <button type="button" class="outline" :disabled="busy" @click="setRange(168)">最近 7 天</button>
-            <span class="sub">当前时区：{{ zoneText }}</span>
-            <span class="history-spacer"></span>
-            <button type="button" class="outline" :disabled="busy" @click="refreshLast">刷新</button>
-            <button type="button" class="outline" :disabled="busy" @click="exportCSV">导出原始 CSV</button>
+          <div class="history-actions">
+            <div class="history-button-group" role="group" aria-label="查询与分页">
+              <button type="submit" class="primary" :disabled="busy||groupBusy">{{ busy ? '查询中…' : '查询' }}</button>
+              <button type="button" class="outline" :disabled="busy || groupBusy || !cursor || !matchesResult" @click="query(true)">下一页</button>
+            </div>
+            <div class="history-button-group" role="group" aria-label="结果工具">
+              <button type="button" class="outline" :disabled="busy" @click="refreshLast">刷新</button>
+              <button type="button" class="outline" :disabled="busy" @click="exportCSV">导出原始 CSV</button>
+            </div>
           </div>
         </form>
         <p v-if="!selected.length || !start || !end" class="sub" role="status">{{ !selected.length ? '请先在左侧选择测点' : '请补全开始和结束时间' }}</p>
@@ -394,16 +402,25 @@ async function exportCSV() {
 .history-main { overflow: auto; }
 .history-main > .panel { overflow: visible; }
 .history-picker-body { flex: 1; overflow: auto; }
-.history-picker-body :deep(.history-point-picker) { display: flex; flex-direction: column; gap: 8px; }
-.history-picker-body :deep(.table-wrap) { max-height: none; }
 .pane-foot { padding: 8px 10px 10px; border-top: 1px solid var(--c-line); margin: 0; }
 .history-main { min-height: 0; }
 .history-query { flex: none; }
-.history-query form { display: flex; flex-direction: column; gap: 8px; }
-.history-query .filters { border: 0; padding: 0; background: transparent; }
-.history-actions { margin-top: 0; }
-.history-spacer { flex: 1; }
-.history-meta { margin-top: 8px; }
+.history-query { container-type:inline-size; }
+.history-query form { display:grid; gap:10px; margin-bottom:8px; }
+.history-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; }
+.history-fields label { display:grid; gap:4px; min-width:0; font-size:12px; font-weight:600; color:var(--c-text-2); }
+.history-fields :is(input,select) { width:100%; min-width:0; font-weight:400; }
+.history-presets,.history-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px 12px; }
+.history-button-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
+.history-presets .outline { border-color:var(--c-line); padding-inline:8px; }
+.history-presets .outline:hover:not(:disabled) { border-color:var(--c-primary); }
+.history-mode { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
+.history-mode:not(:has(label + label)) { max-width:16rem; }
+.history-actions { padding-top:9px; border-top:1px solid var(--c-line-light); }
+@container (max-width: 430px) {
+  .history-fields:not(.history-mode) { grid-template-columns:minmax(0,1fr); }
+}
+.history-meta { margin-top:8px; overflow-wrap:anywhere; }
 .history-result { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .history-result .tabs { flex: none; margin-bottom: 10px; }
 .history-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
