@@ -198,3 +198,53 @@ test.describe('项目统一时区',()=>{
   await expect(page.getByRole('table',{name:'事件历史'})).toContainText(expected)
  })
 })
+
+test('只读画面登录共用十套主题按钮，输入不全或在途时不能重复提交',async({page,context})=>{
+ test.setTimeout(60000)
+ const rt=loadRuntime()
+ const route=new URL(rt.viewURL)
+ route.hash=''
+ await page.setViewportSize({width:360,height:660})
+ await page.goto(route.href)
+ const form=page.locator('main.runtime form.login')
+ await expect(form.getByRole('heading',{name:'画面访问验证'})).toBeVisible()
+ const user=form.getByLabel('用户名'), password=form.getByLabel('密码'), submit=form.locator('button[type="submit"]')
+ await expect(submit).toBeDisabled()
+ await user.fill('   ')
+ await password.fill('synthetic-playwright-e2e')
+ await expect(submit).toBeDisabled()
+ await user.fill('admin')
+ await expect(submit).toBeEnabled()
+ await expect(submit).toHaveClass(/\bprimary\b/)
+ const themeController=await context.newPage()
+ await themeController.goto(rt.baseURL+'/#/overview')
+ for(const theme of ['blueprint','grove','aurora','folio','graphite'])for(const mode of ['light','dark']){
+  await themeController.evaluate(v=>localStorage.setItem('mini-scada.appearance.v1',v),theme+':'+mode)
+  await expect(page.locator('html')).toHaveAttribute('data-ui-theme',theme)
+  await expect(page.locator('html')).toHaveAttribute('data-ui-mode',mode)
+  expect((await contrast(submit)).ratio).toBeGreaterThanOrEqual(4.5)
+ }
+ await themeController.close()
+ expect(await form.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+ let release!:()=>void,attempts=0
+ const held=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/api/v1/auth/login',async intercepted=>{
+  if(++attempts===1){await held;return intercepted.fulfill({status:503,json:{error:{message:'测试：登录服务暂不可用'}}})}
+  await intercepted.continue()
+ })
+ try{
+  await password.press('Enter')
+  await expect.poll(()=>attempts).toBe(1)
+  await expect(form).toHaveAttribute('aria-busy','true')
+  await expect(submit).toBeDisabled()
+  await password.press('Enter')
+  expect(attempts).toBe(1)
+  release()
+  await expect(page.getByRole('alert')).toContainText('测试：登录服务暂不可用')
+  await expect(submit).toBeEnabled()
+  await password.press('Enter')
+  await expect(page.locator('main.runtime')).toHaveAttribute('data-version',/^[a-f0-9]{32}$/)
+  await expect(form).toHaveCount(0)
+  expect(attempts).toBe(2)
+ }finally{release()}
+})
