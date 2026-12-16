@@ -22,8 +22,7 @@ import {
 } from '../../features/screens/screensViewMode'
 import { formatInZone } from '../../shared/time/time'
 import { configuredTimeZone } from '../../shared/time/timeZone'
-import AppModal from '../ui/AppModal.vue'
-import ScreensViewTokens from './ScreensViewTokens.vue'
+import ScreensShareDialog from './ScreensShareDialog.vue'
 import type { Folder, Screen } from '../../features/screens/types'
 
 const props = defineProps<{serverPaging?: boolean}>()
@@ -61,17 +60,22 @@ function openFoldersDialog() {
 function closeFoldersDialog() { foldersDialog.value?.close() }
 function openCreateDialog() {
   createFolderId.value = folderFilter.value
-  slug.value = newScreenSlug()
+  slug.value = ''
+  createAdvanced.value = false
   error.value = ''
   createDialog.value?.showModal()
 }
 function closeCreateDialog() { createDialog.value?.close() }
-function revealInvalidInput(event: Event) { const details=(event.target as HTMLElement | null)?.closest('details');if(details)details.open=true }
+function revealInvalidInput(event: Event) {
+  createAdvanced.value = true
+  const details=(event.target as HTMLElement | null)?.closest('details')
+  if(details) details.open=true
+}
 // 卡片/表格只是列表展示偏好：localStorage 持久化，不改变搜索、目录筛选与空态语义。
 const viewMode = ref(loadScreensViewMode())
 function setViewMode(mode: 'cards' | 'table') { viewMode.value = persistScreensViewMode(normalizeScreensViewMode(mode)) }
 function formatScreenUpdated(s: Screen) { return screenUpdatedText(s, ms => formatInZone(ms, configuredTimeZone.value)) }
-const name = ref(''), slug = ref('')
+const name = ref(''), slug = ref(''), createAdvanced = ref(false)
 // A failed request applies to one thumbnail URL, not the screen forever.
 // Draft/version changes produce a new URL and should be allowed to load.
 const thumbFailed=reactive(new Map<string,string>())
@@ -203,7 +207,7 @@ async function deleteScreen(s:Screen){if(!confirm(`删除画面「${s.name}」�
 async function create() {
   let created: Screen | undefined
   await execute(async () => {
-    created = await request<Screen>('/screens', 'POST', screenCreateBody(name.value, slug.value, createFolderId.value))
+    created = await request<Screen>('/screens', 'POST', screenCreateBody(name.value, slug.value || newScreenSlug(), createFolderId.value))
     name.value = ''
     slug.value = ''
     closeCreateDialog()
@@ -302,11 +306,12 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
         <form @submit.prevent="create">
           <header><h2 id="create-screen-title">新建图纸</h2><button type="button" class="text-button" aria-label="关闭" :disabled="busy" @click="closeCreateDialog">×</button></header>
           <p v-if="error" class="alert error" role="alert">{{error}}</p>
-          <label><span class="visually-hidden">画面名称</span><input v-model.trim="name" required maxlength="120" autofocus placeholder="请输入图纸名称" :aria-invalid="!name.trim()"></label>
-          <small v-if="!name.trim()" role="status">请输入非空图纸名称</small>
-          <details class="create-advanced"><summary>更多设置</summary>
-            <label>访问标识<input v-model.trim="slug" required pattern="[a-z0-9](?:[a-z0-9]|-)*" maxlength="80" placeholder="小写字母、数字、短横线" @invalid="revealInvalidInput"></label>
-            <label>所属目录<select v-model="createFolderId"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
+          <label>画面名称<input v-model.trim="name" required maxlength="120" autofocus placeholder="请输入图纸名称"></label>
+          <label>所属目录<select v-model="createFolderId"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
+          <details class="create-advanced" :open="createAdvanced" @toggle="createAdvanced=($event.target as HTMLDetailsElement).open">
+            <summary>更多设置</summary>
+            <label>访问标识（选填）<input v-model.trim="slug" pattern="[a-z0-9](?:[a-z0-9]|-)*" maxlength="80" placeholder="留空自动生成" aria-describedby="create-screen-slug-help" @invalid="revealInvalidInput"></label>
+            <p id="create-screen-slug-help" class="sub">用于访问已发布画面的地址。自定义时可用小写字母、数字和短横线。</p>
           </details>
           <footer><button type="button" class="outline" :disabled="busy" @click="closeCreateDialog">取消</button><button class="primary" :disabled="busy">确定</button></footer>
         </form>
@@ -383,19 +388,9 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
     </section>
   </div>
  </div>
- <AppModal v-if="sharing" :label="'免登录访问 · '+sharing.name" @dismiss="sharing=null">
-  <div class="modal-card access-dialog">
-   <header><strong>{{sharing.name}}</strong><button type="button" class="text-button" aria-label="关闭免登录访问" @click="sharing=null">×</button></header>
-   <ScreensViewTokens :key="sharing.id" :screen="sharing" :blocked="busy"/>
-   <footer v-if="!sharing.publishedVersionId"><router-link class="primary link-button" :to="'/screens/'+sharing.id+'/versions'">前往发布</router-link></footer>
-  </div>
- </AppModal>
+ <ScreensShareDialog v-if="sharing" :screen="sharing" :blocked="busy" show-publish-link @dismiss="sharing=null" />
 </template>
 <style scoped>
-.access-dialog{overflow:auto}
-.access-dialog strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.access-dialog header button{font-size:20px}
-.access-dialog .share-panel{min-height:0;flex:none;border:none;box-shadow:none}
 .screen-picker-page{display:flex;align-items:center;justify-content:flex-end;gap:8px;font-variant-numeric:tabular-nums}
 .screen-workspace{gap:0;margin:6px 4px 0;flex:1 0 auto;min-height:calc(100dvh - var(--topbar-h) - var(--crumb-h) - 32px)}
 .screen-workspace>.pane-tree{width:204px;position:sticky;top:0;min-height:min(350px,45vh);max-height:calc(100dvh - var(--topbar-h) - var(--crumb-h) - 32px);border:0;border-radius:0}
@@ -443,13 +438,15 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
 .screen-create-dialog{width:min(420px,calc(100% - 2rem));color:var(--c-text);padding:0;border:1px solid var(--c-line);border-radius:var(--radius);box-shadow:var(--shadow)}
 .screen-create-dialog::backdrop{background:var(--ui-backdrop)}
 .screen-create-dialog form{display:grid;gap:10px;padding:14px 16px}
-.screen-new-dialog form{position:relative;padding:12px;gap:10px}
-.screen-new-dialog header{height:34px;align-items:flex-end}
-.screen-new-dialog header h2{font-size:14px;font-weight:400}
-.screen-new-dialog header button{position:absolute;right:12px;top:8px;color:var(--c-muted)}
-.screen-new-dialog label>input{width:100%}
-.screen-new-dialog .create-advanced:not([open]){position:absolute;left:12px;bottom:19px}
-.create-advanced>summary{cursor:pointer;color:var(--c-text-2);font-size:12px}.create-advanced[open]{display:grid;gap:10px}.create-advanced[open]>summary{margin-bottom:8px}.create-advanced label+label{margin-top:10px}
+.screen-new-dialog form{padding:16px;gap:14px}
+.screen-new-dialog header h2{font-size:16px}
+.screen-new-dialog header button{color:var(--c-muted);font-size:20px}
+.screen-new-dialog label{display:grid;gap:5px;font-size:13px;min-width:0}
+.screen-new-dialog label>:is(input,select){width:100%;min-width:0}
+.create-advanced{border-block-start:1px solid var(--c-line);padding-block-start:10px;min-width:0}
+.create-advanced>summary{cursor:pointer;color:var(--c-text-2);font-size:13px}
+.create-advanced[open]>summary{margin-bottom:10px}
+.create-advanced .sub{margin:5px 0 0}
 .screen-create-dialog header,.screen-create-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .screen-create-dialog h2{margin:0}.screen-create-dialog footer{justify-content:flex-end}
 @media(max-width:900px){.screen-workspace{gap:8px;margin:0;min-height:0}.screen-workspace>.pane-tree{display:flex!important;width:100%;position:static;min-height:132px;max-height:210px}}

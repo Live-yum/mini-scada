@@ -28,7 +28,7 @@ const result = await build({
   plugins:[elementPlusStub,{name:'editor-test',setup(b){
     b.onResolve({filter:/^(leafer-ui|vue-router)$/},args=>({path:args.path,namespace:'test-virtual'}))
     b.onResolve({filter:/^(?:\.\.\/)+(?:shared\/)?api\/client$/},()=>({path:'test-api',namespace:'test-virtual'}))
-    b.onResolve({filter:/(?:ScenePreview|ScreenVersions)\.vue$/},()=>({path:'test-stub',namespace:'test-virtual'}))
+    b.onResolve({filter:/(?:ScenePreview|ScreenVersions|SceneJsonEditor|TransformEditor)\.vue$/},()=>({path:'test-stub',namespace:'test-virtual'}))
     b.onLoad({filter:/.*/,namespace:'test-virtual'},args=>({contents:virtual[args.path],loader:'js'}))
     b.onLoad({filter:/\.vue$/},async args=>{
       const source=await readFile(args.path,'utf8'), descriptor=parse(source,{filename:args.path}).descriptor
@@ -52,7 +52,9 @@ class Input extends Node {}
 globalThis.HTMLInputElement=Input
 globalThis.window={addEventListener(){},removeEventListener(){}}
 globalThis.document={activeElement:null}
+let modalTarget
 const renderer=createRenderer({
+  querySelector(selector){return selector==='body'?modalTarget:undefined},
   createElement(type){return type==='input'?new Input(type):new Node(type)},
   createText(text){const n=new Node('#text');n.text=text;return n},
   createComment(text){const n=new Node('#comment');n.text=text;return n},
@@ -95,17 +97,26 @@ test('navigation edits mark the actual screen draft dirty before publishing',asy
   const choose=(select,value)=>{for(const option of select.options)option.selected=option.value===value;for(const handler of select.listeners.change||[])handler({target:select})}
   try{
     app.mount(host);await settle();click(button(host,'编辑草稿'));await settle()
-    const sourceSelect=nodes(host,n=>n.type==='select'&&n.options.some(o=>o.value===idA))[0]
-    const targetSelect=nodes(host,n=>n.type==='select'&&n.options.some(o=>o.value===target))[0]
+    modalTarget=new Node('body')
+    globalThis.__editorTestDraw.shapes[0].handlers.down();await settle()
+    click(button(host,'交互'));await settle()
+    click(button(host,'配置画面跳转'));await settle()
+    const dialog=nodes(modalTarget,n=>n.type==='dialog'&&n.props['aria-label']==='画面配置')[0]
+    assert.ok(dialog,'the single configuration dialog is teleported into the renderer body')
+    const sourceSelect=nodes(dialog,n=>n.type==='select'&&n.options.some(o=>o.value===idA))[0]
+    const targetSelect=nodes(dialog,n=>n.type==='select'&&n.options.some(o=>o.value===target))[0]
     assert.ok(sourceSelect);assert.ok(targetSelect);choose(sourceSelect,idA);await settle();choose(targetSelect,target);await settle()
-    click(button(host,'添加跳转'));await settle()
+    assert.doesNotMatch(label(sourceSelect),new RegExp(idA),'object dropdown hides the internal ID')
+    click(button(dialog,'添加跳转'));await settle()
+    click(button(dialog,'完成'));await settle()
+    assert.equal(nodes(modalTarget,n=>n.type==='dialog').length,0)
     click(button(host,'高级 JSON'));await settle()
     const json=nodes(host,n=>n.type==='textarea'&&n.props['aria-label']==='Scene JSON')[0]
     assert.deepEqual(JSON.parse(json.value).objects[0].actions,[{type:'navigate',trigger:'click',targetScreenId:target}])
     assert.equal(button(host,'发布草稿').props.disabled,true)
     assert.equal(state.guard({fullPath:'/other'},{fullPath:'/screens'}),false)
     assert.equal(state.puts,0,'editing remains local until the user saves')
-  }finally{app.unmount();delete globalThis.__editorTestRequest;delete globalThis.__editorTestRouter;delete globalThis.confirm}
+  }finally{app.unmount();modalTarget=undefined;delete globalThis.__editorTestRequest;delete globalThis.__editorTestRouter;delete globalThis.confirm}
 })
 
 test('pending inputs, object changes and navigation use the production editor',async()=>{

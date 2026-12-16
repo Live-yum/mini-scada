@@ -114,8 +114,8 @@ test('仿真点批量创建、采集和画面绑定',async({page})=>{
   style:{fontSize:20,fill:'#283748'},bindings:[{property:'text',op:'formatNumber',pointIds:[ids[0]],params:{decimals:2}}],actions:[]}],
  }})
  await page.goto(loadRuntime().baseURL+'/#/screens/'+screen.id+'/edit')
- await page.locator('.object-row[title="gauge"]').click()
- await page.getByRole('tab',{name:'数据绑定',exact:true}).click()
+ await page.locator('.object-row[data-object-id="gauge"]').click()
+ await page.getByRole('tab',{name:'绑定概览',exact:true}).click()
  await expect(page.getByRole('region',{name:'已保存绑定'}).getByRole('button',{name:/formatNumber/})).toBeVisible()
 })
 

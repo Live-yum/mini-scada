@@ -84,7 +84,7 @@ test('the version drawer preserves dirty selection, zoom, and active drawing',as
  const f=await fixture(page,'version-drawer-context')
  await page.goto(f.base+'/#'+f.route+'/edit')
  await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
- const selected=page.locator('button.object-row[title="changed"]')
+ const selected=page.locator('button.object-row[data-object-id="changed"]')
  await selected.click()
  const font=page.locator('[data-editor-key="changed:fontSize"]')
  await font.fill('27')
@@ -142,7 +142,7 @@ test('compare a historical revision and restore it without replacing the live sc
  expect(draft.scene.objects.map((object:{id:string})=>object.id)).toEqual(['changed','inserted'])
  await expect(drawer.getByRole('definition').first()).toHaveText(head.draftVersionId.slice(0,8))
  await drawer.getByRole('button',{name:'关闭版本记录'}).click()
- await expect(page.locator('button.object-row[title="inserted"]')).toBeVisible()
+ await expect(page.locator('button.object-row[data-object-id="inserted"]')).toBeVisible()
 })
 
 test('version drawer explains missing online comparison before the first publish',async({page})=>{

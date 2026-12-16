@@ -21,7 +21,7 @@ test('三层组合可逐层建立，子图元编辑和解组保存保留坐标�
  await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
  await page.getByRole('tab',{name:'列表',exact:true}).click()
  const button=(name:string)=>page.getByRole('button',{name,exact:true})
- const row=(id:string)=>page.locator(`button.object-row[title="${id}"]`)
+ const row=(id:string)=>page.locator(`button.object-row[data-object-id="${id}"]`)
  const read=async()=>(await api(path+'/draft')).scene.objects
  const save=async(n:number)=>{
   await button('保存草稿').click()

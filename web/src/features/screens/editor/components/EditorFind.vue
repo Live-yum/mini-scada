@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue'
+import {objectNames,resolveObjectRenames} from '../editorObjectNames'
 import AppModal from '../../../../components/ui/AppModal.vue'
 import {objectPropertiesEditable,objectSelectable,withEditorSceneLookup} from '../editorCapabilities'
 
@@ -15,10 +16,11 @@ const message=ref('')
 const review=ref<{id:string;field:string;before:string;value:string}[]>([])
 const skipped=ref(0)
 function clearReview(){review.value=[];message.value=''}
+const names=computed(()=>objectNames(props.scene))
 const rows=computed(()=>withEditorSceneLookup(props.scene,()=>{
  const ids=new Set(props.ids)
  return (props.scene.objects as Row[]).filter(o=>scope.value==='全部'||ids.has(o.id)).map(o=>({
-  id:o.id,tag:String(o.tag??''),name:String(o.name??''),text:o.type==='text'?String(o.geometry?.text??''):undefined,
+  id:o.id,tag:String(o.tag??''),name:names.value.get(String(o.id))??'图元',authoredName:String(o.name??''),text:o.type==='text'?String(o.geometry?.text??''):undefined,
   layer:String(o.layerId),visible:o.visible!==false&&props.scene.layers.some((l:Row)=>l.id===o.layerId&&l.visible!==false),
   selectable:objectSelectable(props.scene,o),editable:objectPropertiesEditable(props.scene,o)
  }))
@@ -27,11 +29,11 @@ function run(flag?:'visible'|'selectable'|'duplicate',enabled=true){
  message.value=''
  const list=rows.value
  const names=new Set<string>(), duplicates=new Set<string>()
- if(flag==='duplicate')for(const o of list){if(o.name&&names.has(o.name))duplicates.add(o.name);names.add(o.name)}
+ if(flag==='duplicate')for(const o of list){if(o.authoredName&&names.has(o.authoredName))duplicates.add(o.authoredName);names.add(o.authoredName)}
  if(tab.value===0){
   const keyword=query.value.toLocaleLowerCase()
   const matches=list.filter(o=>{
-   if(flag==='duplicate')return duplicates.has(o.name)
+   if(flag==='duplicate')return duplicates.has(o.authoredName)
    if(flag)return o[flag]===enabled
    const values=field.value==='名称'?[o.name]:field.value==='文字'?[o.text]:field.value==='图层'?[o.layer]:field.value==='标识'?[o.id]:field.value==='标签'?[o.tag]:[o.name,o.text,o.id,o.layer,o.tag]
    return values.some(v=>v!=null&&(mode.value==='精确'?v.toLocaleLowerCase()===keyword:v.toLocaleLowerCase().includes(keyword)))
@@ -46,7 +48,7 @@ function run(flag?:'visible'|'selectable'|'duplicate',enabled=true){
  }
  const escaped=query.value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
  const matcher=new RegExp(whole.value?'^'+escaped+'$':escaped,ignoreCase.value?'gi':'g')
- const changes=[]
+ let changes=[]
  skipped.value=0
  let index=0
  for(const o of list){
@@ -64,6 +66,10 @@ function run(flag?:'visible'|'selectable'|'duplicate',enabled=true){
   index++
   if(value.length>(field.value==='文字'?1000:128)){message.value='结果过长，请缩短输入';return}
   if(value!==original)changes.push({id:o.id,field:field.value,before:original,value})
+ }
+ if(field.value!=='文字'){
+  const resolved=resolveObjectRenames(props.scene,new Map(changes.map(row=>[row.id,row.value])))
+  changes=changes.map(row=>({...row,value:resolved.get(row.id)??row.value}))
  }
  if(!changes.length){review.value=[];message.value=skipped.value?'匹配项均只读或没有变化，跳过只读 '+skipped.value+' 项':'没有可修改的匹配项';return}
 if(!review.value.length || JSON.stringify(changes)!==JSON.stringify(review.value)){
@@ -106,7 +112,7 @@ switchTab(0)
     </template>
     <section v-if="tab&&review.length" class="change-review">
      <strong>待修改 {{review.length}} 项 · 跳过只读 {{skipped}} 项</strong>
-     <p v-for="row in review.slice(0,30)" :key="row.id">{{row.id.slice(0,8)}} · {{row.before}} → {{row.value}}</p>
+     <p v-for="row in review.slice(0,30)" :key="row.id"><template v-if="row.field==='文字'">{{names.get(row.id)}} · </template>{{row.before}} → {{row.value}}</p>
      <small v-if="review.length>30">仅预览前 30 项，确认后应用全部变更</small>
     </section>
     <button class="execute" type="submit">{{tab?(review.length?'确认执行':'预览变更'):'选择'}}</button>

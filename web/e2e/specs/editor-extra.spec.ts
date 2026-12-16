@@ -247,28 +247,24 @@ test.describe('editor extra 编辑器遗留能力', () => {
     await page.waitForTimeout(200)
   })
 
-  test('inspector-binding-button', async () => {
+  test('binding overview does not duplicate the binding form', async () => {
     await page.locator('.object-row').first().click()
-    await page.waitForTimeout(400)
-    await page.locator('.inspector-tabs button').filter({ hasText: '数据绑定' }).click()
-    await page.waitForTimeout(300)
-    // v3 起高级入口文案为「更多绑定选项」（原「在高级面板配置数据绑定」，仍是检查器数据绑定页签进高级面板的入口）。
-    const bindBtn = page.locator('button').filter({ hasText: '更多绑定选项' }).first()
-    expect(await bindBtn.count(), '应存在「更多绑定选项」按钮（数据绑定高级入口）').toBe(1)
+    await page.getByRole('tab',{name:'绑定概览',exact:true}).click()
+    await expect(page.getByText('手动添加测点绑定',{exact:true})).toHaveCount(0)
   })
 
-  test('advanced-drawer', async () => {
-    await page.locator('button').filter({ hasText: '更多绑定选项' }).first().click()
-    await page.waitForTimeout(900)
-    const drawer = page.locator('.editor-drawer')
-    const count = await drawer.count()
-    const visible = count ? await drawer.isVisible() : false
-    const text = count ? (await drawer.innerText()).slice(0, 100) : 'missing'
-    expect(count && visible, `drawer=${text}`).toBe(true)
+  test('screen configuration opens one modal', async () => {
+    const opener=page.getByRole('button',{name:'画面配置',exact:true})
+    await opener.click()
+    const modal=page.getByRole('dialog',{name:'画面配置',exact:true})
+    await expect(modal).toBeVisible()
+    await expect(modal.getByText('手动添加测点绑定',{exact:true})).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(opener).toBeFocused()
   })
 
   test('panel-resize', async () => {
-    const closeBtn = page.locator('.editor-drawer button').filter({ hasText: '关闭' }).first()
+    const closeBtn = page.getByRole('button',{name:'关闭画面配置',exact:true})
     if (await closeBtn.count()) {
       await closeBtn.click()
       await page.waitForTimeout(300)

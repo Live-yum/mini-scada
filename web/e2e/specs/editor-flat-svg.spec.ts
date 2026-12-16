@@ -53,7 +53,7 @@ test('简单 SVG 只转换原生可编辑图元，拒绝非白名单外部素材
  expect(initial.objects[3].style.fill).toBe("#888888")
  expect(initial.assets).toEqual([])
  const id=initial.objects[0].id
- await page.locator('.object-row[title="'+id+'"]').click()
+ await page.locator('.object-row[data-object-id="'+id+'"]').click()
  const width=page.locator('[data-editor-key="'+id+':width"]')
  await width.fill('42')
  await width.blur()

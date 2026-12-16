@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import SceneMinimap from './SceneMinimap.vue'
-import { actionCount, bindingCount, layerRows as buildLayerRows, objectRows as buildObjectRows, shortId, typeLabel } from '../../features/screens/editor/editorSceneModel'
+import { actionCount, bindingCount, layerRows as buildLayerRows, objectRows as buildObjectRows, typeLabel } from '../../features/screens/editor/editorSceneModel'
+import { objectNames } from '../../features/screens/editor/editorObjectNames'
 import { scenePlaceholders } from '../../features/screens/editor/editorCapabilities'
 import { request } from '../../shared/api/client'
 import { diagnosticDetails, diagnosticJSON, diagnosticSourceID, diagnosticTargets, readImportDiagnostics, type ImportDiagnostic } from '../../features/screens/editor/importDiagnostics'
@@ -36,7 +37,9 @@ const bottomTabs: Array<{ key: BottomTab; label: string }> = [{ key: 'list', lab
 // Building rows sorts and inspects the whole scene. Selection changes do not
 // change those capabilities, so keep the selection lookup separate; otherwise
 // every click on a large MGP screen repeats the full scene analysis.
-const objectRows = computed(() => buildObjectRows(props.rowScene===undefined?props.scene:props.rowScene, []))
+const rowDocument = computed(() => props.rowScene===undefined ? props.scene : props.rowScene)
+const objectRows = computed(() => buildObjectRows(rowDocument.value, []))
+const names = computed(() => objectNames(rowDocument.value))
 const filterText=ref('')
 const revealedId=ref('')
 const body=ref<HTMLElement|null>(null)
@@ -45,7 +48,7 @@ const rowHeight=32
 const matches=computed(()=>{
   const query=filterText.value.trim().toLowerCase()
   if(!query)return objectRows.value
-  return objectRows.value.filter(({object:o})=>[o.id,o.name,o.layerId,typeLabel(o.type),(o.geometry as {text?:string})?.text]
+  return objectRows.value.filter(({object:o})=>[o.id,names.value.get(String(o.id)),o.name,o.layerId,typeLabel(o.type),(o.geometry as {text?:string})?.text]
     .some(value=>typeof value==='string'&&value.toLowerCase().includes(query)))
 })
 const queryActive = computed(() => !!filterText.value.trim())
@@ -75,10 +78,19 @@ type Row = {key:string; item:ObjectRow; depth:number; expandable?:boolean; layer
 const idOf = (item: ObjectRow) => String(item.object.id)
 const objectLayerForId = computed(() => new Map(allLayers.value.flatMap(layer =>
   layer.objects.map(item => [idOf(item), layer.layer.id] as const))))
-const objectLabel = (item: ObjectRow) => (typeof item.object.name==='string' ? item.object.name.trim() : '') ||
-  (typeof (item.object.geometry as {text?:unknown})?.text === 'string'
-    ? (item.object.geometry as {text:string}).text.replace(/\s+/g, ' ').trim()
-    : '') || typeLabel(item.object.type)
+const objectLabel = (item: ObjectRow) => names.value.get(idOf(item)) ?? '图元'
+function states(item: ObjectRow): string[] {
+  const o=item.object, labels:string[]=[]
+  if(o.visible===false) labels.push('隐藏')
+  if(o.locked===true) labels.push('锁定')
+  if(!item.inspectable) labels.push('占位')
+  else if(item.readonly) labels.push('只读')
+  if(o.parentId) labels.push('子图元')
+  if(bindingCount(o)) labels.push('绑定 '+bindingCount(o))
+  if(actionCount(o)) labels.push('动作 '+actionCount(o))
+  return labels
+}
+const objectTitle = (item: ObjectRow) => [objectLabel(item),typeLabel(item.object.type),...states(item)].join(' · ')
 function toggleLayer(id: string, expand: boolean) {
   if (expandedLayers.value.has(id) === expand) return
   const next = new Set(expandedLayers.value)
@@ -251,7 +263,7 @@ async function revealSelection(explicit=false){
     if(index*rowHeight<scrollY.value||(index+1)*rowHeight>scrollY.value+height)
       scrollToRow(index*rowHeight-height/2+rowHeight/2)
   }else{
-    const target=Array.from(body.value.querySelectorAll?.<HTMLElement>('.object-row.active')??[]).find(node=>node.title===last)
+    const target=Array.from(body.value.querySelectorAll?.<HTMLElement>('.object-row.active')??[]).find(node=>node.dataset.objectId===last)
     target?.scrollIntoView?.({block:'nearest'})
   }
 }
@@ -428,7 +440,7 @@ function locate(point: { x: number; y: number }) { emit('locate', point) }
               <input type="checkbox" aria-label="可编辑" :checked="row.layer.layer.locked!==true" :disabled="pending" @change="setLayerLocked(row.layer.layer.id,!($event.target as HTMLInputElement).checked)">
             </header>
             <template v-else>
-              <span v-if="activeTab==='layers'" class="tree-indent" :style="{width:Math.min(row.depth,8)*10+'px'}" aria-hidden="true"></span>
+              <span v-if="activeTab==='layers'" class="tree-indent" :style="{width:Math.min(row.depth*8,32)+'px'}" aria-hidden="true"></span>
               <button v-if="activeTab==='layers' && row.expandable" type="button" class="tree-disclosure"
                 :aria-label="(foldedGroups.has(String(row.item.object.id)) && !queryActive?'展开组合 ':'折叠组合 ')+String(row.item.object.name||row.item.object.id)"
                 :aria-expanded="queryActive || !foldedGroups.has(String(row.item.object.id))"
@@ -439,18 +451,13 @@ function locate(point: { x: number; y: number }) { emit('locate', point) }
                 <span aria-hidden="true">{{queryActive || !foldedGroups.has(String(row.item.object.id))?'▾':'▸'}}</span>
               </button>
               <span v-else-if="activeTab==='layers'" class="tree-disclosure-spacer" aria-hidden="true"></span>
-            <button type="button" :aria-pressed="selectedSet.has(String(row.item.object.id))" class="object-row" :class="{active:selectedSet.has(String(row.item.object.id)), 'contains-selection':selectionAncestors.has(String(row.item.object.id))}" :title="String(row.item.object.id)" @click="selectObject(String(row.item.object.id),$event)">
-              <span class="object-indent" :style="{paddingLeft:(activeTab==='list'?row.depth*10:0)+'px'}" aria-hidden="true"></span>
+            <button type="button" :aria-pressed="selectedSet.has(String(row.item.object.id))" class="object-row" :class="{active:selectedSet.has(String(row.item.object.id)), 'contains-selection':selectionAncestors.has(String(row.item.object.id))}" :data-object-id="String(row.item.object.id)" :title="objectTitle(row.item)" :aria-label="objectTitle(row.item)" @click="selectObject(String(row.item.object.id),$event)">
+              <span class="object-indent" :style="{paddingLeft:(activeTab==='list'?Math.min(row.depth*10,28):0)+'px'}" aria-hidden="true"></span>
               <span class="object-name" :title="objectLabel(row.item)">{{objectLabel(row.item)}}</span>
-              <span class="object-kind" :data-type="row.item.object.type">{{typeLabel(row.item.object.type)}}</span>
-              <span class="mono object-id">{{shortId(row.item.object.id)}}</span>
-              <span v-if="row.item.object.visible===false" class="tag warn">隐藏</span>
-              <span v-if="row.item.object.locked===true" class="tag">锁定</span>
-              <span v-if="row.item.object.parentId" class="tag">子图元</span>
-              <span v-if="!row.item.inspectable" class="tag warn">占位</span>
-              <span v-else-if="row.item.readonly" class="tag">只读</span>
-              <span v-if="bindingCount(row.item.object)" class="tag good">绑定 {{bindingCount(row.item.object)}}</span>
-              <span v-if="actionCount(row.item.object)" class="tag good">动作 {{actionCount(row.item.object)}}</span>
+              <span class="object-kind" :data-type="row.item.object.type" aria-hidden="true"></span>
+              <span v-if="states(row.item).length" class="object-states" aria-hidden="true">
+                <span class="tag">{{states(row.item)[0]}}</span><span v-if="states(row.item).length>1" class="tag">+{{states(row.item).length-1}}</span>
+              </span>
             </button>
             </template>
           </li>
@@ -465,7 +472,7 @@ function locate(point: { x: number; y: number }) { emit('locate', point) }
             <ul v-else class="diag-list">
               <li v-for="item in placeholders" :key="String(item.id)">
                 <span class="tag warn">占位</span>
-                <span class="mono">{{shortId(String(item.id))}}</span>
+                <span>{{names.get(String(item.id)) ?? '占位图元'}}</span>
                 <span class="sub">{{item.reason}}</span>
                 <button type="button" class="text-button" @click="selectObject(String(item.id))">定位</button>
               </li>
@@ -499,7 +506,7 @@ function locate(point: { x: number; y: number }) { emit('locate', point) }
                   </dl>
                   <p v-if="row.target.notice" class="sub diag-locate-notice">{{row.target.notice}}</p>
                   <div v-if="row.target.ids.length>1" class="diag-targets">
-                   <button v-for="id in row.target.ids" :key="id" type="button" class="text-button mono" :title="id" :aria-label="'定位图元 '+id" @click="locateDiagnostic(row.item,id)">{{id}}</button>
+                   <button v-for="id in row.target.ids" :key="id" type="button" class="text-button" :aria-label="'定位 '+(names.get(id)??'来源图元')" @click="locateDiagnostic(row.item,id)">{{names.get(id)??'来源图元'}}</button>
                   </div>
                   <p v-if="row.details.executable===false" class="sub">未转换参数仅供核对，不会执行。</p>
                   <pre class="diag-json">{{diagnosticJSON(row.item)}}</pre>
@@ -559,7 +566,7 @@ function locate(point: { x: number; y: number }) { emit('locate', point) }
 .object-row:hover{background:var(--c-panel-2)}
 .object-row.active{background:var(--c-primary-soft);color:var(--c-primary-active)}
 .object-indent{display:inline-block;flex:none}
-.object-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.object-states{display:flex;flex:none;align-items:center;gap:2px;white-space:nowrap}.object-states .tag{white-space:nowrap;line-height:1.15;padding-inline:4px}
 .layer-list{display:flex;flex-direction:column;gap:6px}
 .layer-card{border:1px solid var(--c-line);border-radius:var(--radius);background:var(--c-panel)}
 .layer-head{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:5px 6px;background:var(--c-panel-2);border-bottom:1px solid var(--c-line)}
@@ -595,8 +602,9 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .object-kind::before{content:'';height:10px;width:12px;border:1px solid var(--c-muted);background:var(--c-line)}
 .object-kind[data-type=text]::before{content:'A';line-height:10px;border:0;background:none;text-align:center}
 .object-kind[data-type=ellipse]::before{border-radius:50%}
-.object-name{max-width:44%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.object-name+.object-id{opacity:.72;font-size:11px}
+.object-name{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.right-bottom{container-type:inline-size}
+@container(max-width:270px){.object-kind{font-size:0;gap:0}.object-row{gap:3px}.object-filter{gap:4px}.object-filter>span{white-space:nowrap}}
 .layer-columns,.layer-head{display:grid;grid-template-columns:minmax(0,1fr) 40px 40px 30px 30px;align-items:center;gap:2px;padding:0 6px;font-size:12px}
 .layer-columns{height:28px;flex:none;background:var(--c-panel-2);text-align:center;border-bottom:1px solid var(--c-line)}
 .layer-columns span:first-child{text-align:left}
@@ -605,7 +613,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--c-primary);ou
 .layer-head .text-button{padding:0}
 
 .minimap-pane :deep(.minimap){max-width:100%}
- .layer-columns,.layer-head{grid-template-columns:minmax(68px,1fr) repeat(4,minmax(36px,50px));gap:0;padding:0 4px;height:30px;text-align:center}
+ .layer-columns,.layer-head{grid-template-columns:minmax(0,1fr) repeat(4,clamp(28px,15%,50px));gap:0;padding:0 4px;height:30px;text-align:center}
 .layer-columns span:last-child{grid-column:auto}
 .layer-columns span,.layer-head>*{justify-self:center}
 .layer-head input{width:14px;height:14px;margin:0;accent-color:var(--c-primary);cursor:pointer}

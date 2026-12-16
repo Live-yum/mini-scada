@@ -68,5 +68,5 @@ test('画布右键保留多选并支持层级、复制粘贴和撤销',async({pa
  await page.keyboard.press('Shift+F10')
  await expect(item('数据绑定')).toBeVisible()
  await item('数据绑定').click()
- await expect(page.getByRole('tab',{name:'数据绑定'})).toHaveAttribute('aria-selected','true')
+ await expect(page.getByRole('tab',{name:'样式'})).toHaveAttribute('aria-selected','true')
 })

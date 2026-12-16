@@ -21,8 +21,8 @@ test('5000 图元画面复制、粘贴、撤销，保留原画布和所有旧图
  const surface=page.locator('.editor-center canvas').first()
  await expect(surface).toBeVisible()
  const original=await surface.elementHandle()
- await page.locator('.object-row[title="source-0"]').click()
- await page.locator('.object-row[title="source-1"]').click({modifiers:['Control']})
+ await page.locator('.object-row[data-object-id="source-0"]').click()
+ await page.locator('.object-row[data-object-id="source-1"]').click({modifiers:['Control']})
  const button=(name:string)=>page.getByRole('button',{name,exact:true})
  const menu=async(name:string)=>{
   await page.locator('.editor-tools summary').filter({hasText:/^编辑$/}).click()

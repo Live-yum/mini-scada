@@ -31,7 +31,7 @@ test('组合解组、撤销重做与画布布局保存后刷新保持一致', as
   await page.context().addCookies([{ name: 'session', value: runtime.session, domain: '127.0.0.1', path: '/' }])
   await page.goto(base + '/#' + root + '/edit')
   await expect(page.locator('.scene-editor')).toBeVisible()
-  const groupRow = page.locator('.object-row[title="group-transform"]')
+  const groupRow = page.locator('.object-row[data-object-id="group-transform"]')
   await groupRow.click()
   await page.locator('.tool-menu summary').filter({ hasText: /^编辑$/ }).click()
   await page.getByRole('button', { name: '解组', exact: true }).click()
@@ -61,7 +61,7 @@ test('组合解组、撤销重做与画布布局保存后刷新保持一致', as
   expect(saved.scene.objects[0].style.opacity).toBe(0.4)
 
   await page.reload()
-  await expect(page.locator('.object-row[title="child-rect"]')).toBeVisible()
+  await expect(page.locator('.object-row[data-object-id="child-rect"]')).toBeVisible()
   await expect(groupRow).toHaveCount(0)
   await page.getByRole('button', { name: '画面设置', exact: true }).click()
   await expect(settings.getByLabel('画面适配', { exact: true })).toHaveValue('none')

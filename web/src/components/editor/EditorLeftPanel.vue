@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ProjectImages from './ProjectImages.vue'
+import SceneImageInserter from '../../features/screens/editor/components/SceneImageInserter.vue'
+import type {Point} from '../../shared/api/client'
 import CatalogSymbolPreview from './CatalogSymbolPreview.vue'
 import ReusableTemplatesPanel from './ReusableTemplatesPanel.vue'
 import type {ComponentTemplateDetail} from '../../features/screens/editor/reusableTemplates'
@@ -15,7 +17,7 @@ import {readCatalogFavorites,saveCatalogFavorites} from './editorCatalogFavorite
 import type { EditorBlueprint, Folder } from '../../features/screens/types'
 import { buildFolderTree, visibleFolderTree } from '../../features/screens/screenTree'
 import { displayableLayer } from '../../features/screens/editor/editorCapabilities'
-import { filterByQuery, isRecord, num, record, shortId } from '../../features/screens/editor/editorSceneModel'
+import { filterByQuery, isRecord, record, shortId } from '../../features/screens/editor/editorSceneModel'
 
 type LeftTab = 'blueprints' | 'icons' | 'gallery' | 'components' | 'resources' | 'points'
 type PresetItem = { key: string; label: string; meta: string; glyph: string; kind: string; objects: unknown[] }
@@ -47,17 +49,14 @@ const emit = defineEmits<{
   'insert-catalog': [item: CatalogCommand]
   'insert-reusable-template': [item: ComponentTemplateDetail]
   'insert-asset': [asset: Record<string, any>]
+  'insert-uploaded-image':[scene:unknown]
+  'configure-binding':[value:{point:Point;property:'visible'|'text';operator:string}]
   'binding-saved': [value: { screenId: string; versionId: string; screenVersion: number }]
   'binding-uncertain': [id: string]
   'binding-busy': [value: boolean]
 }>()
 
 const leftTabs: Array<{ key: LeftTab; label: string }> = [{ key: 'blueprints', label: '图纸' }, { key: 'icons', label: '图标' }, { key: 'gallery', label: '图库' }, { key: 'components', label: '组件' }, { key: 'resources', label: '资源' }, { key: 'points', label: '测点' }]
-const canvas = computed(() => record(record(props.scene).canvas))
-const canvasWidth = computed(() => num(canvas.value.width))
-const canvasHeight = computed(() => num(canvas.value.height))
-const layerCount = computed(() => Array.isArray(record(props.scene).layers) ? (record(props.scene).layers as unknown[]).length : 0)
-const objectCount = computed(() => Array.isArray(record(props.scene).objects) ? (record(props.scene).objects as unknown[]).length : 0)
 const sceneAssets = computed(() => Array.isArray(record(props.scene).assets) ? (record(props.scene).assets as unknown[]).filter(isRecord) as Record<string, any>[] : [])
 const assetSearch = computed(() => search.value.trim().toLowerCase())
 const assetIndex = computed(() => sceneAssets.value.map(asset => ({
@@ -233,10 +232,17 @@ function assetInsertable(asset: Record<string, any>): boolean {
 function selectTab(tab: LeftTab) { emit('update:tab', tab) }
 function toggleCollapse() { emit('toggle-collapse') }
 function openScreen(id: string) { emit('open-screen', id) }
+const nativeDragGhost=ref<HTMLCanvasElement|null>(null)
 function beginDrag(event:DragEvent,item:PresetItem|CatalogItem){
   if(!event.dataTransfer||!props.canEdit||props.pending)return
   event.dataTransfer.effectAllowed='copy'
   event.dataTransfer.setData('application/x-scada-item',item.key)
+  // HTML drag and the Leafer placement preview used to draw two images at
+  // once: a full card from the browser and the actual object from Leafer.
+  // Keep the native copy gesture, but let Leafer provide the only preview.
+  if(nativeDragGhost.value&&typeof event.dataTransfer.setDragImage==='function'){
+    event.dataTransfer.setDragImage(nativeDragGhost.value,0,0)
+  }
   emit('cancel-placement')
   if('objects' in item)emit('insert-preset',item)
   else emit('insert-catalog',item)
@@ -286,6 +292,7 @@ async function importFlatSVG(event:Event){
 </script>
 
 <template>
+  <canvas ref="nativeDragGhost" class="native-drag-ghost" width="1" height="1" aria-hidden="true"/>
   <div class="tabs left-tabs" role="tablist" aria-label="资源分类">
     <button v-for="tab in leftTabs" :key="tab.key" type="button" role="tab" :class="{active:activeTab===tab.key}" :aria-selected="activeTab===tab.key" @click="selectTab(tab.key)">{{tab.label}}</button>
     <button type="button" class="panel-collapse" title="折叠左侧资源面板" aria-label="折叠左侧资源面板" @click="toggleCollapse()"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3 3 8l5 5m5-10-5 5 5 5" stroke="currentColor" fill="none"/></svg></button>
@@ -297,11 +304,11 @@ async function importFlatSVG(event:Event){
     <input v-if="activeTab==='blueprints'||activeTab==='components'||(compactTiles&&(activeTab==='icons'||activeTab==='gallery'))" v-model.number="tileSize" type="range" min="56" max="112" step="2" aria-label="缩略图大小">
   </div>
   <div ref="libraryBody" class="left-body" :class="{browser:activeTab==='blueprints'||activeTab==='components'}" :style="{'--tile-size':tileSize+'px'}">
-    <div v-if="activeTab==='resources'" class="asset-header">
-      <button class="outline" :aria-pressed="!projectScope" @click="projectScope=false">当前引用</button>
-      <button class="outline" :aria-pressed="projectScope" @click="projectScope=true">项目图片</button>
+    <div v-if="activeTab==='resources'" class="asset-header resource-switch" role="group" aria-label="图片资源范围">
+      <button type="button" class="outline" :aria-pressed="!projectScope" @click="projectScope=false">画面图片</button>
+      <button type="button" class="outline" :aria-pressed="projectScope" @click="projectScope=true">项目图片</button>
     </div>
-    <nav v-if="['icons','gallery'].includes(activeTab)||(activeTab==='resources'&&!projectScope)" class="catalog-folders library-directories" aria-label="资源目录">
+    <nav v-if="['icons','gallery'].includes(activeTab)||(activeTab==='resources'&&!projectScope&&libraryFolders.length>1)" class="catalog-folders library-directories" :class="{'resource-directory':activeTab==='resources'}" aria-label="资源目录">
       <div class="catalog-parent">
         <button class="view-mode" type="button" aria-label="展开资源目录" :aria-expanded="libraryOpen" @click="libraryOpen=!libraryOpen">
          <svg width="14" height="14" viewBox="0 0 16 16"><path :d="libraryOpen?'M3 6l5 5 5-5':'M6 3l5 5-5 5'" fill="none" stroke="currentColor"/></svg>
@@ -435,24 +442,22 @@ async function importFlatSVG(event:Event){
       </div>
     </template>
     <template v-else-if="activeTab==='points'">
-      <PointsBrowsePanel :screen-id="screenId || ''" :expected-version="expectedVersion" :scene="scene" :selected="selected" :disabled="bindingDisabled" @saved="emit('binding-saved', $event)" @uncertain="emit('binding-uncertain', $event)" @busy-change="emit('binding-busy', $event)"/>
+      <PointsBrowsePanel :screen-id="screenId || ''" :selected="selected" :disabled="!canEdit||pending" @configure-binding="emit('configure-binding',$event)"/>
     </template>
     <ProjectImages v-else-if="projectScope" :term="search" @open="openScreen"/>
     <template v-else>
-      <dl class="kv">
-        <dt>画布</dt><dd>{{canvasWidth}} × {{canvasHeight}}</dd>
-        <dt>背景</dt><dd class="mono">{{record(canvas).background || '默认白色'}}</dd>
-        <dt>模式</dt><dd>{{scene ? (record(scene).mode || '—') : '—'}}</dd>
-        <dt>图层</dt><dd>{{layerCount}}</dd>
-        <dt>图元</dt><dd>{{objectCount}}</dd>
-      </dl>
+      <div class="resource-actions" aria-label="导入画面资源">
+        <details v-if="screenId"><summary>上传并插入图片</summary>
+          <SceneImageInserter :scene="previewScene||scene" :screen-id="screenId" :disabled="!canEdit||pending" @change="emit('insert-uploaded-image',$event)"/>
+        </details>
+        <button type="button" class="outline" :disabled="!canEdit||pending||svgBusy" @click="svgInput?.click()">导入简单 SVG</button>
+        <input ref="svgInput" type="file" accept=".svg,image/svg+xml" aria-label="选择简单 SVG 图元文件" class="visually-hidden" tabindex="-1" @change="importFlatSVG">
+        <p v-if="svgError" class="alert warning" role="alert">{{svgError}}</p>
+      </div>
       <section class="form-section">
         <div class="asset-header">
-          <h4>图片资源（{{sceneAssets.length}}）</h4>
-          <button type="button" class="outline" :disabled="!canEdit||pending||svgBusy" @click="svgInput?.click()">导入简单 SVG</button>
-          <input ref="svgInput" type="file" accept=".svg,image/svg+xml" aria-label="选择简单 SVG 图元文件" class="visually-hidden" tabindex="-1" @change="importFlatSVG">
+          <h4>当前引用（{{sceneAssets.length}}）</h4>
         </div>
-        <p v-if="svgError" class="alert warning" role="alert">{{svgError}}</p>
         <nav v-if="assetPageCount>1" class="asset-pagination" aria-label="图片资源分页">
           <button type="button" class="text-button" :disabled="assetPage===0" @click="assetPage--">上一页图片</button>
           <span class="sub" aria-live="polite">{{assetPage+1}} / {{assetPageCount}}</span>
@@ -475,6 +480,7 @@ async function importFlatSVG(event:Event){
 </template>
 
 <style scoped>
+.native-drag-ghost{position:fixed;inset:0 auto auto 0;width:1px;height:1px;pointer-events:none}
 .left-tabs{flex:none;padding:0 2px}
 .left-tabs button{padding:7px 9px;font-size:12px;flex:none}
 .left-search{flex:none;padding:8px 10px}
@@ -523,7 +529,14 @@ async function importFlatSVG(event:Event){
 .component-text strong{font-size:12.5px;color:var(--c-text)}
 .component-text small{font-size:11px;color:var(--c-muted);line-height:1.4}
 .asset-header{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
-.asset-header button{font-size:11px;padding:3px 5px}
+.asset-header button{font-size:12px;padding:5px 8px}
+.resource-switch{justify-content:flex-start}
+.resource-directory{flex:0 0 auto;min-height:0;max-height:115px}
+.resource-actions{display:grid;gap:8px;padding:4px 0 8px}
+.resource-actions :deep(h3){display:none}
+.resource-actions :deep(input[type=file]){max-width:100%}
+.resource-actions summary{cursor:pointer;padding:2px 0}
+.resource-actions>button{justify-self:start}
 .asset-pagination{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:4px 0}
 .asset-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .asset-list li{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}

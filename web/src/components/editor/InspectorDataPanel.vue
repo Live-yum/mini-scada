@@ -5,9 +5,8 @@ import BindingCandidates from '../../features/screens/editor/bindings/BindingCan
 import { ANIMATION_LABEL, ANIMATION_ORDER, supportsAnimation, type AnimationProperty } from '../../features/screens/editor/bindings/manualBindingValidation'
 import PipeFlowAppearance from '../../features/screens/editor/bindings/PipeFlowAppearance.vue'
 import type {PipeFlowAppearance as FlowAppearance} from '../../shared/scene/model/pipeFlow'
-import PropertyBindingDialog,{type EditableProperty} from './PropertyBindingDialog.vue'
+import type {EditableProperty} from './PropertyBindingDialog.vue'
 import BindingLink from './BindingLink.vue'
-import ManualBinding from '../../features/screens/editor/bindings/ManualBinding.vue'
 
 const props = defineProps<{
   tab: 'style' | 'animation' | 'interaction' | 'binding'
@@ -20,18 +19,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'edit-binding':[id:string,bindings:unknown[]]
+  'configure-binding':[value:{property:EditableProperty;point?:import('../../shared/api/client').Point;operator?:string}]
   'apply-flow-appearance': [id:string,value:FlowAppearance]
   'open-advanced': [kind: 'binding' | 'navigation']
   'binding-saved': [value: { screenId: string; versionId: string; screenVersion: number }]
   'binding-uncertain': [id: string]
   'binding-busy': [value: boolean]
 }>()
-const editing=ref<EditableProperty>()
-watch(()=>[props.selected?.id,props.tab],()=>editing.value=undefined)
-function apply(bindings:unknown[]){
- if(props.selected)emit('edit-binding',props.selected.id,bindings)
- editing.value=undefined
-}
+function goStyle(property:EditableProperty){emit('configure-binding',{property})}
 const selected = computed(() => props.selected)
 const selectedBindings = computed(() => Array.isArray(selected.value?.bindings) ? (selected.value!.bindings as unknown[]).filter(value => value !== null && typeof value === 'object' && !Array.isArray(value)) as Record<string, any>[] : [])
 const selectedActions = computed(() => Array.isArray(selected.value?.actions) ? (selected.value!.actions as unknown[]).filter(value => value !== null && typeof value === 'object' && !Array.isArray(value)) as Record<string, any>[] : [])
@@ -63,7 +58,6 @@ function forwardBusy(value: boolean) { emit('binding-busy', value) }
 </script>
 
 <template>
-  <PropertyBindingDialog v-if="editing&&selected" :key="selected.id+editing" :object-id="selected.id" :scene="scene" :editing="editing" :disabled="!!flowAppearanceDisabled" @cancel="editing=undefined" @apply="apply"/>
   <template v-if="tab==='animation'">
     <div v-if="!selected" class="empty-state"><span class="empty-icon" aria-hidden="true">◇</span><p>未选择图元</p></div>
     <template v-else>
@@ -77,8 +71,7 @@ function forwardBusy(value: boolean) { emit('binding-busy', value) }
           <p v-for="(binding,index) in group.bindings" :key="index" class="mono point-key" :title="pointIdsText(binding)">测点 {{pointIdsText(binding)}}</p>
          </template>
          <PipeFlowAppearance v-if="group.property==='flow'&&group.supported" :key="selected.id" :object="selected" :disabled="flowAppearanceDisabled||false" @apply="(id,value)=>emit('apply-flow-appearance',id,value)"/>
-         <button v-if="group.supported" class="outline" :disabled="flowAppearanceDisabled" @click="editing=group.property">数据绑定</button>
-         <ManualBinding v-if="group.supported"  :key="String(selected.id)+':'+group.property" :preset-object-id="String(selected.id)" :preset-property="group.property" :screen-id="screenId" :expected-version="expectedVersion" :scene="scene" :disabled="disabled" @saved="forwardSaved" @uncertain="forwardUncertain" @busy-change="forwardBusy" />
+         <button v-if="group.supported" class="outline" :disabled="flowAppearanceDisabled" @click="goStyle(group.property)">到样式配置绑定</button>
          <button v-else type="button" class="outline" @click="openAdvanced('binding')">核对绑定</button>
         </div>
       </section>
@@ -115,7 +108,7 @@ function forwardBusy(value: boolean) { emit('binding-busy', value) }
           </button>
           <div v-show="openBinding===index" :id="detailId+'-'+index" class="binding-detail">
             <dl v-if="openBinding===index" class="kv">
-              <dt>编辑</dt><dd><BindingLink :label="propertyLabel(binding.property)" :bound="true" :disabled="!!flowAppearanceDisabled" @click="editing=binding.property==='value'?'text':binding.property"/></dd>
+              <dt>编辑</dt><dd><BindingLink :label="propertyLabel(binding.property)" :bound="true" :disabled="!!flowAppearanceDisabled" @click="goStyle(binding.property==='value'?'text':binding.property)"/></dd>
               <template v-if="binding.transformScript"><dt>数据转换</dt><dd><pre class="json-text">{{binding.transformScript}}</pre></dd></template>
               <dt>测点</dt><dd class="mono">{{pointIdsText(binding)}}</dd>
               <dt>参数</dt><dd><pre class="json-text">{{bindingParamsText(binding)}}</pre></dd>
@@ -124,9 +117,7 @@ function forwardBusy(value: boolean) { emit('binding-busy', value) }
           </div>
         </article>
       </section>
-      <BindingCandidates :screen-id="screenId" :expected-version="expectedVersion" :selected="selected" :scene="scene" :disabled="disabled" @saved="forwardSaved" @uncertain="forwardUncertain" @busy-change="forwardBusy" />
-      <ManualBinding :key="String(selected.id)" :preset-object-id="String(selected.id)" :screen-id="screenId" :expected-version="expectedVersion" :scene="scene" :disabled="disabled" @saved="forwardSaved" @uncertain="forwardUncertain" @busy-change="forwardBusy" />
-      <div class="form-actions advanced-entry"><button type="button" class="outline" @click="openAdvanced('binding')">更多绑定选项</button></div>
+      <BindingCandidates :screen-id="screenId" :selected="selected" :disabled="!!flowAppearanceDisabled" @configure-binding="emit('configure-binding',$event)" />
     </template>
   </template>
 </template>

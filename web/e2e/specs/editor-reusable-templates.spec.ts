@@ -33,8 +33,8 @@ test('静态图元存为项目模板，跨画面插入、撤销、发布后可�
  }
  const button=(label:string)=>page.getByRole('button',{name:label,exact:true})
  await editor(source)
- await page.locator('.object-row[title="device-blue"]').click()
- await page.locator('.object-row[title="device-green"]').click({modifiers:['Control']})
+ await page.locator('.object-row[data-object-id="device-blue"]').click()
+ await page.locator('.object-row[data-object-id="device-green"]').click({modifiers:['Control']})
  await toggle()
  await button('保存所选为模板').click()
  await page.getByRole('textbox',{name:'模板名称'}).fill(name)
@@ -47,7 +47,7 @@ test('静态图元存为项目模板，跨画面插入、撤销、发布后可�
  for(const row of detail.objects){expect(row.id).toBeUndefined();expect(row.layerId).toBeUndefined();expect(row.bindings).toBeUndefined()}
  expect(await read(source)).toEqual(initial)
  await editor(target)
- await expect(page.locator('.object-row[title="existing"]')).toBeVisible()
+ await expect(page.locator('.object-row[data-object-id="existing"]')).toBeVisible()
  const projection=page.locator('.editor-center canvas').first(), original=await projection.elementHandle()
  await toggle()
  await button('插入 '+name).click()

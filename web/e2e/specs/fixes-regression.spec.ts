@@ -172,8 +172,8 @@ async function locText(page: Page, selector: string): Promise<string> {
 // MGP 图元可安全编辑；
 // 仅绑定/动作原因的基础样式可编辑，硬只读原因仍给只读检查器）。
 async function waitReadonlyMarkers(page: Page) {
-  await page.waitForSelector('.object-row[title="obj-dyn"]', { state: 'visible', timeout: 30_000 })
-  await page.waitForSelector('.object-row[title="obj-act"]', { state: 'visible', timeout: 30_000 })
+  await page.waitForSelector('.object-row[data-object-id="obj-dyn"]', { state: 'visible', timeout: 30_000 })
+  await page.waitForSelector('.object-row[data-object-id="obj-act"]', { state: 'visible', timeout: 30_000 })
   await waitText(page, '只读', 30_000)
 }
 
@@ -823,8 +823,8 @@ test.describe('fixes regression', () => {
     await page.goto(runtime.baseURL + `/#/screens/${seed.editorScreen.id}/edit`, { waitUntil: 'load' })
     await page.waitForSelector('.scene-editor', { state: 'visible', timeout: 40_000 })
     await waitReadonlyMarkers(page)
-    const dynText = (await page.locator('.object-row[title="obj-dyn"]').count())
-      ? await page.locator('.object-row[title="obj-dyn"]').first().innerText()
+    const dynText = (await page.locator('.object-row[data-object-id="obj-dyn"]').count())
+      ? await page.locator('.object-row[data-object-id="obj-dyn"]').first().getAttribute('aria-label') ?? ''
       : ''
     expect(dynText, 'obj-dyn 含只读').toContain('只读')
     expect(dynText, 'obj-dyn 含绑定 1').toContain('绑定 1')
@@ -835,8 +835,8 @@ test.describe('fixes regression', () => {
     await page.goto(runtime.baseURL + `/#/screens/${seed.editorScreen.id}/edit`, { waitUntil: 'load' })
     await page.waitForSelector('.scene-editor', { state: 'visible', timeout: 40_000 })
     await waitReadonlyMarkers(page)
-    const actText = (await page.locator('.object-row[title="obj-act"]').count())
-      ? await page.locator('.object-row[title="obj-act"]').first().innerText()
+    const actText = (await page.locator('.object-row[data-object-id="obj-act"]').count())
+      ? await page.locator('.object-row[data-object-id="obj-act"]').first().getAttribute('aria-label') ?? ''
       : ''
     expect(actText, 'obj-act 含只读').toContain('只读')
     expect(actText, 'obj-act 含动作 1').toContain('动作 1')
@@ -847,11 +847,11 @@ test.describe('fixes regression', () => {
     await page.goto(runtime.baseURL + `/#/screens/${seed.editorScreen.id}/edit`, { waitUntil: 'load' })
     await page.waitForSelector('.scene-editor', { state: 'visible', timeout: 40_000 })
     await waitReadonlyMarkers(page)
-    const childText = (await page.locator('.object-row[title="child-1"]').count())
-      ? await page.locator('.object-row[title="child-1"]').first().innerText()
+    const childText = (await page.locator('.object-row[data-object-id="child-1"]').count())
+      ? await page.locator('.object-row[data-object-id="child-1"]').first().getAttribute('aria-label') ?? ''
       : ''
-    const lockedText = (await page.locator('.object-row[title="locked-1"]').count())
-      ? await page.locator('.object-row[title="locked-1"]').first().innerText()
+    const lockedText = (await page.locator('.object-row[data-object-id="locked-1"]').count())
+      ? await page.locator('.object-row[data-object-id="locked-1"]').first().getAttribute('aria-label') ?? ''
       : ''
     expect(childText, 'child-1 子图元').toContain('子图元')
     expect(childText, 'child-1 只读').toContain('只读')
@@ -866,14 +866,14 @@ test.describe('fixes regression', () => {
     await page.goto(runtime.baseURL + `/#/screens/${seed.editorScreen.id}/edit`, { waitUntil: 'load' })
     await page.waitForSelector('.scene-editor', { state: 'visible', timeout: 40_000 })
     await waitReadonlyMarkers(page)
-    await page.locator('.object-row[title="obj-dyn"]').first().click()
+    await page.locator('.object-row[data-object-id="obj-dyn"]').first().click()
     await page.waitForSelector('.editor-status .status-readonly', { state: 'visible', timeout: 20_000 })
     await page.waitForTimeout(300)
     // a) 只读原因提示（含「绑定」）在状态栏（新位置；行上亦有「只读」标签）。
     const status = await locText(page, '.editor-status .status-readonly')
     expect(status, '状态栏只读').toContain('只读')
     expect(status, '原因含绑定').toContain('绑定')
-    const dynRow = await locText(page, '.object-row[title="obj-dyn"]')
+    const dynRow = await page.locator('.object-row[data-object-id="obj-dyn"]').first().getAttribute('aria-label') ?? ''
     expect(dynRow, '行上只读标记').toContain('只读')
     // b) 新契约：仅绑定原因的对象允许改基础样式（属性表单出现输入控件）。
     await page.waitForSelector('.style-form input[data-editor-key="obj-dyn:x"]', { timeout: 20_000 })
@@ -881,7 +881,7 @@ test.describe('fixes regression', () => {
     const deleteButtons = await page.getByRole('button', { name: '删除图元', exact: true }).count()
     expect(deleteButtons, '绑定图元不可删除').toBe(0)
     // 原「只读检查器无属性输入控件」语义保留在硬只读对象（锁定图层）上。
-    await page.locator('.object-row[title="locked-1"]').first().click()
+    await page.locator('.object-row[data-object-id="locked-1"]').first().click()
     await page.waitForSelector('.readonly-inspector', { state: 'visible', timeout: 20_000 })
     await page.waitForTimeout(300)
     const inspector = await locText(page, '.readonly-inspector')
@@ -899,13 +899,13 @@ test.describe('fixes regression', () => {
     await page.goto(runtime.baseURL + `/#/screens/${seed.editorScreen.id}/edit`, { waitUntil: 'load' })
     await page.waitForSelector('.scene-editor', { state: 'visible', timeout: 40_000 })
     await waitReadonlyMarkers(page)
-    await page.locator('.object-row[title="obj-act"]').first().click()
+    await page.locator('.object-row[data-object-id="obj-act"]').first().click()
     await page.waitForSelector('.editor-status .status-readonly', { state: 'visible', timeout: 20_000 })
     await page.waitForTimeout(300)
     const statusAct = await locText(page, '.editor-status .status-readonly')
     expect(statusAct, '只读原因').toContain('只读')
     expect(statusAct, '原因含动作').toContain('动作')
-    const actRow = await locText(page, '.object-row[title="obj-act"]')
+    const actRow = await page.locator('.object-row[data-object-id="obj-act"]').first().getAttribute('aria-label') ?? ''
     expect(actRow, '行上只读标记').toContain('只读')
     expect(await page.getByRole('button', { name: '删除图元', exact: true }).count(), '动作图元不可删除').toBe(0)
   })
@@ -941,14 +941,14 @@ test.describe('fixes regression', () => {
     const byId: Record<string, any> = {}
     for (const o of seed.editorScene.objects) byId[o.id] = o
     // 新契约强化：绑定对象 obj-dyn 的基础样式（X）可编辑并随保存生效。
-    await page.locator('.object-row[title="obj-dyn"]').first().click()
+    await page.locator('.object-row[data-object-id="obj-dyn"]').first().click()
     await page.waitForSelector('.style-form input[data-editor-key="obj-dyn:x"]', { timeout: 20_000 })
     const dynX = page.locator('.style-form input[data-editor-key="obj-dyn:x"]')
     await dynX.fill('80')
     await dynX.press('Tab')
     await waitText(page, '未保存', 15_000)
     // 可编辑对象 obj-plain 的修改（隐藏）也要写入。
-    await page.locator('.object-row[title="obj-plain"]').first().click()
+    await page.locator('.object-row[data-object-id="obj-plain"]').first().click()
     await page.waitForSelector('.style-form input[data-editor-key="obj-plain:x"]', { timeout: 20_000 })
     await page.getByRole('button', { name: '隐藏图元', exact: true }).first().click()
     await waitText(page, '未保存', 15_000)
@@ -977,9 +977,9 @@ test.describe('fixes regression', () => {
     await page.waitForSelector('.scene-editor', { state: 'visible', timeout: 40_000 })
     await waitReadonlyMarkers(page)
     await page.waitForTimeout(600)
-    const dynAfter = await page.locator('.object-row[title="obj-dyn"]').first().innerText()
-    const actAfter = await page.locator('.object-row[title="obj-act"]').first().innerText()
-    await page.locator('.object-row[title="obj-act"]').first().click()
+    const dynAfter = await page.locator('.object-row[data-object-id="obj-dyn"]').first().getAttribute('aria-label') ?? ''
+    const actAfter = await page.locator('.object-row[data-object-id="obj-act"]').first().getAttribute('aria-label') ?? ''
+    await page.locator('.object-row[data-object-id="obj-act"]').first().click()
     await page.waitForSelector('.editor-status .status-readonly', { state: 'visible', timeout: 20_000 })
     expect(dynAfter, 'obj-dyn 绑定 1').toContain('绑定 1')
     expect(dynAfter, 'obj-dyn 只读').toContain('只读')

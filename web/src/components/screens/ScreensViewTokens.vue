@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Read-only share tokens for the selected screen's published version. Owns the
 // 令牌列表/签发/撤销状态；校验与复制逻辑位于 viewTokens.ts。
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { request } from '../../shared/api/client'
 import { formatInZone } from '../../shared/time/time'
 import { configuredTimeZone } from '../../shared/time/timeZone'
@@ -12,10 +12,12 @@ import {
 } from '../../features/screens/viewTokens'
 
 const props = defineProps<{ screen: Screen; blocked?:boolean }>()
+const emit=defineEmits<{ 'busy-change':[busy:boolean] }>()
 const tokens=ref<ViewToken[]>([])
 const hours=ref(24), unlimited=ref(false)
 const issued=ref<{id:string;token:string;expiresMs?:number}>()
 const busy=ref(false), loading=ref(false), loadFailed=ref(false)
+watch(busy,value=>emit('busy-change',value),{flush:'sync'})
 const notice=ref(''), error=ref('')
 const local=typeof location!=='undefined' && ['localhost','127.0.0.1','[::1]'].includes(location.hostname)
 const now=ref(Date.now())

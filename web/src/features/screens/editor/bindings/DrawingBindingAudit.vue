@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {objectNames} from '../editorObjectNames'
 import {computed, ref, shallowRef, watch} from 'vue'
 import AppModal from '../../../../components/ui/AppModal.vue'
 import {request, type Sample} from '../../../../shared/api/client'
@@ -9,6 +10,7 @@ type PointMeta = {id:string;name:string;code:string;enabled:boolean}
 const props=defineProps<{open:boolean;scene:unknown;screenId?:string;dirty:boolean;pending:boolean;locateError?:string}>()
 const emit=defineEmits<{close:[];locate:[id:string]}>()
 // A collapsed modal must not inspect every binding on each editor command.
+const names=computed(()=>props.open ? objectNames(props.scene) : new Map<string,string>())
 const rows=computed(()=>props.open?buildBindingAudit(props.scene):[])
 const filters=['all','unbound','invalid','quality','no-data','unchecked','good'] as const
 type Filter=typeof filters[number]
@@ -26,7 +28,7 @@ const counts=computed(()=>{
 const matched=computed(()=>{
  const q=search.value.trim().toLowerCase()
  return classified.value.filter(({row,statuses})=>(filter.value==='all'||statuses.includes(filter.value))&&
-   (!q||[row.id,row.name,row.layer,typeLabel(row.type),...row.ids,...row.ids.map(id=>states.value.get(id)?.name||'')]
+   (!q||[row.id,names.value.get(row.id)??'',row.name,row.layer,typeLabel(row.type),...row.ids,...row.ids.map(id=>states.value.get(id)?.name||'')]
     .some(v=>v.toLowerCase().includes(q))))
 })
 const pageCount=computed(()=>Math.max(1,Math.ceil(matched.value.length/PAGE)))
@@ -100,7 +102,7 @@ const stateLabel=(value:BindingAuditStatus)=>bindingAuditLabels[value]
    <div class="table-wrap audit-table">
     <table><thead><tr><th>图元</th><th>图层</th><th>已引用测点</th><th>状态</th><th>操作</th></tr></thead><tbody>
      <tr v-for="{row,statuses} in visible" :key="row.id" :data-audit-object="row.id">
-      <td><strong>{{row.name||typeLabel(row.type)}}</strong><small :title="row.id">{{typeLabel(row.type)}} · {{row.id.slice(0,12)}}</small></td>
+      <td><strong>{{names.get(row.id)??typeLabel(row.type)}}</strong><small>{{typeLabel(row.type)}}</small></td>
       <td>{{row.layer}}</td>
       <td><span v-for="id in row.ids.slice(0,3)" :key="id" class="point" :title="id">{{showPoint(id)}}</span><small v-if="row.ids.length>3">另有 {{row.ids.length-3}} 个测点</small><span v-if="!row.ids.length">—</span></td>
       <td><span v-for="status in statuses" :key="status" class="tag" :class="{good:status==='good',warn:status==='quality'||status==='no-data',bad:status==='invalid'}">{{stateLabel(status)}}</span></td>

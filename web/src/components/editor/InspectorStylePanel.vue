@@ -6,7 +6,8 @@ import {ref as fieldMessage} from 'vue'
 import { computed, ref, watch, type ObjectDirective } from 'vue'
 import { deletableSelectionIDs, objectLayer, mgpGroupDisplayBox, mgpGroupMoveMembers, objectDisplayBox, objectDisplayIssue, objectDisplayable, objectPropertiesEditable, objectInspectable, objectReadonlyReasons } from '../../features/screens/editor/editorCapabilities'
 import { batchTargets } from '../../features/screens/editor/editorInputRules'
-import { color, record, shortId, typeLabel } from '../../features/screens/editor/editorSceneModel'
+import { color, record, typeLabel } from '../../features/screens/editor/editorSceneModel'
+import { objectNames } from '../../features/screens/editor/editorObjectNames'
 import { objectPivot, rotationDegrees } from '../../features/screens/editor/editorOperations'
 
 // Keep the operator's uncommitted input in the native control. A pending
@@ -21,6 +22,7 @@ const vEditorValue: ObjectDirective<HTMLInputElement | HTMLTextAreaElement | HTM
 }
 
 const props = defineProps<{
+  bindingShortcut?: {objectId:string;point?:import('../../shared/api/client').Point;property:import('./PropertyBindingDialog.vue').EditableProperty;operator?:string}
   scene: unknown
   readCapabilities?: <T>(read:(document:unknown)=>T)=>T
   selected: Record<string, any> | null
@@ -30,6 +32,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'edit-binding':[id:string,bindings:unknown[]]
+  'consume-binding-shortcut':[]
   change: [key: string, event: Event]
   'finish-input': [key: string, event: Event]
   'reset-pivot': []
@@ -46,13 +49,8 @@ const layerName=computed(()=>{
   const layer=Array.isArray(layers)?layers.map(record).find(item=>item.id===id):undefined
   return typeof layer?.name==='string'&&layer.name.trim()?layer.name:String(id||'—')
 })
-const objectTitle=computed(()=>{
-  const o=selected.value
-  if(!o)return '图元属性'
-  const text=record(o.geometry).text
-  return (typeof o.name==='string'&&o.name.trim())||
-    (typeof text==='string'&&text.replace(/\s+/g,' ').trim().slice(0,90))||typeLabel(o.type)
-})
+const names=computed(()=>objectNames(props.scene))
+const objectTitle=computed(()=>selected.value ? names.value.get(String(selected.value.id)) ?? '图元' : '图元属性')
 const collapsed = ref(new Set<string>())
 function toggleSection(name:string) {
   if (!collapsed.value.delete(name)) collapsed.value.add(name)
@@ -82,6 +80,7 @@ const selectedBindings = computed(() => Array.isArray(selected.value?.bindings) 
 const labels={x:'横坐标',y:'纵坐标',width:'宽度',height:'高度',text:'文本内容',fill:'填充颜色',stroke:'描边颜色',visible:'可见性',...ANIMATION_LABEL}
 type Property=keyof typeof labels
 const editing=ref<Property>()
+const initialBinding=ref<typeof props.bindingShortcut>()
 watch(()=>props.selected?.id,()=>{editing.value=undefined})
 const bindingLocked=computed(()=>props.pending||props.selected?.locked===true||inspect(document=>objectLayer(document,props.selected)?.locked===true))
 const available=computed(()=>{
@@ -95,6 +94,13 @@ const available=computed(()=>{
   return key==='visible'||supportsAnimation(key as AnimationProperty,o.type,o.geometry)
  })
 })
+watch(()=>props.bindingShortcut, shortcut=>{
+ if(!shortcut||shortcut.objectId!==props.selected?.id||!available.value.includes(shortcut.property)||bindingLocked.value)return
+ initialBinding.value=shortcut
+ editing.value=shortcut.property
+ emit('consume-binding-shortcut')
+},{immediate:true})
+watch(editing,value=>{if(!value)initialBinding.value=undefined})
 function linked(key:Property){
  return selectedBindings.value.some(b=>record(b).property===key||(key==='text'&&record(b).property==='value'))
 }
@@ -130,9 +136,6 @@ function checkField(event:Event){
     <div class="form-head">
       <strong :title="objectTitle">{{objectTitle}}</strong>
       <p class="sub">{{typeLabel(selected.type)}} · 图层 {{layerName}}</p>
-      <details class="advanced-field-group identity-detail" open>
-        <summary>对象标识</summary><code class="mono">{{selected.id}}</code>
-      </details>
     </div>
     <section class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('控制')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('控制')" @click="toggleSection('控制')">控制</button></h4>
@@ -214,9 +217,6 @@ function checkField(event:Event){
     <div class="form-head">
       <strong :title="objectTitle">{{objectTitle}}</strong>
       <p class="sub">{{selectedGroupBox?'组合对象':'只读图元'}} · 图层 {{layerName}}</p>
-      <details class="advanced-field-group identity-detail" open>
-        <summary>对象标识</summary><code class="mono">{{selected.id}}</code>
-      </details>
     </div>
     <section class="binding-fields" v-if="available.length">
       <template v-for="key in available" :key="key">
@@ -230,14 +230,12 @@ function checkField(event:Event){
     <section class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('只读属性')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('只读属性')" @click="toggleSection('只读属性')">只读属性</button></h4>
       <dl class="kv readonly-kv">
-        <template v-if="selectedGroupBox&&sourceSymbol.name"><dt>对象名称</dt><dd>{{sourceSymbol.name}}</dd></template>
-        <template v-if="selectedGroupBox&&sourceSymbol.sourceObjectId!=null"><dt>源对象 ID</dt><dd>{{sourceSymbol.sourceObjectId}}</dd></template>
         <template v-if="selectedGroupBox&&sourceSymbol.libraryName"><dt>符号库名称</dt><dd>{{sourceSymbol.libraryName}}</dd></template>
         
         <template v-if="selectedBox"><dt>显示位置</dt><dd class="mono">X {{selectedGroupBox?Math.round(selectedBox.x):selectedBox.x}} · Y {{selectedGroupBox?Math.round(selectedBox.y):selectedBox.y}}</dd><dt>显示尺寸</dt><dd class="mono">{{selectedGroupBox?Math.round(selectedBox.width):selectedBox.width}} × {{selectedGroupBox?Math.round(selectedBox.height):selectedBox.height}}</dd><dt>显示旋转</dt><dd class="mono">{{Math.round(selectedBox.rotation*100)/100}}°</dd></template>
         <dt>绑定</dt><dd>{{selectedBindings.length}} 项</dd>
         <dt>动作</dt><dd>{{selectedActions.length}} 项</dd>
-        <template v-if="selected.parentId"><dt>父组</dt><dd class="mono">{{shortId(selected.parentId)}}</dd></template>
+        <template v-if="selected.parentId"><dt>父组</dt><dd>{{names.get(String(selected.parentId)) ?? '组合'}}</dd></template>
         <template v-if="Object.keys(record(selected.style)).length"><dt>样式字段</dt><dd class="mono">{{Object.keys(record(selected.style)).join('、')}}</dd></template>
       </dl>
     </section>
@@ -249,8 +247,6 @@ function checkField(event:Event){
         <button v-if="selected.type==='group'&&selectedDeletable" type="button" class="danger" :disabled="pending" @click="removeObject()">删除组合</button>
         <button type="button" class="outline" :disabled="pending" @click="toggleVisible()">{{selected.visible===false?'显示图元':'隐藏图元'}}</button>
         <button type="button" class="outline" :disabled="pending" @click="toggleLocked()">{{selected.locked===true?'解锁图元':'锁定图元'}}</button>
-        <button type="button" class="outline" @click="openAdvanced('binding')">查看绑定</button>
-        <button type="button" class="outline" @click="openAdvanced('navigation')">查看动作</button>
       </div>
     </section>
   </div>
@@ -271,7 +267,7 @@ function checkField(event:Event){
   </template>
   <div v-else-if="selected" class="alert warning">该图元无法绘制：{{displayIssue||'类型或结构不在可视编辑器支持范围'}}。原数据保留，请使用 JSON 编辑或静态预览核对。</div>
   <div v-else class="empty-state"><span class="empty-icon" aria-hidden="true">◇</span><p>未选择图元</p></div>
-  <PropertyBindingDialog v-if="editing&&selected" :key="selected.id+editing" :object-id="selected.id" :scene="scene" :editing="editing" :disabled="bindingLocked" @cancel="editing=undefined" @apply="applyBinding"/>
+  <PropertyBindingDialog v-if="editing&&selected" :key="selected.id+editing" :object-id="selected.id" :scene="scene" :editing="editing" :initial-point="initialBinding?.point" :initial-operator="initialBinding?.operator" :disabled="bindingLocked" @cancel="editing=undefined" @apply="applyBinding"/>
 </template>
 
 <style scoped>

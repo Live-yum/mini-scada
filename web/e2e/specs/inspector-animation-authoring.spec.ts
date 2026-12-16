@@ -1,5 +1,21 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { loadRuntime } from '../helpers/runtime'
+
+function bindingDialog(page:Page){return page.getByRole('dialog',{name:'数据绑定',exact:true})}
+async function pickPoint(page:Page,device:string,name:string,openGroup=true){
+ await bindingDialog(page).getByRole('button',{name:'测点选择',exact:true}).click()
+ const picker=page.getByRole('dialog',{name:'点位选择',exact:true})
+ if(openGroup){
+  await picker.getByText('默认分组',{exact:true}).click()
+  await picker.getByText(device,{exact:true}).click()
+ }
+ await picker.getByText(name,{exact:true}).first().click()
+ await picker.getByRole('button',{name:'确定',exact:true}).click()
+}
+async function applyBinding(page:Page){
+ await bindingDialog(page).getByRole('button',{name:'确定',exact:true}).click()
+ await page.getByRole('button',{name:'保存草稿',exact:true}).click()
+}
 
 test('从动画折叠组绑定透明度，发布态按仿真点值应用规则', async ({ page }) => {
   const runtime = loadRuntime()
@@ -35,16 +51,18 @@ test('从动画折叠组绑定透明度，发布态按仿真点值应用规则',
   await expect(cv).toBeVisible()
   const box = (await page.locator('.canvas-sizer').boundingBox())!
   await page.mouse.click(box.x + box.width * 40 / 240, box.y + box.height * 45 / 140)
+  await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
   await page.getByRole('tab',{name:'动画',exact:true}).click()
   await expect(page.getByRole('button',{name:/流动/})).toHaveCount(0)
   await page.getByRole('button',{name:/透明度.*未绑定/}).click()
-  const panel = page.locator('.inspector-group').filter({has:page.getByRole('button',{name:/透明度.*未绑定/})})
+  await page.getByRole('button',{name:'到样式配置绑定',exact:true}).click()
+  const panel=bindingDialog(page)
   await panel.getByLabel('透明度（0–1）',{exact:true}).fill('0.5')
-  await panel.getByRole('combobox',{name:'测点',exact:true}).selectOption(sample.id)
-  await panel.getByRole('button',{name:'确认添加绑定',exact:true}).click()
+  await pickPoint(page,'动画仿真','不透明度模拟输入')
+  await applyBinding(page)
   const persisted = {property:'opacity',op:'mapRange',pointIds:[sample.id],params:{ranges:[{min:0,max:100,opacity:0.5}],defaultOpacity:0.6,unknownOpacity:0.3}}
   await expect.poll(async () => (await api(endpoint + '/draft')).scene.objects[0].bindings).toEqual([persisted])
-  await api(endpoint + '/publish','POST',{expectedVersion:created.version+2,confirmWarnings:true})
+  await api(endpoint + '/publish','POST',{expectedVersion:(await api(endpoint)).version,confirmWarnings:true})
   await page.goto(base + '/view/' + slug)
   const runtimeCanvas = page.getByRole('img',{name:'组态画面'}).locator('canvas').first()
   await expect(runtimeCanvas).toBeVisible()
@@ -72,14 +90,16 @@ test('位置偏移可在检查器配置，发布移动后可命中，坏质量�
  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
  page.on('dialog',dialog=>dialog.accept())
  await page.goto(rt.baseURL+'/#'+root+'/edit')
- await page.locator('.object-row[title="target"]').click()
+ await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
+ await page.locator('.object-row[data-object-id="target"]').click()
  await page.getByRole('tab',{name:'动画',exact:true}).click()
  await page.getByRole('button',{name:/位置偏移.*未绑定/}).click()
- const panel=page.locator('.inspector-group').filter({has:page.getByRole('button',{name:/位置偏移.*未绑定/})})
+ await page.getByRole('button',{name:'到样式配置绑定',exact:true}).click()
+ const panel=bindingDialog(page)
  await panel.getByLabel('X 偏移',{exact:true}).fill('100')
  await panel.getByLabel('Y 偏移',{exact:true}).fill('60')
- await panel.getByRole('combobox',{name:'测点',exact:true}).selectOption(point.id)
- await panel.getByRole('button',{name:'确认添加绑定',exact:true}).click()
+ await pickPoint(page,slug,'轴位移模拟点')
+ await applyBinding(page)
  await expect.poll(async()=>(await api(root+'/draft')).scene.objects[0].bindings).toEqual([
   {property:'position',op:'mapRange',pointIds:[point.id],params:{ranges:[{min:0,max:100,dx:100,dy:60}]}},
  ])
@@ -120,7 +140,7 @@ test('检查器表单配置阈值颜色，预览与模拟器运行相符，停�
  const conn=await api('/connections','POST',{name:'阈值只读测试源',protocol:'simulator',options:{}})
  const point=await api('/points','POST',{connectionId:conn.id,code:'LEVEL.'+run,name:'液位模拟值',unit:'m',type:'float64',scanMs:250,
   historyMode:'off',historyMs:1000,source:{kind:'constant',value:100}})
- const boolean=await api('/points','POST',{connectionId:conn.id,code:'RUN.'+run,name:'泵状态模拟值',type:'bool',scanMs:250,
+ await api('/points','POST',{connectionId:conn.id,code:'RUN.'+run,name:'泵状态模拟值',type:'bool',scanMs:250,
   historyMode:'off',historyMs:1000,source:{kind:'bool',value:true}})
  await api('/connections/'+conn.id+'/start','POST',{})
  await api(endpoint+'/draft','PUT',{expectedVersion:screen.version,scene:{schemaVersion:1,mode:'editable',
@@ -130,17 +150,17 @@ test('检查器表单配置阈值颜色，预览与模拟器运行相符，停�
  await page.context().addCookies([{ name:'session',value:rt.session,domain:'127.0.0.1',path:'/' }])
  page.on('dialog',dialog=>dialog.accept())
  await page.goto(rt.baseURL+'/#'+endpoint+'/edit')
- await page.locator('.object-row[title="vessel"]').click()
- await page.getByRole('tab',{name:'数据绑定',exact:true}).click()
- const colors=page.getByRole('group',{name:'阈值颜色',exact:true})
+ await page.locator('.object-row[data-object-id="vessel"]').click()
+ await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
+ await page.getByRole('button',{name:'绑定填充颜色',exact:true}).click()
+ const form=bindingDialog(page)
+ const colors=form.getByRole('group',{name:'阈值颜色',exact:true})
  await expect(colors).toBeVisible()
- const form=page.locator('section').filter({has:colors}).last()
- const chooser=form.getByRole('combobox',{name:'测点',exact:true})
- const save=form.getByRole('button',{name:'确认添加绑定',exact:true})
- await chooser.selectOption(boolean.id)
+ const save=form.getByRole('button',{name:'确定',exact:true})
+ await pickPoint(page,'阈值只读测试源','泵状态模拟值')
  await expect(save).toBeDisabled()
  await expect(colors).toContainText('此绑定需要数值测点')
- await chooser.selectOption(point.id)
+ await pickPoint(page,'阈值只读测试源','液位模拟值',false)
  await expect(form).toContainText('测点类型 float64 · m')
  await colors.getByRole('button',{name:'添加区间',exact:true}).click()
  await colors.getByLabel('区间 2 上限',{exact:true}).fill('200')
@@ -155,7 +175,7 @@ test('检查器表单配置阈值颜色，预览与模拟器运行相符，停�
  await colors.getByLabel('模拟质量',{exact:true}).selectOption('stale')
  await expect(preview).toHaveText('#626e78')
  expect((await api(endpoint+'/draft')).scene.objects[0].bindings).toEqual([])
- await save.click()
+ await applyBinding(page)
  const rule={property:'fill',op:'rangeColor',pointIds:[point.id],params:{
   ranges:[{min:0,max:100,color:'#008060'},{min:100,max:200,color:'#b42318'}],defaultColor:'#dbe5ea',unknownColor:'#626e78',
  }}

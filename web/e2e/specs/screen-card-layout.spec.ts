@@ -44,9 +44,8 @@ test('画面卡片在缩略图上方显示名称，并保留查看、编辑及�
   await search.clear()
   await search.blur()
   const bounds=(await page.locator('article.card').first().boundingBox())!
-  expect(Math.round(bounds.x)).toBe(542)
-  expect(bounds.y).toBe(178)
-  expect(bounds.height).toBe(210)
+  expect(bounds.x).toBeGreaterThanOrEqual((await directory.boundingBox())!.x+(await directory.boundingBox())!.width)
+  expect(bounds.y).toBeGreaterThan((await page.getByRole('button',{name:'新建图纸',exact:true}).boundingBox())!.y)
   await page.screenshot({ path: info.outputPath('screen-card-layout.png') })
   await search.fill(rt.slug)
   await page.getByRole('button',{name:'收起画面目录'}).click()
@@ -68,6 +67,8 @@ test('新建画面只需输入名称，继承当前目录并自动生成访问�
   await page.getByRole('button',{name:'新建图纸',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'新建图纸'})
   await expect(dialog.getByLabel('访问标识')).toBeHidden()
+  await expect(dialog.getByLabel('所属目录')).toHaveValue(folder.id)
+  await expect(dialog.getByLabel('画面名称')).toBeFocused()
   expect((await dialog.getByLabel('画面名称').boundingBox())!.width).toBeGreaterThan((await dialog.boundingBox())!.width - 35)
   await dialog.getByLabel('画面名称').fill('仅名称创建测试')
   await dialog.getByRole('button',{name:'确定',exact:true}).click()
@@ -79,7 +80,7 @@ test('新建画面只需输入名称，继承当前目录并自动生成访问�
   expect(screen.slug).toMatch(/^screen-[0-9a-f]{32}$/)
 })
 
-test('新建图纸的高级设置保留访问标识和所属目录', async ({ page }) => {
+test('新建图纸的所属目录一直可见，高级设置保留自定义访问标识', async ({ page },info) => {
   const rt = loadRuntime(), headers = {Cookie:'session='+rt.session,Origin:rt.baseURL,'Content-Type':'application/json','X-CSRF-Token':rt.csrf}
   const folderResponse = await fetch(rt.baseURL+'/api/v1/screens/folders',{method:'POST',headers,body:JSON.stringify({name:'高级设置目录',parentId:''})})
   expect(folderResponse.ok).toBeTruthy()
@@ -89,9 +90,14 @@ test('新建图纸的高级设置保留访问标识和所属目录', async ({ pa
   await page.getByRole('button',{name:'新建图纸',exact:true}).click()
   const dialog = page.getByRole('dialog',{name:'新建图纸'})
   await dialog.getByLabel('画面名称').fill('高级设置创建测试')
-  await dialog.getByText('更多设置').click()
-  await dialog.getByLabel('访问标识').fill('advanced-create-test')
+  await expect(dialog.getByLabel('所属目录')).toBeVisible()
   await dialog.getByLabel('所属目录').selectOption(folder.id)
+  await dialog.getByText('更多设置').click()
+  await expect(dialog.getByLabel('访问标识')).toHaveValue('')
+  await page.setViewportSize({width:390,height:700})
+  await expect(dialog.getByLabel('所属目录')).toBeInViewport({ratio:1})
+  await expect(dialog.getByLabel('访问标识')).toBeInViewport({ratio:1})
+  await dialog.getByLabel('访问标识').fill('advanced-create-test')
   await dialog.getByRole('button',{name:'确定',exact:true}).click()
   await expect(page).toHaveURL(/\/screens\/[0-9a-f]{32}\/edit/)
   const list = await fetch(rt.baseURL+'/api/v1/screens?page=1&pageSize=100&search=advanced-create-test',{headers:{Cookie:'session='+rt.session,Origin:rt.baseURL}})

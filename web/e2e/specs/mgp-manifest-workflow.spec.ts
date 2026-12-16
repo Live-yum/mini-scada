@@ -130,12 +130,12 @@ async function markDrawing(page:Page,scene:any,marker:string,result:any){
  await list.click()
  const search=page.getByRole('searchbox',{name:'查找图元'})
  const candidates=scene.objects.filter((o:any)=>o.type==='text'&&typeof o.id==='string'&&/^[\w-]+$/.test(o.id)&&!o.locked&&o.visible!==false).slice(0,20)
- const rows=page.locator('.object-row[title]')
+ const rows=page.locator('.object-row[data-object-id]')
  for(const candidate of candidates){
   // Virtualized lists only mount visible rows. Search their stable IDs to
   // exercise imported text even when it is far below the first viewport.
   await search.fill(candidate.id)
-  const row=rows.and(page.getByTitle(candidate.id,{exact:true})).first()
+  const row=rows.and(page.locator('[data-object-id="'+candidate.id+'"]')).first()
   if(!await row.count())continue
   await row.click()
   await style.click()

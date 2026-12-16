@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {objectNames} from '../editorObjectNames'
+import { typeLabel } from '../editorSceneModel'
 import { SCENE_OBJECT_LIMIT } from '../../../../shared/scene/model/sceneLimits'
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import {request, type Connection, type Page, type Point} from '../../../../shared/api/client'
@@ -8,7 +10,7 @@ import {boundCandidateSelection, candidatePageScope, candidateSelectionSummary} 
 type Mapping={objectId:string;property:'visible'|'text';pointId:string}
 type Candidate={id:string;name:string;objectId:string;source:string;confidence:string;x:number|null;y:number|null;mapping:Mapping|null}
 type Match={id:string;code:string;name:string;connection:string;device:string;address:string;type:string;enabled:boolean;match:string}
-type SceneObject={id:string;type:string;layerId:string}
+type SceneObject={id:string;type:string;layerId:string;name:string}
 const props=defineProps<{batchId:string;screenId:string;version:number;disabled:boolean;selectedCandidateIds?:string[];candidateTotal?:number|null}>()
 const emit=defineEmits<{'busy-change':[value:boolean];'version-change':[value:{batchId:string;version:number}];uncertain:[batchId:string];'highlight':[value:{x:number;y:number}|null];'candidates-page':[value:{offset:number;items:Candidate[];more:boolean;version:number;total:number|null}];'selection-change':[ids:string[]]}>()
 const highlightId=ref('')
@@ -46,7 +48,7 @@ function applyExternalSelection(){
 }
 watch(()=>props.selectedCandidateIds,applyExternalSelection,{deep:true})
 const compatibleObjects=computed(()=>objects.value.filter(o=>property.value==='text'?o.type==='text':property.value==='visible'&&['rect','ellipse','text','polyline','image','group'].includes(o.type)))
-const filteredObjects=computed(()=>compatibleObjects.value.filter(o=>o.id.toLowerCase().includes(objectQuery.value.trim().toLowerCase())))
+const filteredObjects=computed(()=>compatibleObjects.value.filter(o=>[o.id,o.name].some(value=>value.toLowerCase().includes(objectQuery.value.trim().toLowerCase()))))
 const shownObjects=computed(()=>filteredObjects.value.slice(0,100))
 const compatiblePoints=computed(()=>points.value.filter(p=>property.value==='visible'?p.type==='bool':property.value==='text'&&['bool','int32','float32','float64','text'].includes(p.type)))
 let active=true,opened=false,sequence=0,reader:AbortController|undefined,writer:AbortController|undefined,lastAppliedVersion=props.version
@@ -58,8 +60,9 @@ function readScene(value:unknown):SceneObject[]{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('暂存画面响应无效')
  const scene=value as {mode?:unknown;layers?:unknown;objects?:unknown};if(!Array.isArray(scene.layers)||!Array.isArray(scene.objects)||scene.objects.length>SCENE_OBJECT_LIMIT)throw Error('暂存画面结构无效')
  editable.value=scene.mode==='editable'
+ const names=objectNames(scene)
  const layers=new Set(scene.layers.filter((l:any)=>l&&typeof l.id==='string'&&l.visible!==false).map((l:any)=>l.id))
- return scene.objects.filter((o:any)=>o&&typeof o.id==='string'&&o.id.length>0&&o.id.length<=256&&typeof o.type==='string'&&typeof o.layerId==='string'&&layers.has(o.layerId)&&['rect','ellipse','text','polyline','image','group'].includes(o.type)).map((o:any)=>({id:o.id,type:o.type,layerId:o.layerId}))
+ return scene.objects.filter((o:any)=>o&&typeof o.id==='string'&&o.id.length>0&&o.id.length<=256&&typeof o.type==='string'&&typeof o.layerId==='string'&&layers.has(o.layerId)&&['rect','ellipse','text','polyline','image','group'].includes(o.type)).map((o:any)=>({id:o.id,type:o.type,layerId:o.layerId,name:names.get(o.id)??typeLabel(o.type)}))
 }
 async function load(start:number){
  if(props.disabled||mutating.value||uncertain.value)return
@@ -200,12 +203,12 @@ onBeforeUnmount(()=>{active=false;sequence++;reader?.abort();if(writer){writer.a
    <p class="sub">未解析候选 {{report.unresolved.items.length}} 条<template v-if="report.unresolved.truncated">（已截断，仅显示前 500 条）</template>，需人工选择或明确跳过。</p>
    <div v-if="report.unresolved.items.length" class="table-wrap"><table><thead><tr><th>名称</th><th>画面</th><th>表达式</th><th>置信度</th><th>位置</th></tr></thead><tbody><tr v-for="item in report.unresolved.items.slice(0,100)" :key="item.candidateId"><td>{{item.name}}</td><td>{{item.screen}}</td><td><code>{{item.rawExpression || '—'}}</code></td><td>{{item.confidence}}</td><td>{{Number.isFinite(item.x)&&Number.isFinite(item.y)?`${item.x}, ${item.y}`:'未知'}}</td></tr></tbody></table></div>
   </template>
-  <div v-for="item in candidates" :key="item.id"><div class="quick"><input v-if="!item.mapping" type="checkbox" :checked="checked.has(item.id)" :aria-label="'选择候选 '+item.name" @change="toggleChecked(item.id)"><strong>{{item.name}}</strong><span>来源对象：{{item.objectId || '未知'}} · 位置：{{item.x === null || item.y === null ? '未知' : `${item.x}, ${item.y}`}} · {{item.mapping?'已确认':'未确认'}}</span><button v-if="item.x!==null&&item.y!==null" type="button" class="outline" @click="toggleHighlight(item)">{{highlightId===item.id?'取消定位':'定位预览'}}</button><button type="button" class="outline" :disabled="blocked" @click="search(item)">查询匹配并配置</button></div>
+  <div v-for="item in candidates" :key="item.id"><div class="quick"><input v-if="!item.mapping" type="checkbox" :checked="checked.has(item.id)" :aria-label="'选择候选 '+item.name" @change="toggleChecked(item.id)"><strong>{{item.name}}</strong><span>来源对象：{{objects.find(o=>o.id===item.objectId)?.name ?? '未定位'}} · 位置：{{item.x === null || item.y === null ? '未知' : `${item.x}, ${item.y}`}} · {{item.mapping?'已确认':'未确认'}}</span><button v-if="item.x!==null&&item.y!==null" type="button" class="outline" @click="toggleHighlight(item)">{{highlightId===item.id?'取消定位':'定位预览'}}</button><button type="button" class="outline" :disabled="blocked" @click="search(item)">查询匹配并配置</button></div>
    <div v-if="selected===item.id"><p class="sub">{{total===0?'没有名称匹配的测点，仍可手动搜索':`找到 ${total} 个名称匹配${total>1?'，存在歧义':''}${truncated?'，仅显示前 100 个':''}`}}；不会自动选择。</p>
     <div v-if="matches.length" class="table-wrap"><table><thead><tr><th>匹配方式</th><th>连接 / 设备</th><th>测点</th><th>地址</th><th>类型 / 状态</th></tr></thead><tbody><tr v-for="m in matches" :key="m.id"><td>{{m.match}}</td><td>{{m.connection}} / {{m.device || '—'}}</td><td>{{m.name}} ({{m.code}})</td><td>{{m.address}}</td><td>{{m.type}} / {{m.enabled?'启用':'停用'}}</td></tr></tbody></table></div>
-    <p v-if="item.mapping" class="sub">当前映射：{{item.mapping.objectId}} · {{item.mapping.property}} · 测点 {{item.mapping.pointId}} <button type="button" class="outline" :disabled="blocked||!editable" @click="update('revoke')">撤销映射</button></p>
-    <template v-else><div class="inline-form"><label>绑定属性<select v-model="property" :disabled="blocked"><option value="">请选择属性</option><option value="visible">布尔可见性</option><option value="text">文字显示</option></select></label><label>搜索图元 ID<input v-model.trim="objectQuery" :disabled="blocked" maxlength="256"></label><label>目标图元<select v-model="objectId" :disabled="blocked"><option value="">请选择实际图元</option><option v-for="o in shownObjects" :key="o.id" :value="o.id">{{o.id}} · {{o.type}} · {{o.layerId}}</option></select></label></div>
-    <p v-if="filteredObjects.length>100" class="sub">前 100 项 · 可按 ID 筛选</p><div class="inline-form"><label>搜索测点代码、名称或别名<input v-model="pointQuery" maxlength="120" :disabled="blocked" @keyup.enter.prevent="loadPoints(1,pointQuery)"></label><button type="button" class="outline" :disabled="blocked" @click="loadPoints(1,pointQuery)">搜索测点</button><label>目标测点<select v-model="pointId" :disabled="blocked"><option value="">请选择实际测点</option><option v-for="p in compatiblePoints" :key="p.id" :value="p.id">{{p.code}} · {{p.name}} · {{p.type}}</option></select></label><button type="button" class="primary" :disabled="blocked||!editable||!objectId||!pointId" @click="update('confirm')">确认映射</button></div>
+    <p v-if="item.mapping" class="sub">当前映射：{{objects.find(o=>o.id===item.mapping?.objectId)?.name ?? '图元'}} · {{item.mapping.property}} · 测点 {{item.mapping.pointId}} <button type="button" class="outline" :disabled="blocked||!editable" @click="update('revoke')">撤销映射</button></p>
+    <template v-else><div class="inline-form"><label>绑定属性<select v-model="property" :disabled="blocked"><option value="">请选择属性</option><option value="visible">布尔可见性</option><option value="text">文字显示</option></select></label><label>搜索图元名称或 ID<input v-model.trim="objectQuery" :disabled="blocked" maxlength="256"></label><label>目标图元<select v-model="objectId" :disabled="blocked"><option value="">请选择实际图元</option><option v-for="o in shownObjects" :key="o.id" :value="o.id">{{o.name}} · {{typeLabel(o.type)}}</option></select></label></div>
+    <p v-if="filteredObjects.length>100" class="sub">前 100 项 · 可按名称或 ID 筛选</p><div class="inline-form"><label>搜索测点代码、名称或别名<input v-model="pointQuery" maxlength="120" :disabled="blocked" @keyup.enter.prevent="loadPoints(1,pointQuery)"></label><button type="button" class="outline" :disabled="blocked" @click="loadPoints(1,pointQuery)">搜索测点</button><label>目标测点<select v-model="pointId" :disabled="blocked"><option value="">请选择实际测点</option><option v-for="p in compatiblePoints" :key="p.id" :value="p.id">{{p.code}} · {{p.name}} · {{p.type}}</option></select></label><button type="button" class="primary" :disabled="blocked||!editable||!objectId||!pointId" @click="update('confirm')">确认映射</button></div>
     <div class="quick"><button type="button" class="outline" :disabled="blocked||pointPage<=1" @click="loadPoints(pointPage-1,pointApplied)">上一页测点</button><span>第 {{pointPage}} 页 · 共 {{pointTotal}} 条（仅显示兼容类型）</span><button type="button" class="outline" :disabled="blocked||pointPage*20>=pointTotal" @click="loadPoints(pointPage+1,pointApplied)">下一页测点</button></div></template>
    </div>
   </div><div v-if="loaded" class="quick"><button type="button" class="outline" :disabled="blocked || !offset" @click="load(Math.max(0,offset-100))">上一页候选</button><span>{{pageScope.text}}<template v-if="selectionSummary.selected"> · 已选 {{selectionSummary.selected}} 条（本页 {{selectionSummary.onPage}} 条）</template></span><button type="button" class="outline" :disabled="blocked || !more" @click="load(offset+100)">下一页候选</button><button v-if="error" type="button" class="outline" :disabled="busy" @click="load(offset)">重试本页候选</button></div>
