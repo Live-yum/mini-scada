@@ -24,6 +24,13 @@ const attention = computed(() => attentionView(data.value))
 const queue = computed(() => queueView(data.value))
 const warnings = computed(() => overviewWarnings(data.value))
 const staleAt = computed(() => (state.value.stale ? state.value.lastSuccessAt : null))
+const serverTime = computed(() => {
+  const stamp=data.value?.generatedAt
+  return typeof stamp==='number' && Number.isFinite(stamp) && stamp>0 ? stamp : null
+})
+const countText = (count: number | null | undefined) => typeof count==='number' && Number.isSafeInteger(count) && count>=0 ? String(count) : '—'
+const queueBytes = computed(() => queue.value.bytes===null ? '磁盘占用未知' : (queue.value.bytes / 1048576).toFixed(1) + ' MiB')
+const historianTone = computed(() => historian.value.key==='available' ? 'normal' : historian.value.key==='unavailable' ? 'invalid' : 'unavailable')
 const collectorText = computed(() => {
   const value = data.value?.collector
   return value === 'running' ? '运行中' : value === 'stopped' ? '已停止' : '未知'
@@ -73,13 +80,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page overview-page" :aria-busy="state.loading">
     <div v-if="state.error && !data" class="alert error" role="alert">{{ state.error }}</div>
     <div v-else-if="staleAt" class="alert warn" role="status">
-      刷新失败（{{ state.error }}），当前显示 {{ formatTimeInZone(staleAt, configuredTimeZone) }} 的数据，可能已经陈旧。
+      刷新失败（{{ state.error }}）。正在显示 {{ formatTimeInZone(serverTime ?? staleAt, configuredTimeZone) }} 的上一次成功数据。
     </div>
     <div v-if="warnings.length" class="alert warn" role="status">
-      <span v-for="warning in warnings" :key="warning">{{ warning }}</span>
+      <ul class="overview-warnings"><li v-for="warning in warnings" :key="warning">{{ warning }}</li></ul>
     </div>
     <div class="overview-layout">
       <div class="overview-main">
@@ -87,67 +94,70 @@ onUnmounted(() => {
           <div class="panel-head page-head">
             <h1>运行概览</h1>
             <div class="page-head-actions">
-              <span v-if="state.updatedAt" class="sub">上次更新时间 {{ formatTimeInZone(state.updatedAt, configuredTimeZone) }} · {{configuredTimeZone}}</span>
+              <span v-if="state.updatedAt" class="sub overview-time">{{serverTime ? '数据生成于' : '上次接收'}} {{ formatTimeInZone(serverTime ?? state.updatedAt, configuredTimeZone) }} · {{configuredTimeZone}}</span>
               <button class="outline" :disabled="state.loading" @click="refresh">{{ state.loading ? '读取中…' : '刷新' }}</button>
             </div>
           </div>
           <p class="overview-hero-desc">开发版：支持仿真、Modbus、MQTT、HTTP JSON 与隔离环境 OPC UA 只读采集。通过通道接入设备与测点，实时监测采集状态并查看历史趋势。历史写入与组态发布前请核对诊断，请勿用于生产控制。</p>
         </section>
-        <section class="panel">
+        <section class="panel overview-resources">
           <div class="panel-head"><h2>资源概览</h2></div>
+          <p v-if="!data && !state.error" class="sub" role="status">正在读取资源指标…</p>
           <div class="overview-stats">
             <router-link class="overview-stat" to="/connections">
               <span>采集连接</span>
-              <strong>{{ metrics.known ? metrics.total : (data ? data.connections : '—') }}</strong>
+              <strong>{{ countText(metrics.total ?? data?.connections) }}</strong>
               <small v-if="metrics.known">{{ connectionSummaryText(metrics) }}</small>
               <small v-else>{{ data ? '连接分类未加载' : '尚未加载' }}</small>
             </router-link>
             <router-link class="overview-stat" to="/points">
               <span>测点总数</span>
-              <strong>{{ data ? data.points : '—' }}</strong>
-              <small>点击进入测点管理，可批量维护与导入</small>
+              <strong>{{ countText(data?.points) }}</strong>
+              <small>未归档测点，含停用；进入测点管理</small>
             </router-link>
             <router-link class="overview-stat" to="/settings/historian">
               <span>历史数据库</span>
-              <strong :class="{ unavailable: historian.tone !== 'good', good: historian.tone === 'good' }">{{ historian.label }}</strong>
+              <strong class="workbench-status overview-kpi-status" :data-tone="historianTone">{{ historian.label }}</strong>
               <small>{{ historian.detail || '历史写入状态与 IoTDB 连接在系统管理中查看' }}</small>
             </router-link>
             <div class="overview-stat overview-stat-readout">
               <span>待补传历史</span>
-              <strong>{{ queue.known ? (queue.queued ?? '—') + ' 条' : '未知' }}</strong>
-              <small>{{ queue.known ? ((queue.bytes ?? 0) / 1048576).toFixed(1) + ' MiB' : '队列统计不可用' }} · 内存队列 {{ queue.memoryQueued ?? '—' }} / {{ queue.memoryCapacity ?? '—' }} · 队列满丢弃 {{ queue.dropped ?? '—' }} 条</small>
+              <strong>{{ queue.queued === null ? '未知' : queue.queued + ' 条' }}</strong>
+              <small>{{ queueBytes }} · 内存队列 {{ countText(queue.memoryQueued) }} / {{ countText(queue.memoryCapacity) }} · 队列满丢弃 {{ countText(queue.dropped) }} 条</small>
             </div>
             <router-link class="overview-stat" to="/settings/status">
               <span>采集器状态</span>
               <strong>{{ collectorText }}</strong>
-              <small>查看运行状态、补传队列与日志</small>
+              <small>采集服务状态，不代表所有连接正常；查看运行状态</small>
             </router-link>
             <div class="overview-stat overview-stat-readout">
               <span>待处理连接</span>
-              <strong>{{ attention.loaded ? attention.total : '—' }}</strong>
-              <small>异常或状态未知的连接，正常 {{ metrics.connected ?? '—' }} 个</small>
+              <strong>{{ countText(attention.total) }}</strong>
+              <small>{{ attention.partial ? '仅统计已扫描连接 · ' : '' }}含连接中、重连中、异常和状态未知</small>
             </div>
           </div>
         </section>
         <section class="panel">
           <div class="panel-head">
             <div>
-              <h2>连接异常与状态未知</h2>
+              <h2>连接异常与状态待核对</h2>
               <p class="sub">
-                正常连接 {{ metrics.connected ?? '—' }} 个；待处理 {{ attention.loaded ? attention.total : '—' }} 个。
+                正常连接 {{ countText(metrics.connected) }} 个；待处理 {{ countText(attention.total) }} 个。
+                <template v-if="attention.partial">仅统计已扫描连接。</template>
                 <template v-if="attention.truncated">仅显示前 {{ attention.items.length }} 条，可从上方「采集连接」查看完整列表。</template>
               </p>
             </div>
           </div>
         <div v-if="!attention.items.length" class="empty-state">
           <DataAnalysis class="empty-symbol" aria-hidden="true" />
-          <p v-if="!attention.loaded">{{ state.loading ? '正在读取连接…' : '连接状态尚未加载。' }}</p>
-          <p v-else-if="state.error">连接状态读取失败，请重试。</p>
-          <p v-else>当前没有异常或状态未知的连接。</p>
+          <p v-if="state.error && !data">连接状态读取失败，请重试。</p>
+          <p v-else-if="!attention.loaded">{{ state.loading ? '正在读取连接…' : '连接待处理统计不可用。' }}</p>
+          <p v-else-if="attention.partial">已扫描的连接中没有待处理项；全量状态未知。</p>
+          <p v-else>当前没有待处理连接。</p>
         </div>
-        <div v-else class="table-wrap">
+        <div v-else class="table-wrap" role="region" aria-label="待处理连接列表" tabindex="0">
           <table>
-            <thead><tr><th>连接</th><th>协议</th><th>状态</th><th>说明</th><th>操作</th></tr></thead>
+            <thead><tr><th scope="col">连接</th><th scope="col">协议</th><th scope="col">状态</th><th scope="col">说明</th><th scope="col">操作</th></tr></thead>
             <tbody>
               <tr v-for="item in attention.items" :key="item.id">
                 <td>{{ item.name }}</td>
@@ -182,5 +192,13 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.overview-page,.overview-main,.overview-side { min-inline-size: 0; }
+.overview-warnings { margin: 0; padding-inline-start: 1.3em; }
+.overview-time,.overview-resources strong { font-variant-numeric: tabular-nums; }
+.overview-layout .overview-stat { align-content:start; min-inline-size:0; min-block-size:104px; grid-template-columns:minmax(0,1fr); gap:4px; }
+.overview-layout .overview-stat strong { font-size:clamp(19px,2vw,28px); overflow-wrap:anywhere; white-space:normal; }
+.overview-layout .overview-stat .overview-kpi-status { justify-self:start; font-size:13px; color:var(--status-ink); }
+.overview-layout .overview-stat small { color:var(--c-text-2); }
 .overview-layout .overview-stat-readout:hover { background: var(--c-panel); border-color: var(--c-line-light); }
+@media (prefers-reduced-motion: reduce) { .overview-stat { transition:none; } }
 </style>

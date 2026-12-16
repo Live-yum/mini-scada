@@ -48,6 +48,7 @@ const eventKind = ref<Kind | ''>('')
 const activationID = ref('')
 const activationTime = ref('')
 const activePanel = ref<HTMLElement>()
+const activeOverview = ref<InstanceType<typeof ActiveAlarmsOverview>>()
 const eventPanel = ref<HTMLElement>()
 const recovered = computed(() => new Set(events.value.filter(e => e.kind === 'recovered').map(e => e.activationSequence)))
 const activation = computed(() => events.value.find(e => e.kind === 'activated' && (activationID.value ? e.sequence===activationID.value : e.occurredAt === activationTime.value))?.sequence)
@@ -211,7 +212,9 @@ async function ack(item: AlarmEvent) {
   error.value = ''
   try {
     const result = await request<{ event: AlarmEvent; created: boolean }>(path(r.id) + '/activations/' + encodeURIComponent(item.sequence) + '/ack', 'POST')
-    if (!mounted || selected.value?.id !== r.id) return
+    if (!mounted) return
+    activeOverview.value?.refreshIfOpen()
+    if (selected.value?.id !== r.id) return
     if (!events.value.some(e => e.sequence === result.event.sequence)) events.value = [...events.value, result.event].sort(bySequence)
     status.value = '报警已确认，不改变报警条件'
   } catch (e) { if (mounted && selected.value?.id === r.id) error.value = errorMessage(e) }
@@ -227,7 +230,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
     <header><h2>报警管理</h2><button class="primary" type="button" :disabled="writing" @click="editing = !editing">{{ editing ? '收起' : '新建规则' }}</button></header>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="status" role="status">{{ status }}</p>
-    <div ref="activePanel"><ActiveAlarmsOverview @inspect="inspectActive"/></div>
+    <div ref="activePanel"><ActiveAlarmsOverview ref="activeOverview" @inspect="inspectActive"/></div>
     <section v-if="editing" class="panel" aria-label="新建规则">
       <form class="controls" @submit.prevent="loadPoints()">
         <label>搜索点位 <input v-model="search" maxlength="60" /></label>
@@ -256,7 +259,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
     <div class="panel alarm-workbench">
       <div class="alarm-grid">
         <section class="rule-box" aria-label="报警规则" :aria-busy="loadingRules">
-          <header class="rule-head"><h3>规则</h3><span v-if="rules.length" class="sub">已加载 {{ rules.length }} 条</span></header>
+          <header class="rule-head"><h3>规则</h3><span v-if="rules.length" class="sub scope-count">已加载 {{ rules.length }} 条规则<template v-if="nextRule">，仍可加载更多</template></span></header>
           <div v-if="ruleRead" class="alert error workbench-read-error" role="alert">
             <span>{{ ruleRead.message }}</span><button type="button" class="text-button" @click="loadRules(ruleRead.append)">重试规则</button>
           </div>
@@ -267,7 +270,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
                 <strong class="rule-title">{{ pointDetails.get(rule.pointId)?.code || rule.pointId.slice(0, 8) }}</strong>
                 <span v-if="pointDetails.get(rule.pointId)?.name" class="rule-name">{{ pointDetails.get(rule.pointId)?.name }}</span>
                 <span class="rule-meta">
-                  <span>{{ rowText(rule) }}</span><span class="severity-tag" :data-severity="rule.severity">{{alarmSeverityLabel(rule.severity)}}</span><span v-if="rule.pointArchived">已归档</span><span v-else-if="!rule.enabled">已停用</span>
+                  <span>{{ rowText(rule) }}</span><span class="workbench-status severity-tag" :data-severity="rule.severity" :data-tone="rule.severity==='critical'?'invalid':rule.severity==='warning'?'warning':'info'">{{alarmSeverityLabel(rule.severity)}}</span><span v-if="rule.pointArchived">已归档</span><span v-else-if="!rule.enabled">已停用</span>
                 </span>
               </button>
             </li>
@@ -275,7 +278,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
           <button v-if="nextRule" class="outline load-more" type="button" :disabled="loadingRules" @click="loadRules(true)">更多规则</button>
         </section>
         <section class="events-box" aria-label="报警事件" :aria-busy="loadingEvents">
-          <header ref="eventPanel"><h3>事件 <span v-if="selected" class="severity-tag" :data-severity="selected.severity">{{alarmSeverityLabel(selected.severity)}}</span></h3><button v-if="selected" class="outline" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id)">刷新</button></header>
+          <header ref="eventPanel"><h3>事件 <span v-if="selected" class="workbench-status severity-tag" :data-severity="selected.severity" :data-tone="selected.severity==='critical'?'invalid':selected.severity==='warning'?'warning':'info'">{{alarmSeverityLabel(selected.severity)}}</span></h3><button v-if="selected" class="outline" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id)">刷新</button></header>
           <p v-if="selected" class="event-selection sub">
             <strong>{{ selectedPoint?.code || selected.pointId.slice(0,8) }}</strong><template v-if="selectedPoint?.name"> · {{ selectedPoint.name }}</template> · {{ rowText(selected) }}
           </p>
@@ -287,7 +290,8 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
           </div>
           <AlarmPointContext v-if="selected" :key="selected.id" :point-id="selected.pointId" :archived="selected.pointArchived" />
           <div v-if="selected" class="controls">
-            <select v-model="eventKind" aria-label="历史状态"><option value="">全部状态</option><option v-for="(label,key) in states" :key="key" :value="key">{{label}}</option></select>
+            <select v-model="eventKind" aria-label="历史状态" aria-describedby="event-filter-scope"><option value="">全部状态</option><option v-for="(label,key) in states" :key="key" :value="key">{{label}}</option></select>
+            <small id="event-filter-scope" class="sub scope-count">仅筛选已加载事件<template v-if="events.length"> · 显示 {{shownEvents.length}} / 已加载 {{events.length}} 条</template></small>
             <template v-if="activationTime">
               <span>{{ activation ? '关联触发 #'+activation : '尚未加载对应触发记录' }}</span>
               <button class="outline" type="button" @click="select(selected)">全部事件</button>
@@ -302,13 +306,13 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
             <strong>请选择规则</strong>
             <p class="sub">可在规则列表中选择，或从当前报警打开关联事件。</p>
           </div>
-          <p v-else-if="!shownEvents.length && !eventRead" class="event-empty sub" role="status">{{loadingEvents?'正在读取事件…':'暂无事件（当前已加载范围）'}}</p>
+          <p v-else-if="!shownEvents.length && !eventRead" class="event-empty sub" role="status">{{loadingEvents?'正在读取事件…':events.length?'当前筛选在已加载事件中无匹配':'暂无事件（当前已加载范围）'}}</p>
           <div v-else-if="shownEvents.length" class="event-table-scroll" role="region" aria-label="事件历史表格" tabindex="0">
             <table class="data-table" aria-label="事件历史">
               <thead><tr><th scope="col">序号</th><th scope="col">状态</th><th scope="col">时间</th><th scope="col">关联激活</th><th scope="col">操作</th></tr></thead>
               <tbody>
                 <tr v-for="item in shownEvents" :key="item.sequence">
-                  <td>{{ item.sequence }}</td><td>{{ states[item.kind] }}<span v-if="item.kind==='activated' && recovered.has(item.sequence)"> · 已恢复</span></td><td><time :datetime="item.occurredAt" :title="item.occurredAt">{{ eventDate(item.occurredAt) }}</time></td><td>{{ item.activationSequence || '—' }}</td>
+                  <td>{{ item.sequence }}</td><td><span class="workbench-status" :data-tone="item.kind==='activated'?'warning':item.kind==='recovered'?'normal':'info'">{{ states[item.kind] }}</span><span v-if="item.kind==='activated' && recovered.has(item.sequence)"> · 已恢复</span></td><td><time :datetime="item.occurredAt" :title="item.occurredAt">{{ eventDate(item.occurredAt) }}</time></td><td>{{ item.activationSequence || '—' }}</td>
                   <td><button v-if="item.kind === 'activated' && !acknowledged.has(item.sequence)" class="text-button" type="button" :disabled="!!acking || loadingEvents" @click="ack(item)">确认 #{{ item.sequence }}</button><span v-else-if="item.kind === 'activated'">已确认</span><span v-else>{{ item.actor || '—' }}</span></td>
                 </tr>
               </tbody>
@@ -324,9 +328,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
 <style scoped>
 .workbench-read-error{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin:0 0 10px;overflow-wrap:anywhere}
 .rule-configuration{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:7px 9px;border-radius:var(--radius);background:var(--c-panel-2)}
-.severity-tag{font-size:11px;padding:1px 5px;border:1px solid var(--c-line);border-radius:var(--radius);color:var(--c-text-2);background:var(--c-panel-2)}
-.severity-tag[data-severity="warning"]{color:var(--status-warning-ink,var(--c-warn));background:var(--status-warning-surface,var(--c-warn-soft))}
-.severity-tag[data-severity="critical"]{color:var(--status-invalid-ink,var(--c-bad));background:var(--status-invalid-surface,var(--c-bad-soft))}
+.scope-count{font-variant-numeric:tabular-nums}
 .alarm-page { display: grid; gap: 12px; min-width: 0; }
 header, .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 header { justify-content: space-between; }
@@ -342,7 +344,7 @@ h2, h3, p { margin: 0; }
 .rule-option { display:grid; width:100%; gap:2px; text-align:left; padding:7px 9px; border:1px solid transparent; background:var(--c-panel); border-radius:var(--radius); color:var(--c-text); font-size:12px; line-height:1.45; }
 .rule-option:hover { border-color:var(--c-line-strong); }
 .rule-option[aria-pressed="true"] { border-color:var(--c-primary); background:var(--c-primary-soft); }
-.rule-option:focus-visible,.event-table-scroll:focus-visible { outline:2px solid var(--c-primary); outline-offset:-2px; }
+.rule-option:focus-visible,.event-table-scroll:focus-visible { outline:2px solid var(--c-text); outline-offset:-2px; }
 .rule-title,.rule-name,.event-selection { overflow-wrap:anywhere; }
 .rule-name,.rule-meta { color:var(--c-text-2); }
 .rule-meta { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; margin-top:3px; }

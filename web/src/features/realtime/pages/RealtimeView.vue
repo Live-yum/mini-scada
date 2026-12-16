@@ -25,6 +25,7 @@ const historyRange = ref({start: 0, end: 0})
 const rangeError = ref('')
 const chartPercent = ref(52.3)
 const pointType = ref('')
+const pointView = ref<'table' | 'cards'>('table')
 const types: Record<string, string> = { bool: '布尔值', int32: '整数', int64: '长整数', float32: '单精度', float64: '双精度', text: '文本' }
 const devices = ref<DeviceLabel[]>([])
 const device = ref<string | null>(null) // null = 全部；空串为服务端精确匹配“未设置标签”。
@@ -62,6 +63,11 @@ const connectionNames = computed(() => {
 })
 
 function connName(id: string) { return connectionNames.value[id] || '未知连接' }
+function currentValue(point: Point) {
+  const value = samples.value[point.id]?.value
+  return value == null ? '—' : String(value) + (point.unit ? ' ' + point.unit : '')
+}
+
 // 接收/最后有效时间是 UTC 瞬间；按系统配置时区显示。
 function formatTime(t?: string) {
   if (!t) return '—'
@@ -402,7 +408,7 @@ onUnmounted(() => {
           <strong class="monitor-title">{{ trendPoint ? [trendPoint.code,trendPoint.name,trendPoint.unit].filter(Boolean).join(' · ') : '测点列表' }}</strong>
           <button v-if="paused" type="button" class="primary" @click="togglePause">{{ frozenAt }} 冻结 · 恢复实时</button>
           <div class="page-head-actions">
-            <span class="sub monitor-update">上次更新 {{ lastUpdate || '—' }}</span>
+            <span class="sub monitor-update" title="页面显示更新时刻，不是设备源时间">上次更新 {{ lastUpdate || '—' }}</span>
             <span class="workbench-status" :data-tone="paused ? 'unavailable' : streamState === 'live' ? 'normal' : streamState === 'polling' ? 'warning' : streamState === 'connecting' ? 'info' : 'unavailable'" role="status">
               {{ streamState === 'live' ? '推送中' : streamState === 'polling' ? '轮询回退' : streamState === 'connecting' ? '连接中' : streamState === 'idle' ? '暂无订阅' : '离线' }}{{ paused ? ' · 已暂停' : '' }}
             </span>
@@ -454,17 +460,21 @@ onUnmounted(() => {
           <button type="submit" class="iot-icon" title="搜索测点" aria-label="搜索测点" :disabled="searchBusy"><Search/></button>
         </form>
         <button class="iot-icon refresh-list" title="刷新测点列表" :disabled="listLoading" @click="refresh"><RefreshRight/><span class="visually-hidden">刷新</span></button>
+        <div class="iot-segment point-view" role="group" aria-label="测点列表视图">
+          <button type="button" :aria-pressed="pointView === 'table'" @click="pointView = 'table'">表格</button>
+          <button type="button" :aria-pressed="pointView === 'cards'" @click="pointView = 'cards'">卡片</button>
+        </div>
       </div>
-      <div class="table-wrap">
+      <div v-if="pointView === 'table'" class="table-wrap">
         <table>
-          <thead><tr><th>设备</th><th>可选测点</th><th>测点类型</th><th>更新时间</th><th>实时值</th><th>质量</th><th>最后有效时间</th><th>来源连接</th><th scope="col">操作</th></tr></thead>
+          <thead><tr><th>设备</th><th>可选测点</th><th>测点类型</th><th>样本接收时间</th><th>实时值</th><th>质量</th><th>最后有效时间</th><th>来源连接</th><th scope="col">操作</th></tr></thead>
           <tbody>
             <tr v-for="p in points"  :key="p.id" @click="trendPoint = p" :class="{'trend-selected': trendPoint?.id === p.id}">
               <td :title="p.deviceLabel">{{ p.deviceLabel || '—' }}</td>
               <td :title="p.name + ' · ' + p.code">{{ p.code }} <span v-if="p.name !== p.code" class="sub">{{p.name}}</span></td>
               <td>{{ types[p.type] || p.type }}</td>
               <td>{{ formatTime(samples[p.id]?.receivedTime) }}</td>
-              <td>{{ samples[p.id]?.value != null ? samples[p.id].value + ' ' + p.unit : '—' }}</td>
+              <td>{{ currentValue(p) }}</td>
               <td><QualityBadge :quality="samples[p.id]?.quality" :simulated="samples[p.id]?.source === 'simulator'"/></td>
               <td>{{ formatTime(samples[p.id]?.lastGoodTime) }}</td>
               <td>{{ connName(p.connectionId) }}</td>
@@ -473,6 +483,27 @@ onUnmounted(() => {
             <tr v-if="!points.length"><td colspan="9" class="empty">{{ listLoading ? '正在读取…' : listFailed ? '读取失败' : '暂无测点' }}</td></tr>
           </tbody>
         </table>
+      </div>
+      <div v-else class="monitor-card-view" :aria-busy="listLoading">
+        <p class="sub">仅显示当前页的 {{points.length}} 个测点。</p>
+        <ul v-if="points.length" class="monitor-point-cards" aria-label="当前页测点卡片">
+          <li v-for="p in points" :key="p.id" :class="{'trend-selected':trendPoint?.id === p.id}">
+            <div class="monitor-point-title">
+              <strong>{{p.code}}</strong><span v-if="p.name && p.name !== p.code">{{p.name}}</span>
+            </div>
+            <dl>
+              <div><dt>当前值</dt><dd class="mono">{{currentValue(p)}}</dd></div>
+              <div><dt>质量</dt><dd><QualityBadge :quality="samples[p.id]?.quality" :simulated="samples[p.id]?.source === 'simulator'"/></dd></div>
+              <div><dt>设备</dt><dd>{{p.deviceLabel || '—'}}</dd></div>
+              <div><dt>测点类型</dt><dd>{{types[p.type] || p.type}}</dd></div>
+              <div><dt>样本接收时间</dt><dd class="mono">{{formatTime(samples[p.id]?.receivedTime)}}</dd></div>
+              <div><dt>最后有效时间</dt><dd class="mono">{{formatTime(samples[p.id]?.lastGoodTime)}}</dd></div>
+              <div><dt>来源连接</dt><dd>{{connName(p.connectionId)}}</dd></div>
+            </dl>
+            <button type="button" class="outline" :aria-pressed="trendPoint?.id === p.id" :aria-label="p.code + ' 趋势'" @click="toggleTrend(p)">趋势图</button>
+          </li>
+        </ul>
+        <p v-else class="empty">{{listLoading ? '正在读取…' : listFailed ? '读取失败' : '暂无测点'}}</p>
       </div>
       <nav class="monitor-pager" aria-label="测点分页">
         <ElConfigProvider :locale="zhCn"><ElPagination :current-page="page" :page-size="pageSize" :page-sizes="[10,20,50,100]" :total="total" :disabled="listLoading" background layout="total, sizes, prev, pager, next, jumper" @update:current-page="changePage" @update:page-size="changePage(1,$event)" /></ElConfigProvider>
@@ -542,6 +573,21 @@ onUnmounted(() => {
 .monitor-table :is(th,td):last-child:not(.empty) { position: sticky; right: 0; min-width: 80px; text-align: center; background: var(--c-panel); box-shadow: -5px 0 8px -6px #0003; padding-block: 2px; }
 .monitor-table th:last-child { z-index: 2; }
 .monitor-table .empty { position: sticky; left: 0; }
+
+.point-view { flex:none; }
+.point-view button { min-height:32px; padding-inline:9px; }
+.monitor-card-view { min-height:0; min-width:0; flex:1; overflow:auto; padding:8px 10px; }
+.monitor-card-view > p { margin:0 0 8px; }
+.monitor-point-cards { margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:8px; list-style:none; }
+.monitor-point-cards > li { min-width:0; padding:10px; border:1px solid var(--c-line); border-radius:var(--radius); background:var(--c-panel); }
+.monitor-point-cards > li.trend-selected { border-color:var(--c-primary); background:var(--c-primary-soft); }
+.monitor-point-title { display:flex; flex-wrap:wrap; gap:4px 8px; overflow-wrap:anywhere; }
+.monitor-point-title span, .monitor-point-cards dt { color:var(--c-text-2); }
+.monitor-point-cards dl { margin:8px 0; display:grid; gap:3px; font-size:13px; }
+.monitor-point-cards dl div { display:grid; grid-template-columns:7em minmax(0,1fr); gap:6px; }
+.monitor-point-cards dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.monitor-point-cards .outline { min-height:36px; }
+@media(max-width:900px) { .monitor-card-view { max-height:55vh; } }
 .monitor-pager { display: flex; flex: none; padding: 8px 0 18px; overflow-x: auto; }
 .monitor-pager :deep(.el-pagination) { margin-left: auto; flex: none; }
 @media (max-width: 900px) {

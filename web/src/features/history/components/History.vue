@@ -1,22 +1,23 @@
 <script setup lang="ts">
-import {computed, ref, watch, onMounted, onUnmounted, nextTick} from 'vue'
+import {computed, ref, watch, onMounted, onUnmounted, nextTick, useId} from 'vue'
 import {onBeforeRouteLeave} from 'vue-router'
 import { ElEmpty } from 'element-plus/es/components/empty/index'
 import 'element-plus/es/components/empty/style/css'
 import * as echarts from 'echarts/core'
 import { chartPalette } from '../../../shared/presentation/chartPalette'
 import {LineChart} from 'echarts/charts'
-import {GridComponent, TooltipComponent, DataZoomComponent, LegendComponent} from 'echarts/components'
+import {AxisPointerComponent, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent} from 'echarts/components'
 import {CanvasRenderer} from 'echarts/renderers'
 import {request, download, type Point} from '../../../shared/api/client'
 import {historyQuery, historyQueryPayload, sameHistoryQuery, chartSeries, normalizeHistoryResponse, type HistoryQuery} from '../historyQuery'
 import {historyStats, historyTextEvents} from '../historyStats'
+import {crosshair, inspectionHTML, inspectionSeries} from '../historyInspection'
 import {formatAxisInZone, formatInZone, formatInputInZone, convertZoneInput, zoneLabel} from '../../../shared/time/time'
 import {configuredTimeZone} from '../../../shared/time/timeZone'
 import HistoryPointPicker from './HistoryPointPicker.vue'
 import TrendGroupList from './TrendGroupList.vue'
 
-echarts.use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent, CanvasRenderer])
+echarts.use([AxisPointerComponent, LineChart, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent, CanvasRenderer])
 type Item = {pointId: string; samples: Array<{timeMs: number; value: unknown; quality: string}>}
 type TabKey = 'chart' | 'table' | 'stats'
 type TrendGroup = {id:string;name:string;description:string;version:number;points:Point[]}
@@ -32,6 +33,19 @@ const groupDirty=computed(()=>!!group.value&&JSON.stringify(selected.value.map(p
 const mode = ref('raw'), aggregation = ref('avg'), bucketMs = ref(60000), lastQuery = ref<HistoryQuery | null>(null)
 const lastPoint = ref(''), pageNumber = ref(0), chartWarning = ref('')
 const tab = ref<TabKey>('chart')
+const tabBase = useId()
+const tabElements = ref<HTMLElement | null>(null)
+const hiddenSeries = ref(new Set<string>())
+const curveStyles = ['solid','dashed','dotted'] as const
+const selectedLegend = () => Object.fromEntries(resultPoints.value.map(p => [p.id,!hiddenSeries.value.has(p.id)]))
+function toggleSeries(pointId: string) {
+  const next = new Set(hiddenSeries.value)
+  if (next.has(pointId)) next.delete(pointId)
+  else next.add(pointId)
+  hiddenSeries.value = next
+  chart?.setOption({legend:{selected:selectedLegend()}})
+}
+
 const chartElement = ref<HTMLElement | null>(null)
 const tabs: Array<{key: TabKey; label: string}> = [
   {key: 'chart', label: '趋势曲线'},
@@ -99,11 +113,26 @@ watch(configuredTimeZone, (next, previous) => {
   if (!next || next === previous) return
   try { start.value = convertZoneInput(start.value, previous || next, next) } catch { /* 保留原输入 */ }
   try { end.value = convertZoneInput(end.value, previous || next, next) } catch { /* 保留原输入 */ }
-  if (tab.value === 'chart') nextTick(renderChart)
+  chart?.setOption({
+    xAxis:{axisLabel:{formatter:chartAxisLabel}},
+    dataZoom:{id:'history-slider',labelFormatter:chartAxisLabel},
+  })
 })
 function selectTab(next: TabKey) {
   tab.value = next
-  if (next === 'chart') nextTick(() => { renderChart(); chart?.resize() })
+  if (next === 'chart') nextTick(() => {
+    if (!chart) renderChart()
+    chart?.resize()
+  })
+}
+function tabKey(event: KeyboardEvent, index: number) {
+  const target = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+    event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length :
+    event.key === 'ArrowRight' ? (index + 1) % tabs.length : -1
+  if (target < 0) return
+  event.preventDefault()
+  selectTab(tabs[target].key)
+  tabElements.value?.querySelectorAll('button')[target]?.focus()
 }
 function onSelect(points: Point[]) { if (busy.value||groupBusy.value) return; selected.value = points }
 function clearResult(){items.value=[];resultPoints.value=[];cursor.value='';lastQuery.value=null;lastPoint.value='';pageNumber.value=0;error.value='';chartWarning.value=''}
@@ -149,53 +178,46 @@ function currentQuery() {
 }
 // ECharts 默认按浏览器本地时区格式化时间轴/提示；这里显式用配置时区格式化。
 function chartAxisLabel(value: unknown) { return formatAxisInZone(value as number, configuredTimeZone.value) }
-function escapeTooltip(value:unknown){return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!))}
-function chartTooltip(params: unknown) {
-  const list = Array.isArray(params) ? params : []
-  if (!list.length) return ''
-  const first = list[0] as {axisValue?: number | string | Date; value?: [number, number | null]}
-  const headerTime = first?.value?.[0] ?? first?.axisValue
-  const header = formatTime(Number(headerTime))
-  const lines = list.map(entry => {
-    const item = entry as {marker?: string; seriesName?: string; value?: [number, number | null]}
-    const value = item?.value?.[1]
-    return `${item?.marker ?? ''}${escapeTooltip(item?.seriesName ?? '')}：${value === null || value === undefined ? '—' : escapeTooltip(value)}`
-  })
-  return [header, ...lines].join('<br/>')
-}
 function renderChart() {
   if (!chartElement.value) return
   if (!chart) chart = echarts.init(chartElement.value)
   const queryMode = lastQuery.value?.mode || 'raw', bucket = lastQuery.value?.bucketMs || 0, agg = lastQuery.value?.aggregation || ''
   let precisionLost = false
-  const series = resultPoints.value.map(p => {
+  const inspected = new Map<string, ReturnType<typeof inspectionSeries>>()
+  const series = resultPoints.value.map((p, index) => {
     const item = items.value.find(x => x.pointId === p.id)
-    const s = chartSeries(item ? item.samples : [], queryMode, bucket, p.type, agg)
+    const rows = item?.samples ?? []
+    inspected.set(p.id,inspectionSeries(p.code,p.unit,rows))
+    const s = chartSeries(rows, queryMode, bucket, p.type, agg)
     precisionLost ||= s.precisionLost
-    return {name: p.code, type: 'line', step: p.type === 'bool' ? 'end' : false, showSymbol: false, connectNulls: false, data: s.data}
+    return {id:p.id, name:p.id, type:'line', lineStyle:{type:curveStyles[index % curveStyles.length]}, step:p.type === 'bool' ? 'end' : false, showSymbol:false, connectNulls:false, data:s.data}
   })
   chartWarning.value = precisionLost ? '部分整数超过图表安全精度，已留空；请以数据表为准。' : ''
   const palette = chartPalette.value
   chart.setOption({
     color: palette.colors,
-    legend: {...palette.legend, top: 0, type: 'scroll'},
-    tooltip: {...palette.tooltip, trigger: 'axis', formatter: chartTooltip},
-    grid: {left: 55, right: 25, top: 35, bottom: 65},
+    legend: {...palette.legend, show:false, selected:selectedLegend()},
+    tooltip: {
+      ...palette.tooltip, trigger:'axis', renderMode:'html',
+      axisPointer:crosshair(palette.tooltip.textStyle.color,palette.tooltip.backgroundColor,palette.tooltip.textStyle.color),
+      formatter: (raw:unknown) => inspectionHTML(raw,inspected,formatTime,quality=>qualityText[quality] || qualityText.unknown),
+    },
+    grid: {left:55,right:25,top:18,bottom:65},
     xAxis: {...palette.axis, type: 'time', axisLabel: {...palette.axis.axisLabel, formatter: chartAxisLabel, hideOverlap: true}},
     yAxis: {...palette.axis, type: 'value', scale: true},
-    dataZoom: [{type: 'inside'}, {...palette.slider, type: 'slider', labelFormatter: chartAxisLabel}],
+    dataZoom: [{type: 'inside'}, {...palette.slider, id:'history-slider', type:'slider', labelFormatter:chartAxisLabel}],
     series,
   }, true)
 }
 // Merge only visual properties: no data rebuild, query, legend or zoom reset.
 watch(chartPalette, palette => {
   chart?.setOption({
-    color: palette.colors, legend: palette.legend, tooltip: palette.tooltip,
-    xAxis: palette.axis, yAxis: palette.axis, dataZoom: [{type: 'inside'}, {...palette.slider, type: 'slider'}],
+    color: palette.colors, legend: palette.legend,
+    tooltip:{...palette.tooltip,axisPointer:crosshair(palette.tooltip.textStyle.color,palette.tooltip.backgroundColor,palette.tooltip.textStyle.color)},
+    xAxis: palette.axis, yAxis: palette.axis, dataZoom: [{type: 'inside'}, {...palette.slider, id:'history-slider', type:'slider'}],
   })
 })
 watch(items, () => nextTick(renderChart))
-watch(tab, value => { if (value === 'chart') nextTick(() => chart?.resize()) })
 onMounted(() => {
   if(typeof window!=='undefined')window.addEventListener('beforeunload',warnBeforeUnload)
   if (chartElement.value && typeof ResizeObserver !== 'undefined') {
@@ -336,18 +358,26 @@ async function exportCSV() {
       </section>
 
       <section class="panel history-result">
-        <div class="tabs" role="tablist" aria-label="历史结果视图">
-          <button v-for="item in tabs" :key="item.key" type="button" role="tab" :aria-selected="tab === item.key" :class="{active: tab === item.key}" @click="selectTab(item.key)">{{ item.label }}</button>
+        <div ref="tabElements" class="tabs" role="tablist" aria-label="历史结果视图">
+          <button v-for="(item,index) in tabs" :id="tabBase+'-tab-'+item.key" :key="item.key" type="button" role="tab"
+            :aria-controls="tabBase+'-panel-'+item.key" :aria-selected="tab === item.key" :tabindex="tab === item.key ? 0 : -1"
+            :class="{active: tab === item.key}" @click="selectTab(item.key)" @keydown="tabKey($event,index)">{{ item.label }}</button>
         </div>
 
         <div class="history-content">
-          <div class="history-pane" :class="{hidden: tab !== 'chart'}">
+          <div class="history-pane" :class="{hidden: tab !== 'chart'}" role="tabpanel" :aria-labelledby="tabBase+'-tab-chart'" :id="tabBase+'-panel-chart'" tabindex="0">
             <p v-if="hasResult" class="sub">坏质量及无法安全表示的数值显示为断点；文本请查看数据表。</p>
             <p v-if="chartWarning" class="alert warning">{{ chartWarning }}</p>
+            <div v-if="hasResult && resultPoints.length" class="history-legend" role="group" aria-label="显示趋势曲线">
+              <button v-for="(p,index) in resultPoints" :key="p.id" type="button" class="outline" :aria-pressed="!hiddenSeries.has(p.id)"
+                :aria-label="p.code+' 趋势曲线'" @click="toggleSeries(p.id)">
+                <span class="legend-line" :style="{borderTopStyle:curveStyles[index % curveStyles.length],borderTopColor:chartPalette.colors[index % chartPalette.colors.length]}" aria-hidden="true"></span>{{p.code}}
+              </button>
+            </div>
             <div ref="chartElement" class="chart-box" aria-label="历史趋势"></div>
           </div>
 
-          <div class="history-pane" :class="{hidden: tab !== 'table'}">
+          <div class="history-pane" :class="{hidden: tab !== 'table'}" role="tabpanel" :aria-labelledby="tabBase+'-tab-table'" :id="tabBase+'-panel-table'" tabindex="0">
             <div class="table-wrap history-table">
               <table>
                 <thead><tr><th>时间（{{ zoneText }}）</th><th>测点</th><th>值</th><th>质量</th></tr></thead>
@@ -365,7 +395,7 @@ async function exportCSV() {
             <p class="sub">文本、布尔、坏质量与 int64 值按服务端原样显示，未做二次舍入。</p>
           </div>
 
-          <div class="history-pane stats-pane" :class="{hidden: tab !== 'stats'}">
+          <div class="history-pane stats-pane" :class="{hidden: tab !== 'stats'}" role="tabpanel" :aria-labelledby="tabBase+'-tab-stats'" :id="tabBase+'-panel-stats'" tabindex="0">
             <p class="sub">仅统计当前页实际返回、质量良好且类型正确的原始样本；缺测、其他质量、无法安全表示的整数均不计入。翻页后统计随页面变化，不代表整个查询区间。数值按服务端返回原样显示，不做二次舍入；小数位取决于源精度与浏览器显示。</p>
             <p v-if="!hasResult" class="sub">请先查询。</p>
             <p v-else-if="lastQuery?.mode !== 'raw'" class="sub">聚合结果不再二次统计，以免对不同样本数量的时间桶错误加权。请切换原始值查询。</p>
@@ -426,6 +456,10 @@ async function exportCSV() {
 .history-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .history-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .history-pane.hidden { display: none; }
+.history-legend { display:flex; gap:4px; flex-wrap:wrap; max-height:100px; overflow:auto; }
+.history-legend button { min-height:30px; display:inline-flex; align-items:center; gap:5px; color:var(--c-text); }
+.history-legend button[aria-pressed=false] { color:var(--c-muted); text-decoration:line-through; }
+.legend-line { width:18px; border-top-width:2px; flex:none; }
 .chart-box { flex: 1; min-height: 260px; width: 100%; }
 .history-table { flex: 1; min-height: 0; overflow: auto; }
 .stats-pane { overflow: auto; }

@@ -321,7 +321,7 @@ test('自动保存延迟写草稿，高级 JSON 按需生成，冲突不会覆�
   await field.fill('30');await field.blur()
   await expect(page.getByRole('alert').filter({hasText:'草稿版本已变化'})).toBeVisible({timeout:12_000})
   await expect(field).toHaveValue('30')
-  await expect(toolbar.locator('.editor-state')).toHaveText('未保存')
+  await expect(toolbar.locator('.editor-state')).toHaveText('未保存 · 版本已变化')
   await expect(button('保存草稿')).toBeDisabled()
   expect((await api(path+'/draft')).scene.objects[0].style.fontSize).toBe(31)
   expect(puts).toBe(2)

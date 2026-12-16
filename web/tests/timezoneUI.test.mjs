@@ -15,7 +15,7 @@ const point={id:'a'.repeat(32),code:'T1',name:'温度',type:'float64',unit:'℃'
 const fake={
  'echarts/core':`export function use(){} export function init(){return {setOption(option){globalThis.__chartOption=option},resize(){},dispose(){}}}`,
  'echarts/charts':'export const LineChart={}',
- 'echarts/components':'export const GridComponent={},TooltipComponent={},DataZoomComponent={},LegendComponent={}',
+ 'echarts/components':'export const GridComponent={},TooltipComponent={},DataZoomComponent={},LegendComponent={},AxisPointerComponent={}',
  'echarts/renderers':'export const CanvasRenderer={}',
  api:'export function request(...args){return globalThis.__historyQueryRequest(...args)} export function download(){throw Error("unexpected download")}',
  picker:`import {h} from 'vue';export default {props:['modelValue','disabled'],emits:['update:modelValue'],render(){return h('button',{type:'button',onClick:()=>this.$emit('update:modelValue',[globalThis.__historySelectedPoint||{id:'a'.repeat(32),code:'T1',name:'温度',type:'float64',unit:'℃',archived:true}])},'选择测点')}}`,
@@ -89,12 +89,13 @@ test('历史页按系统配置时区解析输入、显示时间与图表坐标',
     const axisValue=Date.UTC(2026,11,10,0,30)
     assert.equal(option.xAxis.axisLabel.formatter(axisValue),'12/10 08:30')
     assert.equal(option.dataZoom[1].labelFormatter(axisValue),'12/10 08:30')
-    const tooltip=option.tooltip.formatter([{axisValue,marker:'●',seriesName:'T1',value:[axisValue,42]}])
+    assert.equal(option.tooltip.axisPointer.type,'cross')
+    const tooltip=option.tooltip.formatter([{axisValue:axisValue-60000,seriesId:point.id,value:[axisValue,42]}])
     assert.match(tooltip,/2026年12月10日 08:30:00/)
-    assert.match(tooltip,/T1：42/)
-    const hostile=option.tooltip.formatter([{axisValue,seriesName:'<img src=x onerror=alert(1)>',value:[axisValue,42]}])
-    assert.doesNotMatch(hostile,/<img/)
-    assert.match(hostile,/&lt;img/)
+    assert.match(tooltip,/<strong>T1<\/strong>.*42 ℃.*良好/)
+    // User-facing metadata comes only from the known series and its stored sample.
+    const unrelated = option.tooltip.formatter([{axisValue,seriesName:'<img src=x onerror=alert(1)>',value:[axisValue,42]}])
+    assert.equal(unrelated,'')
   }finally{app.unmount();delete globalThis.__historyQueryRequest;globalThis.document=savedDocument}
 })
 
