@@ -17,7 +17,7 @@ const renderer=createRenderer({createElement:type=>new Node(type),createText(tex
 const settle=async()=>{for(let i=0;i<10;i++){await Promise.resolve();await nextTick()}}
 const nodes=(n,p)=>[n,...n.children.flatMap(c=>nodes(c,p))].filter(p)
 const text=n=>[n.text,...n.children.map(text)].join(' ')
-const button=(root,label)=>nodes(root,n=>n.type==='button'&&text(n).trim()===label)[0]
+const button=(root,label)=>nodes(root,n=>n.type==='button'&&(n.props['aria-label']===label||text(n).trim()===label))[0]
 const click=(root,label)=>{const b=button(root,label);assert.ok(b,`button ${label}`);b.props.onClick()}
 const input=(root,value)=>{const el=nodes(root,n=>n.type==='input')[0];el.value=value;el.listeners.input({target:el})}
 const point=(id,code,archived=false)=>({id:id.repeat(32),code,name:`测点${code}`,type:'float64',archived})
@@ -30,8 +30,12 @@ test('searches the whole list, selects archived points, and keeps selection on p
  try{
   app.mount(host);await settle();assert.match(calls[0],/includeArchived=1/);assert.match(text(host),/CURRENT/)
   click(host,'下一页测点');await settle();assert.match(calls[1],/page=2/);assert.match(text(host),/已归档/)
-  click(host,'选择');await settle();assert.equal(selected.value[0].code,'OLD');assert.match(text(host),/已选测点：\s*OLD/)
-  input(host,'泵%_');await settle();click(host,'搜索测点');await settle();assert.match(calls[2],/q=%E6%B3%B5%25_/);assert.equal(selected.value[0].code,'OLD');assert.match(text(host),/已选测点：\s*OLD/)
+  const chosenCodes=()=>nodes(host,n=>n.type==='ul'&&n.props['aria-label']==='已选测点代码')[0]
+  click(host,'选择');await settle();assert.equal(selected.value[0].code,'OLD');assert.match(text(chosenCodes()),/OLD/)
+  input(host,'泵%_');await settle()
+  const form=nodes(host,n=>n.type==='form')[0];assert.ok(form,'native search form')
+  await form.props.onSubmit({preventDefault(){}});await settle()
+  assert.match(calls[2],/q=%E6%B3%B5%25_/);assert.equal(selected.value[0].code,'OLD');assert.match(text(chosenCodes()),/OLD/)
  }finally{app.unmount();delete globalThis.__historyPickerRequest}
 })
 

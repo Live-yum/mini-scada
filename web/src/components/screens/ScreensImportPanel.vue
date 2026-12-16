@@ -155,7 +155,7 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
     <div class="drawing-fields">
      <label>名称<input v-model.trim="screen.name" :disabled="importDisabled" required></label>
      <label>访问标识<input v-model.trim="screen.slug" :disabled="importDisabled" required pattern="[a-z0-9][a-z0-9-]*"></label>
-     <label>冲突策略（逐画面提交）<select v-model="screen.conflict" :disabled="importDisabled"><option value="fail">失败（默认）</option><option value="skip">跳过</option><option value="rename">自动改名</option><option value="overwrite">覆盖同 slug 画面草稿</option></select></label>
+     <label>冲突策略（逐画面提交）<select v-model="screen.conflict" aria-label="冲突策略（逐画面提交）" :disabled="importDisabled"><option value="fail">失败（默认）</option><option value="skip">跳过</option><option value="rename">自动改名</option><option value="overwrite">覆盖同 slug 画面草稿</option></select></label>
     </div>
     <ImportCandidates :key="flow.stage.id + screen.id + flow.stageEpoch" :batch-id="flow.stage.id" :screen-id="screen.id" :version="flow.stage.version" :selected-candidate-ids="flow.stageCandidateIds[screen.id]||[]" :candidate-total="candidateTotalOf(screen.id)" :disabled="busy||flow.stageWriteBusy||flow.stageUncertain" @busy-change="flow.onStageMappingBusy" @version-change="flow.onStageMappingVersion" @uncertain="flow.onStageMappingUncertain" @highlight="flow.onCandidateHighlight(screen.id,$event)" @candidates-page="flow.onStageCandidatePage(screen.id,$event)" @selection-change="flow.onStageCandidateSelection(screen.id,$event)"/>
     <details class="import-details"><summary>查看诊断</summary><pre class="diagnostics">{{JSON.stringify(screen.diagnostics,null,2)}}</pre></details>

@@ -276,7 +276,7 @@ test('全部连接窄栏不拆协议与状态，保留键盘详情、真实仿�
  expect((await checked).ok()).toBe(true)
  await expect(good.getByRole('button',{name:'通过',exact:true})).toBeVisible()
  await good.getByRole('button',{name:'编辑',exact:true}).press('Enter')
- const editor=page.locator('.drawer').filter({has:page.getByRole('heading',{name:'编辑连接',exact:true})})
+ const editor=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'编辑连接',exact:true})})
  await expect(editor).toBeVisible()
  await editor.getByRole('button',{name:'关闭',exact:true}).click()
  await good.getByRole('button',{name:simName,exact:true}).press('Enter')
