@@ -79,6 +79,12 @@ function backdropClick(event: MouseEvent) {
 }
 .app-modal[data-modal-variant="drawer"] { align-items: stretch; justify-content: flex-end; padding: 0; }
 .app-modal[data-modal-variant="drawer"] > :deep(.modal-card) { max-block-size: 100%; }
+/* Native fields keep an opaque keyboard ring even where the global form
+   skin uses a faint focus shadow. Element Plus fields use their own wrapper. */
+.app-modal :deep(:is(input:not([type="hidden"], .el-input__inner, .el-select__input), select, textarea):focus-visible) {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
 .app-modal:not([open]) { display: none; }
 .app-modal::backdrop { background: transparent; }
 </style>
