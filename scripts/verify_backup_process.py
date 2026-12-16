@@ -52,7 +52,11 @@ def run():
             require(kernel.AllocConsole(), "test console unavailable")
             allocated = True
     try:
-        return receipt(drill.main())
+        result = receipt(drill.main())
+        if os.name == "nt":
+            from verify_windows_native_mgp import verify_native_windows_mgp
+            result["nativeWindowsMGP"] = verify_native_windows_mgp()
+        return result
     finally:
         if allocated:
             kernel.FreeConsole()
