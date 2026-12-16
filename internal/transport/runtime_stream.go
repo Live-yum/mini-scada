@@ -147,6 +147,8 @@ func (s *server) runtimeStream(c *gin.Context) {
 		}
 	}()
 	streamID := random(16)
+	diagnostic := newPixelWireDiagnostic(c, ids, streamID, conn.PrivateUpgradeBytes())
+	defer diagnostic.flush()
 	var seq uint64
 	var watermark int64
 	previous := map[string]streamPrev{}
@@ -169,20 +171,28 @@ func (s *server) runtimeStream(c *gin.Context) {
 		}
 		return conn.SetWriteDeadline(deadline) == nil
 	}
-	send := func(message any) bool {
-		return prepareWrite() && conn.WriteJSON(message) == nil
+	write := func(message any, items []streamItem) bool {
+		if !prepareWrite() {
+			return false
+		}
+		ok := conn.WriteJSON(message) == nil
+		if diagnostic != nil {
+			diagnostic.note(message, seq, items, ok)
+		}
+		return ok
 	}
+	send := func(message any) bool { return write(message, nil) }
 	sendSamples := func(message gin.H, items []streamItem) bool {
 		if indexed != nil {
 			message["samples"] = indexed.project(items, message["op"] == "snapshot")
 			message["sampleEncoding"] = runtimeIndexedEncoding
-			return send(message)
+			return write(message, items)
 		}
 		message["samples"] = wire.project(items)
 		if wire.compact {
 			message["sampleEncoding"] = runtimeCompactEncoding
 		}
-		return send(message)
+		return write(message, items)
 	}
 	snapshot := func() bool {
 		items := s.projectStreamItems(ids, &scratch)

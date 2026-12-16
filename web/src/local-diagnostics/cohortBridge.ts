@@ -15,6 +15,7 @@ type Entry={identity:Identity;markers:Accepted[];shapes:Shape[]}
 type Mode='off'|'single'|'pixels'
 const page=typeof window==='undefined'?undefined:window as Window & {
  __scadaLocalPixelCohortInit?:Init
+ __scadaPixelWire?:{bracket:()=>void;report:()=>object}
  __scadaLocalPixelCohort?:{open:(ms:number,m:Mode)=>boolean;report:()=>object;close:()=>boolean}
 }
 const proposed=import.meta.env.VITE_SCADA_LOCAL_PIXEL_COHORT==='1'&&page?.location.protocol==='http:'&&
@@ -30,6 +31,48 @@ const now=()=>performance.timeOrigin+performance.now()
 export const bridgeIndexedRequested=()=>cfg?.encoding==='indexed-v1'
 let receivedEncoding:string|undefined
 let observeEndsMs=0
+export type WireRow={
+ socketOrdinal:number;wireOrdinal:number;opcode:1|2;callbackEpochMs:number;
+ characters:number;op:string|null;seq:number|null
+}
+const wireRows:WireRow[]=[]
+const wireStreams=new Set<string>()
+const clockRows:Array<{lowerEpochMs:number;wallEpochMs:number;upperEpochMs:number}>=[]
+let socketCount=0,wireCount=0,wireTruncated=0
+export function bridgeWireURL(input:string):string{
+ if(!cfg)return input
+ const u=new URL(input)
+ if(u.protocol!=='ws:'||u.hostname!=='127.0.0.1')throw Error('private wire opt-in refused')
+ u.searchParams.set('__pixel_diag_markers',cfg.markers.map(m=>m.pointId).join(','))
+ return u.href
+}
+export function bridgeWireOpen(){
+ if(!cfg)return 0
+ return ++socketCount
+}
+export function bridgeWireStart(s:number,raw:unknown):WireRow|undefined{
+ if(!cfg||!s)return
+ const index=++wireCount
+ if(wireRows.length===2048){wireTruncated++;return}
+ const row:WireRow={socketOrdinal:s,wireOrdinal:index,opcode:typeof raw==='string'?1:2,
+   callbackEpochMs:now(),characters:typeof raw==='string'?raw.length:0,op:null,seq:null}
+ wireRows.push(row)
+ return row
+}
+export function bridgeWireParsed(row:WireRow|undefined,data:{op?:unknown;seq?:unknown;streamId?:unknown}|null){
+ if(!row||!data)return
+ const valid=['snapshot','delta','pong','heartbeat','error','version-changed']
+ if(typeof data.op==='string')row.op=valid.includes(data.op)?data.op:'other'
+ if(typeof data.seq==='number'&&Number.isSafeInteger(data.seq))row.seq=data.seq
+ if(typeof data.streamId==='string'&&/^[0-9a-f]{32}$/.test(data.streamId))wireStreams.add(data.streamId)
+}
+if(cfg&&page)page.__scadaPixelWire={
+ bracket(){
+  const a=now(),wall=Date.now(),b=now()
+  if(clockRows.length<16)clockRows.push({lowerEpochMs:a,wallEpochMs:wall,upperEpochMs:b})
+ },
+ report(){return {rows:wireRows,clockRows,streams:[...wireStreams],socketCount,wireTruncated}},
+}
 const geometryKey=(g:Geometry)=>[g.scale,g.x,g.y,g.dpr,g.width,g.height].join("/")
 const markerPointIDs=cfg?.markers.map(marker=>marker.pointId)??[]
 const markerIndex=new Map(markerPointIDs.map((id,i)=>[id,i]))
