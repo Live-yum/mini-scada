@@ -16,7 +16,7 @@
 // 本模块不发起 HTTP：页面负责有界 HTTP 轮询兜底，只通过注入的 probe（一次有界 GET）在重试前
 // 判断套接字关闭原因（401/403 会话被撤销，409 画面被重新发布）。
 
-import {bridgeConfirm,bridgeWireURL,bridgeWireOpen,bridgeWireStart,bridgeWireParsed,type WireRow} from '../../local-diagnostics/cohortBridge'
+import {bridgeConfirm} from '../../local-diagnostics/cohortBridge'
 import { RUNTIME_COMPACT_ENCODING, RUNTIME_INDEXED_ENCODING, type RuntimeSampleEncoding } from '../../shared/realtime/realtimeQuality'
 
 export const RUNTIME_STREAM_BACKOFF_MS: readonly number[] = Object.freeze([1000, 2000, 5000, 10000, 15000])
@@ -310,8 +310,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
 
   function openSocket(): void {
     if (stopped || terminal) return
-    const baseURL=runtimeStreamURL(location,slug,version,acceptCompactSamples,acceptIndexedSamples)
-    const url=baseURL?bridgeWireURL(baseURL):baseURL
+    const url=runtimeStreamURL(location,slug,version,acceptCompactSamples,acceptIndexedSamples)
     if (!url) {
       terminal = true
       setState('degraded', { reason: '当前环境无法建立实时推送连接' })
@@ -332,7 +331,6 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
       scheduleRetry('实时推送连接创建失败')
       return
     }
-    const wireSocket=bridgeWireOpen()
     socket = ws
     lastSeq = 0
     streamId = ''
@@ -349,7 +347,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     }
     ws.onmessage = (event: { data?: unknown }) => {
       if (socket !== ws || current !== session || stopped || terminal) return
-      handleMessage(event?.data,bridgeWireStart(wireSocket,event?.data))
+      handleMessage(event?.data)
     }
     ws.onerror = () => {}
     ws.onclose = (event: { code?: unknown }) => {
@@ -431,7 +429,7 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
     bridgeConfirm(streamId,lastSeq)
   }
 
-  function handleMessage(raw: unknown,wire?:WireRow): void {
+  function handleMessage(raw: unknown): void {
     let message: StreamMessage
     try {
       message = JSON.parse(typeof raw === 'string' ? raw : String(raw)) as StreamMessage
@@ -439,7 +437,6 @@ export function createRuntimeStreamClient(options: RuntimeStreamClientOptions): 
       protocolError('实时数据格式无效')
       return
     }
-    bridgeWireParsed(wire,message)
     if (!message || typeof message !== 'object') return
     switch (message.op) {
       case 'snapshot': applySnapshot(message); return

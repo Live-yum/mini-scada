@@ -1,4 +1,4 @@
-name: Indexed delivery timing - synthetic only
+name: Budgeted native Leafer paint - synthetic only
 on:
   push:
     branches: ["verify/indexed-view-synthetic"]
@@ -8,8 +8,13 @@ permissions:
 jobs:
   visible-cohorts:
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        shapes: [50000, 100000]
+    timeout-minutes: 28
     env:
+      SHAPES: ${{ matrix.shapes }}
       GOTOOLCHAIN: local
       GOTELEMETRY: "off"
       CGO_ENABLED: "0"
@@ -44,45 +49,46 @@ jobs:
           grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
           grep -m1 'model name' /proc/cpuinfo
           printf 'visible CPUs=%s\n' "$(nproc)"
-      - name: Build pinned loopback-only timing binary and full frontend
+      - name: Build one full frontend and server for both scheduling arms
         shell: bash
         run: |
           set -euo pipefail
           (cd web; VITE_SCADA_LOCAL_PIXEL_COHORT=1 NODE_OPTIONS=--max-old-space-size=4096 npm run build:prod)
-          module_dir="$(go list -m -f '{{.Dir}}' github.com/gorilla/websocket)"
-          mkdir -m700 "$RUNNER_TEMP/private-websocket"
-          cp -r "$module_dir"/. "$RUNNER_TEMP/private-websocket/"
-          for unit in conn server; do
-            chmod u+w "$RUNNER_TEMP/private-websocket/$unit.go"
-            cp "tools/acceptance/cohort-wire/gorilla-private-$unit.go.txt" "$RUNNER_TEMP/private-websocket/$unit.go"
-          done
-          cp go.mod "$RUNNER_TEMP/strict-comp.mod"
-          cp go.sum "$RUNNER_TEMP/strict-comp.sum"
-          go mod edit -modfile="$RUNNER_TEMP/strict-comp.mod" -replace=github.com/gorilla/websocket="$RUNNER_TEMP/private-websocket"
-          GOPROXY=off GOSUMDB=off go test -p 2 -modfile="$RUNNER_TEMP/strict-comp.mod" ./internal/transport -run '^TestIndexedRuntimeDisplayKeepsOldClientAndSlowReaderSemantics$' -count=1
-          GOPROXY=off GOSUMDB=off go build -p 2 -trimpath -buildvcs=false -modfile="$RUNNER_TEMP/strict-comp.mod" -o "$RUNNER_TEMP/strict-wire-server" ./cmd/server
-      - name: Measure the one missing indexed 100000 browser window after calibration
+          GOPROXY=off GOSUMDB=off go test -p 2 ./internal/transport -run '^TestIndexedRuntimeDisplayKeepsOldClientAndSlowReaderSemantics$' -count=1
+          (cd web; npm test -- tests/runtimeIndexedSamples.test.mjs tests/realtimeQuality.test.mjs)
+          GOPROXY=off GOSUMDB=off go build -p 2 -trimpath -buildvcs=false -o "$RUNNER_TEMP/indexed-candidate-server" ./cmd/server
+          sha256sum "$RUNNER_TEMP/indexed-candidate-server" web/package-lock.json
+      - name: Compare synthetic authorized loopback views on one runner
         shell: bash
         run: |
-          set -euo pipefail
-          umask 077
-          export SCADA_VERIFICATION_BINARY="$RUNNER_TEMP/strict-wire-server" SCADA_LOCAL_PIXEL_COHORT=1 SCADA_LOCAL_COHORT_MODES=indexed-pixels
-          for size in 33 100000; do
-            probe="$(mktemp -d /dev/shm/scada-raster-XXXXXX)"
-            trap 'rm -rf -- "$probe"' EXIT
-            export SCADA_LOCAL_COHORT_SIZE="$size" SCADA_LOCAL_COHORT_OUTPUT="$probe/page"
-            export SCADA_PIXEL_WIRE_NETLOG="$probe/netlog.json" SCADA_PIXEL_WIRE_GO="$probe/go-write.json"
+          set -uo pipefail
+          export SCADA_VERIFICATION_BINARY="$RUNNER_TEMP/indexed-candidate-server" SCADA_LOCAL_PIXEL_COHORT=1
+          export SCADA_LOCAL_COHORT_SIZE="$SHAPES"
+          mkdir -m 700 "$RUNNER_TEMP/indexed-results"
+          proof="$RUNNER_TEMP/indexed-results"
+          printf 'scope: no outside service; full published view; primary window 60s, 10s observation tail; configured 250ms cadence\n'
+          fail=0
+          for round in first reversed; do
+            case "$round" in
+              first) export SCADA_LOCAL_COHORT_MODES='compact-pixels,compact-pixels-early';;
+              reversed) export SCADA_LOCAL_COHORT_MODES='compact-pixels-early,compact-pixels,compact-off-early';;
+            esac
+            export SCADA_LOCAL_COHORT_OUTPUT="$proof/$round"
             rc=0
             (
               cd web
-              timeout --signal=TERM --kill-after=15s 250s node node_modules/@playwright/test/cli.js test \
-                -c e2e/playwright.config.ts --project=chromium --workers=1 --trace=off --output="$probe/browser" \
+              timeout --signal=TERM --kill-after=15s 500s node node_modules/@playwright/test/cli.js test \
+                -c e2e/playwright.config.ts --project=chromium --workers=1 --trace=off --output="$proof/browser" \
                 e2e/specs/runtime-pixel-cohort.local.spec.ts
-            ) >"$probe/browser.log" 2>&1 || rc=$?
-            printf 'strict-size=%s browser_exit=%s\n' "$size" "$rc"
-            grep -E '^\[pixel-(capacity-window|capacity-stage|cohort-stage)\] [a-zA-Z0-9 -]{1,96}$' "$probe/browser.log" || :
-            if ((rc!=0));then exit "$rc";fi
-            node tools/acceptance/cohort-wire/join-all.mjs "$probe" "$probe/netlog.json"
-            rm -rf -- "$probe"
-            trap - EXIT
+            ) >"$proof/$round.log" 2>&1 || rc=$?
+            printf 'round=%s browser_exit=%s\n' "$round" "$rc"
+            grep -E '^\[pixel-(capacity-window|capacity-stage|cohort-stage)\] [a-zA-Z0-9 -]{1,96}$' "$proof/$round.log" || :
+            routes=("$proof/$round"-[0-9].json)
+            if [[ -f "${routes[0]}" ]]; then
+              python3 tools/acceptance/analyze_indexed_synthetic.py "${routes[@]}" || fail=1
+            else
+              echo 'No valid timed window produced.'
+            fi
+            if ((rc!=0));then fail=1;fi
           done
+          exit "$fail"

@@ -3,15 +3,6 @@ import {randomBytes} from 'node:crypto'
 import {writeFileSync} from 'node:fs'
 import {loadRuntime,type E2ERuntime} from '../helpers/runtime'
 import {colorBands,simulatorSettings,type Palette} from '../../src/local-diagnostics/pixelCohort'
-const rawPath=process.env.SCADA_PIXEL_WIRE_NETLOG
-if(!rawPath||!/^\/dev\/shm\/scada-raster-[A-Za-z0-9]+\/netlog\.json$/.test(rawPath))throw Error('require private local NetLog')
-test.use({launchOptions:{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:[
- '--log-net-log='+rawPath,'--net-log-capture-mode=Default','--disable-background-networking',
- '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--no-proxy-server',
-]}})
-type WireClient={__scadaPixelWire?:{bracket:()=>void;report:()=>unknown}}
-const bracket=(p:Page)=>p.evaluate(()=>(window as Window&WireClient).__scadaPixelWire?.bracket())
-const wireReport=(p:Page)=>p.evaluate(()=>(window as Window&WireClient).__scadaPixelWire?.report())
 const palette:Palette=[[36,67,124,255],[41,70,126,255],[46,73,128,255],[51,76,130,255]]
 const unknownColor='#252525'
 const markerParams=colorBands(palette,'#556677',unknownColor)
@@ -19,7 +10,7 @@ const regularBands=markerParams
 let stage='init'
 type Mode='off'|'single'|'pixels'
 type Transport='compact'|'indexed'
-type Arm={mode:Mode;transport:Transport}
+type Arm={mode:Mode;transport:Transport;sameFrame:boolean}
 type Capture={observedEncoding:string;observeEndsMs:number;windowMs:number;seen:number;readyCommits:number;mode:Mode;startsMs:number;endsMs:number;nominalStart:number;nominalEnd:number;
  cycles:Record<string,number>;samples:Array<{bucket:number;preWindow:boolean;agesMs:number[];callbackToPixelMs:number[];seqs:number[];atMs:number}>;
  readMs:number[];drawGapMs:number[];frameGapMs:number[];longTasks:number[];acceptedTicks:number[];submittedTicks:number[];
@@ -130,13 +121,13 @@ async function setup(rt:E2ERuntime,n:number,count:number) {
  return {slug,screen:screen.id,id,version:draft.versionId,points,outside,markers,epochMs,width,height,requestBytes}
 }
 type Fixture=Awaited<ReturnType<typeof setup>>
-async function authorize(rt:E2ERuntime,page:Page,f:Fixture,verifyScope:boolean,encoding:string){
+async function authorize(rt:E2ERuntime,page:Page,f:Fixture,verifyScope:boolean,encoding:string,sameFrame:boolean){
  const token=(await api<{token:string}>(rt,'/screens/'+f.screen+'/tokens','POST',{expiresInHours:1})).token
  const base=new URL(rt.baseURL)
  stage='real-token-exchange'
  await page.addInitScript(configuration=>{
   (window as Window&{__scadaLocalPixelCohortInit?:unknown}).__scadaLocalPixelCohortInit=configuration
- },{epochMs:f.epochMs,palette,points:f.points,markers:f.markers,width:f.width,height:f.height,encoding})
+ },{epochMs:f.epochMs,palette,points:f.points,markers:f.markers,width:f.width,height:f.height,encoding,sameFrame})
  const exchange=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/runtime/'+f.slug+'/exchange'&&r.request().method()==='POST',{timeout:30000})
  await page.goto(base.origin+'/view/'+f.slug+'#token='+encodeURIComponent(token))
  expect((await exchange).status()).toBe(200)
@@ -208,32 +199,22 @@ async function run(browser:Browser,rt:E2ERuntime,n:number,points:number,arms:Arm
  try {
   stage='start-isolated-collector'
   await api(rt,'/connections/'+fixture.id+'/start','POST',{})
-  for(const [i,{mode,transport}] of arms.entries()){
+  for(const [i,{mode,transport,sameFrame}] of arms.entries()){
    const context=await browser.newContext({viewport:small?{width:900,height:660}:{width:1440,height:900},deviceScaleFactor:1})
    try{
     const page=await context.newPage()
     const encoding=transport==='indexed'?'indexed-v1':small?'legacy':'compact-v1'
     console.log('[pixel-capacity-stage]',n,i,'authorize',transport)
-    const canvas=await authorize(rt,page,fixture,i===0,encoding)
+    const canvas=await authorize(rt,page,fixture,i===0,encoding,sameFrame)
     console.log('[pixel-capacity-stage]',n,i,'native-scope-covered',transport)
     await page.waitForTimeout(small?2000:5000)
     console.log('[pixel-capacity-stage]',n,i,'fixed-window',transport)
-    await bracket(page)
     const capture=await observe(page,win,mode,points)
-    await bracket(page)
     expect(capture.observedEncoding).toBe(encoding)
     observations.push(capture)
     if(small&&i===arms.length-1)await stopQuality(page,rt,fixture,canvas)
-    if(!small)await api(rt,'/connections/'+fixture.id+'/stop','POST',{})
-    // Preserve the normal timed workload and let in-flight payload finish after the window.
-    stage='drain-before-socket-close'
-    await page.waitForTimeout(small?2000:16000)
-    await bracket(page)
-    const wire=await wireReport(page)
-    if(!wire)throw Error('missing private trace')
-    writeFileSync(output+'-wire.json',JSON.stringify(wire)+'\n',{flag:'wx',mode:0o600})
     const prefix=output+'-'+String(i)
-    writeFileSync(prefix+'.json',JSON.stringify({n,points,transport,requestBytes:fixture.requestBytes,capture})+'\n',{flag:'wx',mode:0o600})
+    writeFileSync(prefix+'.json',JSON.stringify({n,points,transport,sameFrame,requestBytes:fixture.requestBytes,capture})+'\n',{flag:'wx',mode:0o600})
     console.log('[pixel-capacity-window]',n,points,i,transport,mode,capture.samples.length,capture.readMs.length,capture.frameGapMs.length)
    }finally{await context.close()}
   }
@@ -247,7 +228,7 @@ const requested=(process.env.SCADA_LOCAL_COHORT_MODES??'compact-pixels,indexed-p
 test('real runtime synthetic unique pixel capacity',async({browser,browserName})=>{
  test.skip(browserName!=='chromium'||process.env.SCADA_LOCAL_PIXEL_COHORT!=='1','isolated synthetic loopback only')
  test.setTimeout(size===33?130000:460000)
- if(!output||![33,50000,100000].includes(size)||requested.length!==1||
-    requested.some(([format,mode])=>!['compact','indexed'].includes(format)||!['off','single','pixels'].includes(mode)))throw Error('invalid private scenario')
- await run(browser,localRuntime(),size,size===33?32:size/5,requested.map(([format,mode])=>({mode:mode as Mode,transport:format as Transport})),output)
+ if(!output||![33,50000,100000].includes(size)||!requested.length||
+    requested.some(([format,mode,when,...rest])=>!['compact','indexed'].includes(format)||!['off','single','pixels'].includes(mode)||rest.length>0||(when!==undefined&&when!=='early')))throw Error('invalid private scenario')
+ await run(browser,localRuntime(),size,size===33?32:size/5,requested.map(([format,mode,when])=>({mode:mode as Mode,transport:format as Transport,sameFrame:when==='early'})),output)
 })
