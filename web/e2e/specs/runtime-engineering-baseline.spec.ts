@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { loadRuntime, type E2ERuntime } from '../helpers/runtime'
 import { collectBaselineGC } from '../helpers/runtimeBaselineTrace'
 
@@ -22,6 +22,10 @@ if (process.env.SCADA_BASELINE_CAPACITY === '1') matrix.push(
   { objects: 1150, points: 100, cadence: 500 },
   { objects: 10000, points: 1000, cadence: 500 },
 )
+const largeScenes=process.env.SCADA_BASELINE_LARGE_SCENES==='1'
+if(largeScenes) for(const objects of [50000,100000]){
+ for(const points of [1,500])matrix.push({objects,points,cadence:250})
+}
 const idFor = ({objects,points,cadence}:Scenario) => `${objects}x${points}x${cadence}`
 type Scenario = (typeof matrix)[number]
 const requested = process.env.SCADA_BASELINE_SCENARIOS?.split(',').filter(Boolean)
@@ -64,14 +68,14 @@ async function api<T>(rt:E2ERuntime,path:string,method='GET',body?:unknown):Prom
 }
 type Group = {id:string;points:string[]}
 const groups=new Map<string,Promise<Group>>()
-async function seed(rt:E2ERuntime,s:Scenario):Promise<Group>{
-  const key=`${s.points}-${s.cadence}`
+async function seed(rt:E2ERuntime,s:Scenario,runSuffix:string):Promise<Group>{
+  const key=`${s.points}-${s.cadence}${s.objects>=50000?'-large-'+s.objects:''}${runSuffix}`
   if(groups.has(key)) return groups.get(key)!
   const promise=(async()=>{
    const name='ms001-fixture-'+key
    const {id}=await api<{id:string}>(rt,'/connections','POST',{name,protocol:'simulator',options:{}})
    await api(rt,`/connections/${id}/stop`,'POST',{})
-   const step=JSON.stringify({kind:'step',values,intervalMs:s.cadence})
+   const step=JSON.stringify({kind:'step',values:s.objects>=50000?values.slice(0,4):values,intervalMs:s.cadence})
    const rows=Array.from({length:s.points},(_,i)=>[name,'baseline',name+'-'+String(i).padStart(3,'0'),'Baseline '+i,'','float64','','',
     s.cadence,'off',10000,0,1,0,false,true,step].map(csvCell).join(','))
    const form=new FormData()
@@ -94,6 +98,7 @@ async function seed(rt:E2ERuntime,s:Scenario):Promise<Group>{
 }
 
 function fixtureScene(s:Scenario,points:string[]){
+ if(s.objects>=50000)return fixtureLargeScene(s,points)
  const complex=boundaryShapes.get(s.objects)??0
  const dynamic=complex?points.length:Math.max(points.length,Math.floor(s.objects*.2))
  // The sentinel is one of the dynamic objects and is not overdrawn by the grid.
@@ -120,6 +125,61 @@ function fixtureScene(s:Scenario,points:string[]){
   })}}
 }
 
+// Keep every type, sample and object budget deliberately bounded. Four
+// colors make each real collector tick visible without a huge repeated
+// binding document. The final-in-array marker detects truncation/overdraw.
+function fixtureLargeScene(s:Scenario,points:string[]){
+ const dynamic=s.objects/10,complex=s.objects/100
+ const bands=values.slice(0,4).map((v,i)=>({min:v,max:v+1,color:colors[i]}))
+ const bind=(id:string)=>({property:'fill',op:'rangeColor',pointIds:[id],params:{ranges:bands,defaultColor:'#556677',unknownColor:'#252525'},badPolicy:'placeholder'})
+ const objects=Array.from({length:s.objects},(_,i)=>{
+  const first=i===0,last=i===s.objects-1, pipe=i>0&&i<=complex
+  const x=first?16:last?305:70+i%400*5,y=first?16:last?194:80+Math.floor(i/400)*6
+  // The reserved rectangle is well outside the colored probe and checked
+  // against the final version. Make it the topmost shape even after culling.
+  if(pipe)return {id:'route-'+i,type:'polyline',layerId:'main',z:i,transform:[1,0,0,1,x,1500+i%40*3+Math.floor(i/40)*3],geometry:{closed:false,points:[{x:0,y:0},{x:2,y:1},{x:1,y:2}]},style:{stroke:'#c07035',strokeWidth:1},bindings:[],actions:[]}
+  return {id:last?'last-sentinel':'shape-'+i,type:'rect',layerId:'main',...(last?{z:s.objects}:{}),
+   transform:[1,0,0,1,x,y],geometry:{width:first||last?36:3,height:first||last?36:4},
+   style:{fill:last?'#e35077':'#303030'},
+   bindings:first||!last&&i%10===0&&i>complex?[bind(points[(Math.floor(i/10))%points.length])]:[],actions:[]}
+ })
+ return {dynamic:objects.filter(x=>x.bindings.length>0).length,scene:{schemaVersion:1,mode:'editable',canvas:{width:2100,height:1680,background:'#ffffff',fit:'none',align:'top-left',overflow:'auto'},layers:[{id:'main'}],assets:[],objects}}
+}
+
+async function measureLargeViewport(page:Page){
+ await page.evaluate(()=>{
+  const values:number[]=[]
+  const long:number[]=[]
+  let frame=0,last=0
+  const tick=(now:number)=>{if(last)values.push(now-last);last=now;frame=requestAnimationFrame(tick)}
+  frame=requestAnimationFrame(tick)
+  const observer=new PerformanceObserver(list=>{for(const entry of list.getEntries())long.push(entry.duration)})
+  observer.observe({type:'longtask'})
+  ;(window as any).__measureLargeViewportStop=()=>{cancelAnimationFrame(frame);observer.disconnect();return {values,long}}
+ })
+ const view=page.locator('.runtime-scene')
+ const canvas=page.locator('.viewer .canvas')
+ for(let i=0;i<6;i++){
+  const z=await view.getAttribute('data-zoom')
+  await page.mouse.move(420,360)
+  await page.mouse.wheel(0,i%2?140:-140)
+  await expect.poll(()=>view.getAttribute('data-zoom')).not.toEqual(z)
+  const before=await canvas.boundingBox()
+  if(!before)throw Error('No runtime raster')
+  const dir=i%2?1:-1
+  await page.mouse.down()
+  await page.mouse.move(420+65*dir,360+35*dir,{steps:8})
+  await page.mouse.up()
+  await expect.poll(async()=>{
+   const box=await canvas.boundingBox()
+   return box&&Math.abs(box.x-before.x)+Math.abs(box.y-before.y)
+  }).toBeGreaterThan(10)
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+ }
+ const {values,long}=await page.evaluate(()=>(window as any).__measureLargeViewportStop()) as {values:number[];long:number[]}
+ return {zooms:6,pans:6,frameCount:values.length,frameP95:quantile(values,.95),frameMax:quantile(values,1),longTasks:long.length,longMax:Math.max(0,...long)}
+}
+
 function quantile(items:number[],fraction:number){
  if(!items.length) return null
  const a=items.slice().sort((p,q)=>p-q)
@@ -136,15 +196,17 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
   test(idFor(scenario),async({page,browserName},info)=>{
    test.skip(browserName!=='chromium','This fixture uses Chromium pixel/DevTools measurements.')
    test.setTimeout(135_000)
-   const rt=localFixture(),{id,points}=await seed(rt,scenario)
-   const tag=idFor(scenario), slug='ms001-'+tag
-   const screen=await api<{id:string;version:number}>(rt,'/screens','POST',{name:'MS-001 '+tag,slug,mode:'editable'})
+   const runSuffix=info.repeatEachIndex||info.retry?`-r${info.repeatEachIndex}-${info.retry}`:''
+   const rt=localFixture(),{id,points}=await seed(rt,scenario,runSuffix)
+   const tag=idFor(scenario), slug='ms001-'+tag+runSuffix
+   const screen=await api<{id:string;version:number}>(rt,'/screens','POST',{name:'MS-001 '+tag+runSuffix,slug,mode:'editable'})
    const {scene,dynamic}=fixtureScene(scenario,points)
-   const complex=boundaryShapes.get(scenario.objects)??0
+   const complex=scenario.objects>=50000?scenario.objects/100:boundaryShapes.get(scenario.objects)??0
    const payload={expectedVersion:screen.version,scene}
    const requestBytes=Buffer.byteLength(JSON.stringify(payload),'utf8')
-   expect(requestBytes).toBeLessThanOrEqual(8*1024*1024)
-   if(complex){
+   const large=scenario.objects>=50000
+   expect(requestBytes).toBeLessThanOrEqual((large?32:8)*1024*1024)
+   if(complex&&!large){
     expect(scene.objects).toHaveLength(scenario.objects)
     expect(scene.objects.filter(o=>o.type==='polyline')).toHaveLength(complex)
     expect(scene.objects.filter(o=>o.bindings.length>0)).toHaveLength(scenario.points)
@@ -153,10 +215,21 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
    }
    const saveStart=Date.now()
    await api(rt,`/screens/${screen.id}/draft`,'PUT',payload)
-   const saveMs=Date.now()-saveStart,publishStart=Date.now()
+   const saveMs=Date.now()-saveStart
+   if(large){
+    const reopened=await api<{scene:{objects:Array<{id:string}>}}>(rt,`/screens/${screen.id}/draft`)
+    expect(reopened.scene.objects).toHaveLength(scenario.objects)
+    expect(reopened.scene.objects.at(-1)?.id).toBe('last-sentinel')
+   }
+   const publishStart=Date.now()
    await api(rt,`/screens/${screen.id}/publish`,'POST',{expectedVersion:screen.version+1,confirmWarnings:true})
    const publishMs=Date.now()-publishStart
-   await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
+   if(large)console.log('[large-capacity-published]',tag,requestBytes,saveMs,publishMs)
+   let viewFragment=''
+   if(large){
+    const {token}=await api<{token:string}>(rt,`/screens/${screen.id}/tokens`,'POST',{expiresInHours:1})
+    viewFragment='#token='+encodeURIComponent(token)
+   }else await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
    await page.addInitScript(({slug,pointId,palette,warmup,sampleCount,expectedIds})=>{
     const w=window as Window & { __ms001?:Capture }
     const pendingIds=new Set(expectedIds)
@@ -233,7 +306,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
      handle=requestAnimationFrame(draw)
     }
     handle=requestAnimationFrame(draw)
-   },{slug,pointId:points[0],palette,warmup,sampleCount,expectedIds:complex?points:[]})
+   },{slug,pointId:points[0],palette,warmup,sampleCount,expectedIds:complex||large?points:[]})
    // Service-generated point IDs differ across runs. Hash the same fixture
    // with stable ID aliases, not any session, URL or customer data.
    const fixtureSHA256=detailed?createHash('sha256').update(JSON.stringify({
@@ -251,9 +324,10 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
    let finishGC:Awaited<ReturnType<typeof collectBaselineGC>>=async()=>null
    try{
     const opened=Date.now()
-    await page.goto(rt.baseURL+'/view/'+slug)
+    await page.goto(rt.baseURL+'/view/'+slug+viewFragment)
     await expect(page.getByRole('img',{name:'组态画面'}).locator('canvas').first()).toBeVisible({timeout:45_000})
     const visibleMs=Date.now()-opened
+    if(large)console.log('[large-capacity-visible]',tag,visibleMs)
     await expect(page.locator('.runtime')).toHaveAttribute('data-connection','live',{timeout:45_000})
     const startupMs=Date.now()-opened
     const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x=>[x.name,x.value]))
@@ -296,9 +370,35 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
      expect(heapSamples.every(x=>Number.isFinite(x)&&x>0)).toBe(true)
      expect(observation.firstPixel).toBeGreaterThanOrEqual(startRequest-5)
     }
+    let viewportStress:Awaited<ReturnType<typeof measureLargeViewport>>|undefined
+    if(large){
+     expect(observation.coverage).toBe(scenario.points)
+     // Browser byte copy and the last authored marker are checked through the
+     // same authenticated published view, without any fixture substitution.
+     const published=await page.evaluate(async slug=>{
+      const response=await fetch(`/api/v1/runtime/${slug}/scene`,{cache:'no-store'})
+      const {data}=await response.json()
+      return {status:response.status,objects:data?.objects?.length,last:data?.objects?.at(-1)?.id}
+     },slug)
+     expect(published).toEqual({status:200,objects:scenario.objects,last:'last-sentinel'})
+     const tail=page.locator('.viewer .canvas canvas').first()
+     await expect.poll(()=>tail.evaluate(node=>{
+      const canvas=node as HTMLCanvasElement,r=canvas.getBoundingClientRect()
+      const d=canvas.getContext('2d')?.getImageData(Math.floor(304*canvas.width/r.width),Math.floor(194*canvas.height/r.height),1,1).data
+      return d&&Array.from(d)
+     })).toEqual([227,80,119,255])
+     const probe=await page.locator('.viewer .canvas').boundingBox()
+     if(!probe)throw Error('missing runtime point probe')
+     await page.mouse.click(probe.x+28,probe.y+28)
+     const details=page.getByRole('dialog',{name:'测点详情'})
+     await expect(details).toBeVisible()
+     await details.getByRole('button',{name:'关闭'}).click()
+     await api(rt,`/connections/${id}/stop`,'POST',{})
+     viewportStress=await measureLargeViewport(page)
+    }
     // Post-measurement interaction checks: don't blend wheel input with
     // timing observations. Check the actual raster again at both scales.
-    if(complex){
+    if(complex&&!large){
      expect(observation.coverage).toBe(scenario.points)
      // Runtime removes transparent margins. At x=16 the sentinel
      // starts the content. The last column is a 5px rectangle, except
@@ -328,7 +428,7 @@ test.describe('MS-001 opt-in runtime baseline',()=>{
     const details=detailed?{fixtureSHA256,lockSHA256,visibleMs,firstPixelAfterStartMs:observation.firstPixel-startRequest,
      heapSamples:heapSamples.length,heapSampleMaxBytes:Math.max(before.JSHeapUsedSize,...heapSamples,after.JSHeapUsedSize),
      pageErrors,failedRequests,observations}:undefined
-    const result={revision,scenario,dynamic,complex,requestBytes,saveMs,publishMs,boundaryCoverage:complex?observation.coverage:null,tag,startupMs,sampleCount,details,browser:page.context().browser()?.version(),viewport:page.viewportSize(),
+    const result={revision,round:Number(process.env.SCADA_BASELINE_ROUND??info.repeatEachIndex+1),scenario,dynamic,complex,requestBytes,saveMs,publishMs,boundaryCoverage:complex||large?observation.coverage:null,viewportStress,tag,startupMs,sampleCount,details,browser:page.context().browser()?.version(),viewport:page.viewportSize(),
      rateHzAcrossWindow:frameIntervals.length>2? Math.round(100000*frameIntervals.length/frameIntervals.reduce((a,b)=>a+b,0))/100:null,
      receivedGoodSamples:observation.goodSamples,pendingSuperseded:observation.superseded,invalidClockSamples:observation.invalidClock,
      sampleAgeMs:{p50:quantile(observations.map(x=>x.sampleAgeMs),.5),p95:quantile(observations.map(x=>x.sampleAgeMs),.95)},

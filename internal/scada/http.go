@@ -444,8 +444,20 @@ func registerAdminWithImageLoader(r *gin.RouterGroup, db *sql.DB, loadImage func
 			ExpectedVersion int             `json:"expectedVersion"`
 			Scene           json.RawMessage `json:"scene"`
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<20)
-		if e := c.ShouldBindJSON(&v); e != nil {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxDraftRequestBytes)
+		decoder := json.NewDecoder(c.Request.Body)
+		if e := decoder.Decode(&v); e != nil {
+			failure(c, e)
+			return
+		}
+		// Read through EOF: chunked bodies and trailing whitespace must respect
+		// the same limit as requests with a Content-Length.
+		var tail json.RawMessage
+		if e := decoder.Decode(&tail); e != io.EOF {
+			if e == nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": "草稿请求只能包含一个 JSON 对象"}, "requestId": c.GetString("requestId")})
+				return
+			}
 			failure(c, e)
 			return
 		}
@@ -572,9 +584,11 @@ func screenListQuery(c *gin.Context) (ScreenQuery, error) {
 	}
 }
 
+// Redaction walks every value in a large published document. Reuse one
+// read-only allowlist rather than allocating ~60 entries for each leaf.
+var runtimeSceneAllowedKeys = map[string]bool{"schemaVersion": true, "canvas": true, "width": true, "height": true, "background": true, "fit": true, "align": true, "overflow": true, "mode": true, "layers": true, "objects": true, "id": true, "name": true, "visible": true, "locked": true, "type": true, "layerId": true, "parentId": true, "z": true, "transform": true, "pivot": true, "geometry": true, "assetHash": true, "style": true, "bindings": true, "actions": true, "x": true, "y": true, "points": true, "closed": true, "segments": true, "text": true, "fill": true, "stroke": true, "strokeWidth": true, "opacity": true, "fontSize": true, "fontFamily": true, "textAlign": true, "textVAlign": true, "textWrap": true, "textScaleX": true, "textLineHeight": true, "fontWeight": true, "fontStyle": true, "startArrow": true, "endArrow": true, "dashPattern": true, "rotation": true, "property": true, "pointIds": true, "op": true, "params": true, "decimals": true, "suffix": true, "badPolicy": true, "trigger": true, "pointId": true, "targetScreenId": true, "textAnchorInset": true}
+
 func cleanRuntime(v any) any {
-	allowed := map[string]bool{"schemaVersion": true, "canvas": true, "width": true, "height": true, "background": true, "fit": true, "align": true, "overflow": true, "mode": true, "layers": true, "objects": true, "id": true, "name": true, "visible": true, "locked": true, "type": true, "layerId": true, "parentId": true, "z": true, "transform": true, "pivot": true, "geometry": true, "assetHash": true, "style": true, "bindings": true, "actions": true, "x": true, "y": true, "points": true, "closed": true, "segments": true, "text": true, "fill": true, "stroke": true, "strokeWidth": true, "opacity": true, "fontSize": true, "fontFamily": true, "textAlign": true, "textVAlign": true, "textWrap": true, "textScaleX": true, "textLineHeight": true, "fontWeight": true, "fontStyle": true, "startArrow": true, "endArrow": true, "dashPattern": true, "rotation": true, "property": true, "pointIds": true, "op": true, "params": true, "decimals": true, "suffix": true, "badPolicy": true, "trigger": true, "pointId": true, "targetScreenId": true}
-	allowed["textAnchorInset"] = true
 	switch x := v.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(x))
@@ -612,7 +626,7 @@ func cleanRuntime(v any) any {
 				}
 				continue
 			}
-			if !allowed[k] {
+			if !runtimeSceneAllowedKeys[k] {
 				continue
 			}
 			if k == "params" {

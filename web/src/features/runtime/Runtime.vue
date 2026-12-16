@@ -5,6 +5,7 @@ import { createRuntimeStreamClient } from './runtimeStreamClient'
 import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
 import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
 import { markRealtimeUnavailable, normalizeRealtimeSamples } from '../../shared/realtime/realtimeQuality'
+import { SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
 import { lockPublishedObjectList } from '../../shared/scene/model/compileScene'
 import { buildSceneModel, COMPARE_RUNTIME_SAMPLES } from '../../shared/scene/model/sceneModel'
 import type { SceneModel } from '../../shared/scene/model/sceneModel'
@@ -19,6 +20,7 @@ import RuntimeActionPopup from './RuntimeActionPopup.vue'
 
 const slug=decodeURIComponent(location.pathname.slice('/view/'.length))
 const authenticated=ref(false), initialized=ref(true), loading=ref(true), loginBusy=ref(false), error=ref(''), scene=shallowRef<unknown>(null), version=ref(''), samples=shallowRef<Record<string,Sample>>({})
+let initialProjection:{scene:unknown;samples:Record<string,Sample>;model:SceneModel}|null=null
 const sampleFrames=createRuntimeSampleFrames<Sample>(latest=>{
  if(!disposed)samples.value={...samples.value,...latest}
 },scheduleRuntimeSampleFrame)
@@ -57,7 +59,7 @@ async function timelyJSON(url:string, options:RequestInit, signal:AbortSignal){
 function scenePointIDs(value:unknown):string[] {
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('画面格式无效')
  const objects=(value as Record<string,unknown>).objects
- if(!Array.isArray(objects)||objects.length>10000)throw Error('画面对象无效')
+ if(!Array.isArray(objects)||objects.length>SCENE_OBJECT_LIMIT)throw Error('画面对象无效')
  const ids=new Set<string>()
  for(const object of objects){
   if(!object||typeof object!=='object'||Array.isArray(object))throw Error('画面对象无效')
@@ -96,10 +98,13 @@ async function fetchScene(operation:Operation) {
  // response must be an explicit fault, never an exception inside a computed.
  scenePointIDs(data.data)
  lockPublishedObjectList(data.data)
- if(!buildSceneModel(data.data,{},true))throw Error('画面格式无效，无法显示')
+ const empty:Record<string,Sample>={}
+ const initial=buildSceneModel(data.data,empty,true)
+ if(!initial)throw Error('画面格式无效，无法显示')
+ initialProjection={scene:data.data,samples:empty,model:initial}
  targetVersion=''
  sampleFrames.discard()
- samples.value={}; scene.value=data.data; version.value=id
+ samples.value=empty; scene.value=data.data; version.value=id
 }
 function schedulePoll(){
  if(disposed||!authenticated.value||streamState.value==='live')return
@@ -143,7 +148,7 @@ function tokenFragmentChanged(){
  if(timer)clearTimeout(timer)
  timer=undefined
  authenticated.value=false;loading.value=true;loginBusy.value=false
- scene.value=null;version.value='';samples.value={}
+ initialProjection=null;scene.value=null;version.value='';samples.value={}
  streamState.value='idle';streamNotice.value='';error.value=''
  void boot()
 }
@@ -251,7 +256,7 @@ function startStream(){
 }
 async function reloadScene(message:string){
  stopStream()
- closeInteractions();scene.value=null;version.value='';samples.value={}
+ closeInteractions();initialProjection=null;scene.value=null;version.value='';samples.value={}
  streamState.value='connecting'
  error.value=message
  const operation=reads.begin()
@@ -366,6 +371,13 @@ let modelScene:unknown=null
 let modelSamples:Record<string,Sample>|null=null
 const sceneModel=computed<SceneModel|null>(()=>{
  const nextScene=scene.value,nextSamples=samples.value
+ const seed=initialProjection
+ initialProjection=null
+ if(seed&&seed.scene===nextScene){
+  modelScene=seed.scene
+  modelSamples=seed.samples
+  if(seed.samples===nextSamples)return seed.model
+ }
  const changed=modelScene===nextScene&&modelSamples!==null&&modelSamples!==nextSamples?COMPARE_RUNTIME_SAMPLES:undefined
  const next=buildSceneModel(nextScene,nextSamples,true,changed)
  modelScene=nextScene
@@ -431,7 +443,7 @@ function selectPoint(value:SceneClickPayload){
 }
 function chooseDetail(){const value=choice.value;choice.value=null;if(value&&isSelectable(value))selectedPoint.value=value}
 function closeInteractions(){selectedPoint.value=null;choice.value=null;historyObject.value='';popupObject.value='';cancelNavigation();navigationError.value=''}
-function detailExpired(){stopRenewal();closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
+function detailExpired(){stopRenewal();closeInteractions();reads.cancel();if(timer)clearTimeout(timer);timer=undefined;stopStream();streamState.value='unauthorized';initialProjection=null;scene.value=null;version.value='';samples.value={};authenticated.value=false;error.value='会话已失效，请重新登录'}
 function detailInvalidated(){closeInteractions();reads.cancel();void reloadScene('发布版本已变化或测点绑定不可用，正在重新加载')}
 watch([scene,samples,version],()=>{
  if(selectedPoint.value&&!isSelectable(selectedPoint.value))selectedPoint.value=null

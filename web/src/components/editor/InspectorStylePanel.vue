@@ -22,6 +22,7 @@ const vEditorValue: ObjectDirective<HTMLInputElement | HTMLTextAreaElement | HTM
 
 const props = defineProps<{
   scene: unknown
+  readCapabilities?: <T>(read:(document:unknown)=>T)=>T
   selected: Record<string, any> | null
   selectedIds: string[]
   filtering?: boolean
@@ -60,26 +61,29 @@ const multiSelected = computed(() => props.selectedIds.length > 1)
 const multiline = ref(false)
 watch(()=>props.selected?.id,()=>{multiline.value=false})
 const hasBreaks = computed(()=>String(record(selected.value?.geometry).text??'').includes('\n'))
-const batch = computed(()=>batchTargets(props.scene,props.selectedIds))
+function inspect<T>(read:(document:unknown)=>T):T{
+ return props.readCapabilities?props.readCapabilities(read):read(props.scene)
+}
+const batch = computed(()=>props.selectedIds.length>1?inspect(document=>batchTargets(document,props.selectedIds)):[])
 const textBatch = computed(()=>batch.value.length>0 && batch.value.every(item=>item.type==='text'))
 function sharedStyle(key:string, fallback:string|number) {
   const values=batch.value.map(item=>record(item.style)[key]??fallback)
   return values.every(v=>v===values[0]) ? values[0] : ''
 }
-const selectedEditable = computed(() => !!selected.value && objectPropertiesEditable(props.scene, selected.value))
-const selectedDeletable = computed(() => !!selected.value && !!deletableSelectionIDs(props.scene, [String(selected.value.id)]))
-const selectedInspectable = computed(() => !!selected.value && objectInspectable(props.scene, selected.value))
-const selectedGroupBox = computed(() => selected.value ? mgpGroupDisplayBox(props.scene, selected.value) : null)
+const selectedEditable = computed(() => !!selected.value && inspect(document=>objectPropertiesEditable(document, selected.value)))
+const selectedDeletable = computed(() => !!selected.value && !!inspect(document=>deletableSelectionIDs(document, [String(selected.value?.id)])))
+const selectedInspectable = computed(() => !!selected.value && inspect(document=>objectInspectable(document, selected.value)))
+const selectedGroupBox = computed(() => selected.value ? inspect(document=>mgpGroupDisplayBox(document, selected.value)) : null)
 const sourceSymbol = computed(() => record(record(selected.value?.compat).mgpSymbol))
-const selectedReadonlyText = computed(() => selectedGroupBox.value ? (mgpGroupMoveMembers(props.scene, selected.value) ? '可整体拖动；组合属性和缩放暂不可编辑' : '组合含无法安全移动的子项，整体移动暂不可用') : selected.value ? objectReadonlyReasons(props.scene, selected.value).join('、') : '')
-const selectedBox = computed(() => selectedGroupBox.value ?? (selected.value && objectDisplayable(props.scene, selected.value) ? objectDisplayBox(props.scene, selected.value) : null))
-const displayIssue = computed(() => selected.value ? objectDisplayIssue(props.scene, selected.value) : '')
+const selectedReadonlyText = computed(() => selectedGroupBox.value ? (inspect(document=>mgpGroupMoveMembers(document, selected.value)) ? '可整体拖动；组合属性和缩放暂不可编辑' : '组合含无法安全移动的子项，整体移动暂不可用') : selected.value ? inspect(document=>objectReadonlyReasons(document, selected.value)).join('、') : '')
+const selectedBox = computed(() => selectedGroupBox.value ?? (inspect(document=>selected.value && objectDisplayable(document, selected.value) ? objectDisplayBox(document, selected.value) : null)))
+const displayIssue = computed(() => selected.value ? inspect(document=>objectDisplayIssue(document, selected.value)) : '')
 const selectedBindings = computed(() => Array.isArray(selected.value?.bindings) ? selected.value!.bindings as unknown[] : [])
 const labels={x:'横坐标',y:'纵坐标',width:'宽度',height:'高度',text:'文本内容',fill:'填充颜色',stroke:'描边颜色',visible:'可见性',...ANIMATION_LABEL}
 type Property=keyof typeof labels
 const editing=ref<Property>()
 watch(()=>props.selected?.id,()=>{editing.value=undefined})
-const bindingLocked=computed(()=>props.pending||props.selected?.locked===true||objectLayer(props.scene,props.selected)?.locked===true)
+const bindingLocked=computed(()=>props.pending||props.selected?.locked===true||inspect(document=>objectLayer(document,props.selected)?.locked===true))
 const available=computed(()=>{
  const o=selected.value
  if(!o||multiSelected.value||!['rect','ellipse','text','polyline','image','group'].includes(o.type))return []

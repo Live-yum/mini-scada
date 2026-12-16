@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"mini-scada/internal/scada"
 	"os"
 	"path/filepath"
 	"sort"
@@ -184,7 +185,7 @@ func loadStagedAssetHashes(ctx context.Context, db *sql.DB, dataDir string) (map
 		if err != nil {
 			return nil, fmt.Errorf("read staged scene %s: %w", item.screen, err)
 		}
-		if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 16<<20 {
+		if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > scada.MaxSceneBytes {
 			return nil, fmt.Errorf("invalid staged scene %s", item.screen)
 		}
 		raw, err := os.ReadFile(path)

@@ -9,26 +9,21 @@ import "fmt"
 // and by the runtime values/stream endpoints (internal/transport), so a scene
 // can never be published successfully and then fail with TOO_MANY_BINDINGS or
 // be dropped by the runtime renderer.
-//
-// The long-term requirement still targets 100000 objects per screen. Reaching
-// that needs a sharded/visible-area renderer and a runtime binding quota
-// design (authorized shards) agreed with the requester; it must not be achieved
-// by silently raising the runtime limits or making the runtime fail after a
-// successful publish. Until then a scene above these limits stays editable and
-// saveable as a draft (MaxSceneObjects) but is rejected at publish time with an
-// operator-facing error, leaving the previous published version untouched.
 const (
 	// MaxPublishedSceneObjects is the largest object count the runtime scene
 	// page may receive. web/src/features/runtime/Runtime.vue enforces the same
 	// boundary when it loads a published scene.
-	MaxPublishedSceneObjects = 10000
+	MaxPublishedSceneObjects = MaxSceneObjects
 	// MaxRuntimeBindings is the largest number of distinct point bindings the
 	// runtime values and runtime stream endpoints serve for one published
 	// version (action-only bindings do not consume values).
 	MaxRuntimeBindings = 1000
-	// MaxSceneObjects is the structural import/save cap, kept above the runtime
-	// publish limits so an oversized scene can still be inspected and fixed.
-	MaxSceneObjects = 100000
+	// MaxSceneObjects bounds the number of objects in a saved or published scene.
+	MaxSceneObjects = 100_000
+	// MaxSceneBytes bounds persisted JSON independently of object count.
+	MaxSceneBytes = 32 << 20
+	// MaxDraftRequestBytes makes room for the versioned JSON envelope.
+	MaxDraftRequestBytes = MaxSceneBytes + (64 << 10)
 )
 
 // validateRuntimeCapacity is the D09 publish-time capacity gate: a scene that

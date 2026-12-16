@@ -1,5 +1,7 @@
 # M4：真实发布容量检查
 
+> 下列为原有 14 档常规基线。5 万和 10 万短测、响应指标与限制见[五万与十万图元验证](large-scene-capacity.md)。
+
 沿用 [MS-001](../../web/e2e/specs/runtime-engineering-baseline.spec.ts) 的同一隔离服务、真实 CSV 预检提交、仿真采集、草稿、发布、只读 WebSocket 和浏览器画布。默认仍是原 12 档；仅打开 `SCADA_BASELINE_CAPACITY=1` 后额外执行：
 
 |档位|静态矩形|动态矩形 / 不同测点|四顶点折线|合计|

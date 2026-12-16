@@ -97,7 +97,7 @@ func assertCapacityPublishUnchanged(t *testing.T, db *sql.DB, screenID, publishe
 
 // The capacity contract is deliberately discoverable in one place.
 func TestRuntimeCapacityConstants(t *testing.T) {
-	if MaxPublishedSceneObjects != 10000 || MaxRuntimeBindings != 1000 || MaxSceneObjects != 100000 {
+	if MaxPublishedSceneObjects != 100_000 || MaxRuntimeBindings != 1000 || MaxSceneObjects != 100000 {
 		t.Fatalf("capacity contract changed: objects=%d bindings=%d save=%d", MaxPublishedSceneObjects, MaxRuntimeBindings, MaxSceneObjects)
 	}
 }
@@ -127,14 +127,11 @@ func TestPublishCapacityObjectLimit(t *testing.T) {
 
 	// One object more is rejected and leaves that published snapshot untouched.
 	current, _ = service.GetScreen(screen.ID)
-	if _, err := service.SaveDraft(screen.ID, current.Version, capacityScene(MaxPublishedSceneObjects+1, false)); err != nil {
-		t.Fatalf("save %d objects: %v", MaxPublishedSceneObjects+1, err)
+	if _, err := service.SaveDraft(screen.ID, current.Version, capacityScene(MaxPublishedSceneObjects+1, false)); err == nil || err.Error() != "too many objects" {
+		t.Fatalf("out-of-range draft was not rejected: %v", err)
 	}
-	current, _ = service.GetScreen(screen.ID)
-	if _, err := service.PublishChecked(screen.ID, current.Version, true); err == nil {
-		t.Fatalf("publish accepted %d objects", MaxPublishedSceneObjects+1)
-	} else if !strings.Contains(err.Error(), "运行态上限") || !strings.Contains(err.Error(), fmt.Sprint(MaxPublishedSceneObjects)) {
-		t.Fatalf("object capacity error is not operator facing: %q", err.Error())
+	if err := validateRuntimeCapacity(&Scene{Objects: make([]Object, MaxPublishedSceneObjects+1)}); err == nil || !strings.Contains(err.Error(), fmt.Sprint(MaxPublishedSceneObjects)) {
+		t.Fatalf("publication guard changed: %v", err)
 	}
 	assertCapacityPublishUnchanged(t, db, screen.ID, atLimit, current.Version, "")
 	_ = published

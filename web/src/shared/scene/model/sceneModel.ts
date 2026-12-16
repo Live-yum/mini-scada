@@ -61,7 +61,13 @@ const cache = new WeakMap<object, CompiledScene>()
 const layouts = new WeakMap<SceneModel, CompiledScene>()
 const boundsTables = new WeakMap<CompiledScene, Float64Array>()
 
-export function viewportSlots(model: SceneModel, view: ContentBounds): Map<string,number> | null {
+// Only the private, validated published snapshot owns this immutable layout.
+// Static previews and editable scenes never opt into runtime batching.
+export function fixedRuntimeEntries(model:SceneModel):readonly IncludedEntry[]|null{
+ const layout=layouts.get(model)
+ return layout?.fixedObjectList&&!layout.duplicateIds.size?layout.includedEntries:null
+}
+export function viewportSlots(model: SceneModel, view: ContentBounds, skip?:ReadonlySet<string>): Map<string,number> | null {
  const layout=layouts.get(model)
  if(!layout || layout.duplicateIds.size)return null
  let bounds=boundsTables.get(layout)
@@ -92,7 +98,8 @@ export function viewportSlots(model: SceneModel, view: ContentBounds): Map<strin
  const right=view.x+view.width,bottom=view.y+view.height
  for(let i=0;i<bounds.length;i+=4){
   if(!Number.isNaN(bounds[i])&&(bounds[i]>right||bounds[i+1]>bottom||bounds[i+2]<view.x||bounds[i+3]<view.y))continue
-  slots.set(layout.includedEntries[i/4].id,i/4)
+  const id=layout.includedEntries[i/4].id
+  if(!skip?.has(id))slots.set(id,i/4)
  }
  return slots
 }

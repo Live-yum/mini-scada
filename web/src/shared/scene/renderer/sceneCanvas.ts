@@ -374,6 +374,7 @@ export function applyRuntimeObjectPatch(target: unknown, engine: unknown, patch:
  const interactive=typeof onPoint==='function',callback=interactive?onPoint:undefined
  const specs=new Map<string, ShapeSpec>(),keys: string[]=[],seen=new Set<string>()
  const createdKeys:string[]=[]
+ const removedKeys=new Set<string>()
  for(const id of patch.objectIds){
   if(typeof id!=='string'||seen.has(id))continue
   seen.add(id)
@@ -385,16 +386,17 @@ export function applyRuntimeObjectPatch(target: unknown, engine: unknown, patch:
   const spec=specs.get(key)
   const node=state.nodes.get(key)
   if(!spec){
-   if(node){removeNode(canvasTarget,node,state.taps);state.nodes.delete(key);dropOrder(state,key)}
+   if(node){removeNode(canvasTarget,node,state.taps);state.nodes.delete(key);removedKeys.add(key)}
    state.blink.delete(key);state.flow.delete(key);state.spin.delete(key)
    continue
   }
   if(node&&node.type===spec.type&&node.kind===spec.kind&&node.levelActive===spec.levelActive)updateNode(canvasEngine,node,spec,callback,state.taps)
   else{
-   if(node){removeNode(canvasTarget,node,state.taps);state.nodes.delete(key);dropOrder(state,key);state.blink.delete(key);state.flow.delete(key);state.spin.delete(key)}
+   if(node){removeNode(canvasTarget,node,state.taps);state.nodes.delete(key);removedKeys.add(key);state.blink.delete(key);state.flow.delete(key);state.spin.delete(key)}
    state.nodes.set(key,createNode(canvasEngine,spec,callback,state.taps));createdKeys.push(key)
   }
  }
+ if(removedKeys.size)state.order=sceneOrder(state).filter(key=>!removedKeys.has(key))
  mergeChangedAnimations(state,keys,specs)
  if(createdKeys.length)reorderTarget(canvasTarget,state,modelOrder(state,shapeOrder())??[...sceneOrder(state),...createdKeys])
  return {blinkShapes:[...state.blink.values()],flowShapes:[...state.flow.values()]}
