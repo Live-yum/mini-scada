@@ -25,6 +25,8 @@ MAX_ARTIFACT = 2 * 1024 * 1024
 
 def require(ok, stage):
     if not ok:
+        # Stage strings are defined by this test, never service response text.
+        print(json.dumps({"windowsMGPCheckFailed": stage}))
         raise RuntimeError(stage)
 
 
@@ -113,7 +115,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def call(client, path, body=None, method=None, expected=200):
     status, envelope = client.call(path, body, method)
-    require(status == expected and isinstance(envelope.get("data"), dict), "HTTP response")
+    require(status == expected and isinstance(envelope.get("data"), dict), f"HTTP expected {expected}, observed {status}")
     return envelope["data"]
 
 
@@ -178,19 +180,23 @@ def exercise_http(server, working, mgp, archive, preview):
             ("windows-ht-zip", archive, "one.zip", "hybrid", 3),
             ("windows-go-mgp", mgp, "one.mgp", "editable", 2),
         ):
-            screen = call(client, "/screens", {"name": stem, "slug": stem, "mode": "editable"})
+            screen = call(client, "/screens", {"name": stem, "slug": stem, "mode": mode})
+            drill.step(stem + "-screen-created")
             path = "/screens/" + opaque_id(screen["id"])
             draft = imported(client, path, screen["version"], source, filename, mode)
+            drill.step(stem + "-imported-original-verified")
             scene = draft["scene"]
             require(len(scene["objects"]) == count, "imported object count")
             if stem == "windows-ht-zip":
                 require({a["hash"] for a in scene["assets"]} == {thumb_sha} and
                         any(o.get("type") == "image" and o["geometry"].get("assetHash") == thumb_sha for o in scene["objects"]) and
-                        (data / "assets" / thumb_sha[:2] / thumb_sha).read_bytes() == preview, "paired PNG round trip")
+                        request_bytes(client, "/api/v1" + path + "/assets/" + thumb_sha + "?version=" +
+                                      opaque_id(draft["versionId"])) == preview, "paired PNG round trip")
             else:
                 origin = scene["compat"]["mgpImport"]
                 require(origin.get("sourceSha256") == file_sha and origin.get("requiresReview") is True and
                         origin.get("sourceInteractionsExecuted") is False, "native MGP review contract")
+            drill.step(stem + "-scene-verified")
             marker = stem + "-saved"
             scene["objects"].append({"id": marker, "type": "text", "layerId": scene["layers"][0]["id"],
                                      "transform": [1, 0, 0, 1, 20, 20],
@@ -203,6 +209,7 @@ def exercise_http(server, working, mgp, archive, preview):
                     any(o["id"] == marker for o in saved["scene"]["objects"]) and
                     not call(client, path).get("publishedVersionId"), "draft-only save")
             drafts[path] = saved
+            drill.step(stem + "-draft-saved")
         # Successful runs create this parent, reuse it, and remove the worker's private children.
         private_worker_root = data / "mgp-worker"
         for _ in range(40):
