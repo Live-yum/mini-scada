@@ -147,7 +147,9 @@ test('多选组合与普通图元整体移动，含锁定对象时不发生部�
   await save()
   expect((await api(endpoint+'/draft')).scene.objects).toHaveLength(objects.length)
   await page.getByRole('tab',{name:'列表',exact:true}).click()
-  await page.getByTitle('group-one',{exact:true}).click()
+  const groupRow=page.locator('button.object-row[data-object-id="group-one"]')
+  await expect(groupRow).toHaveAccessibleName(/组合/)
+  await groupRow.click()
   await page.getByRole('button',{name:'删除组合',exact:true}).click()
   await save()
   const deleted=(await api(endpoint+'/draft')).scene.objects

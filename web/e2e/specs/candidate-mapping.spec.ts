@@ -131,7 +131,10 @@ test.describe('candidate mapping interaction', () => {
     await row.getByRole('button', { name: '配置绑定', exact: true }).click()
     const editor=page.getByRole('dialog',{name:'数据绑定',exact:true})
     await expect(editor.getByRole('button',{name:'测点选择',exact:true})).toContainText('MAP-PT-01')
-    await expect(editor.getByLabel('文本规则',{exact:true})).toHaveValue('formatNumber')
+    const textRule=editor.getByRole('combobox').filter({has:page.getByRole('option',{name:'数值格式',exact:true})})
+    await expect(textRule).toBeVisible()
+    await expect(textRule).toHaveValue('formatNumber')
+    await expect(editor.getByLabel('小数位数',{exact:true})).toHaveValue('2')
     await editor.getByRole('button',{name:'确定',exact:true}).click()
     await expect(editor).toHaveCount(0)
     const unsaved=await api(runtime.baseURL,cookie,runtime.csrf,screenPath+'/draft')
@@ -149,7 +152,7 @@ test.describe('candidate mapping interaction', () => {
     const objects = draft.data.scene.objects
     const bindings = objects.find((o: any) => o.id === 'label').bindings
     expect(bindings).toHaveLength(1)
-    expect(bindings[0]).toMatchObject({ property: 'text', op: 'formatNumber', pointIds: [pointId] })
+    expect(bindings[0]).toMatchObject({ property: 'text', op: 'formatNumber', pointIds: [pointId], params: {decimals:2,suffix:''} })
     expect(objects.find((o: any) => o.id === 'lamp').bindings).toEqual([])
   })
 
