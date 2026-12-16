@@ -7,6 +7,10 @@ on:
       - 'scripts/backup_restore_drill.py'
       - 'scripts/test_backup_restore_drill.py'
       - 'scripts/verify_backup_process.py'
+      - 'scripts/verify_windows_native_mgp.py'
+      - 'internal/mgp/**'
+      - 'internal/cli/mgphtctl/**'
+      - 'internal/importer/**'
       - 'cmd/scadactl/**'
       - 'internal/backup/**'
 permissions:
@@ -67,5 +71,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pwsh -NoProfile -File scripts/tests/build-offline-integration.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Restore into a new directory and verify a second clean process exit
+      - name: Check native MGP on Windows and verify clean backup and recovery exits
         run: python scripts/verify_backup_process.py
