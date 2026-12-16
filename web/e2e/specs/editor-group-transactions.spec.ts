@@ -24,8 +24,8 @@ test('5000 图元组合及解组只提交相关记录，撤销重做与保存保
  await expect(canvas).toBeVisible()
  const starting=await canvas.elementHandle()
  await page.getByRole('searchbox',{name:'查找图元'}).fill('leaf-')
- await page.locator('.object-row[title="leaf-0"]').click()
- await page.locator('.object-row[title="leaf-1"]').click({modifiers:['Control']})
+ await page.locator('.object-row[data-object-id="leaf-0"]').click()
+ await page.locator('.object-row[data-object-id="leaf-1"]').click({modifiers:['Control']})
  const button=(name:string)=>page.getByRole('button',{name,exact:true})
  const menu=async(name:string)=>{
   await page.locator('.editor-tools summary').filter({hasText:/^编辑$/}).click()

@@ -11,7 +11,7 @@ function inserted(meta:ImageMeta){
  const result=insertImageObject(props.scene,meta)
  if(!result){error.value='无法插入图片：场景或图片信息无效';return}
  emit('change',result.scene)
- notice.value=`已插入图片图元 ${result.objectId}；保存草稿后生效，可在属性面板调整位置和尺寸。`
+ notice.value='已插入图片图元；保存草稿后生效，可在属性面板调整位置和尺寸。'
 }
 </script>
 <template>

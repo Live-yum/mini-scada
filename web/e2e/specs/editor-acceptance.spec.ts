@@ -341,6 +341,9 @@ test.describe('flow 发布/回滚/只读令牌', () => {
   })
 
   test('token-panel-visible', async () => {
+    await expect(page.getByRole('button',{name:'免登录访问',exact:true})).toHaveCount(1)
+    await page.getByRole('button',{name:'免登录访问',exact:true}).click()
+    await expect(page.getByRole('dialog',{name:/免登录访问/})).toBeVisible()
     const panel = page.locator('section.panel').filter({ hasText: '免登录访问' }).first()
     expect(await panel.count(), '应存在免登录访问面板').toBe(1)
   })

@@ -1,6 +1,6 @@
 // 候选映射与绑定交互（断言迁移自 scripts/ui_r7_candidate_mapping.py 的映射链路）：
 // 1) 无候选的 fixture 导入后候选面板显示空态（明确提示而非报错）；
-// 2) 测点面板一键建议绑定：绑定后草稿可见、页面状态一致；
+// 2) 测点面板建议进入样式绑定：绑定后草稿可见、页面状态一致；
 // 3) 真实语料（MGP_CORPUS_DIR 指向流程图目录）存在时，验证候选建议绑定正路径。
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -97,14 +97,14 @@ test.describe('candidate mapping interaction', () => {
     const row = page.locator('button.object-row').first()
     await row.click()
     await expect(row).toHaveAttribute('aria-pressed', 'true')
-    await page.getByRole('tab', { name: '数据绑定', exact: true }).click()
+    await page.getByRole('tab', { name: '绑定概览', exact: true }).click()
     const panel = page.locator('.binding-candidates')
     await expect(panel).toBeVisible()
     await expect(panel).toContainText(/没有关联的候选测点|选择由导入生成的图元/)
     await expect(panel.locator('[role=alert], .candidate-row')).toHaveCount(0)
   })
 
-  test('测点面板可一键建议绑定到选中图元', async ({ page }) => {
+  test('测点面板将建议带入样式，未经确认和保存不修改草稿', async ({ page }) => {
     const runtime = loadRuntime()
     const cookie = `session=${runtime.session}`
     const pointId = await seedPoint(runtime.baseURL, cookie, runtime.csrf, 'MAP-PT-01', 'float64')
@@ -113,7 +113,7 @@ test.describe('candidate mapping interaction', () => {
     await page.goto(`${runtime.baseURL}/#/screens/${screen.id}/edit`, { waitUntil: 'networkidle', timeout: 30_000 })
     // 画布选择文本图元（工具栏选择模式下点击图元）：直接用图层列表行更稳定。
     await page.getByRole('tab', { name: '列表' }).click()
-    await page.locator('button.object-row[title="label"]').click()
+    await page.locator('button.object-row[data-object-id="label"]').click()
     // 左栏测点页签搜索并绑定。
     await page.getByRole('tab', { name: '测点' }).click()
     const search = page.getByLabel('搜索测点')
@@ -121,11 +121,28 @@ test.describe('candidate mapping interaction', () => {
     await page.getByRole('button', { name: '搜索' }).click()
     const row = page.locator('.point-list li', { hasText: 'MAP-PT-01' })
     await expect(row).toBeVisible({ timeout: 15_000 })
-    page.once('dialog', dialog => dialog.accept())
-    const save = page.waitForResponse(res => new URL(res.url()).pathname === '/api/v1/screens/' + screen.id + '/bindings' && res.request().method() === 'POST')
-    await row.getByRole('button', { name: '绑定', exact: true }).click()
+    await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
+    const screenPath='/screens/'+screen.id
+    const before=await api(runtime.baseURL,cookie,runtime.csrf,screenPath)
+    let oldBindingWrites=0
+    page.on('request',req=>{
+      if(new URL(req.url()).pathname==='/api/v1'+screenPath+'/bindings'&&req.method()==='POST')oldBindingWrites++
+    })
+    await row.getByRole('button', { name: '配置绑定', exact: true }).click()
+    const editor=page.getByRole('dialog',{name:'数据绑定',exact:true})
+    await expect(editor.getByRole('button',{name:'测点选择',exact:true})).toContainText('MAP-PT-01')
+    await expect(editor.getByLabel('文本规则',{exact:true})).toHaveValue('formatNumber')
+    await editor.getByRole('button',{name:'确定',exact:true}).click()
+    await expect(editor).toHaveCount(0)
+    const unsaved=await api(runtime.baseURL,cookie,runtime.csrf,screenPath+'/draft')
+    expect(unsaved.data.screenVersion).toBe(screen.version)
+    expect(unsaved.data.scene.objects.find((o:any)=>o.id==='label').bindings).toEqual([])
+    const save=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/v1'+screenPath+'/draft'&&res.request().method()==='PUT')
+    await page.getByRole('button',{name:'保存草稿',exact:true}).click()
     expect((await save).status()).toBe(200)
-    await expect(page.getByText('绑定已保存为新草稿，已发布画面未改变', { exact: true })).toBeVisible()
+    await expect(page.getByText('草稿已保存',{exact:true})).toBeVisible()
+    expect(oldBindingWrites).toBe(0)
+    expect((await api(runtime.baseURL,cookie,runtime.csrf,screenPath)).data.publishedVersionId).toBe(before.data.publishedVersionId)
     const draft = await api(runtime.baseURL, cookie, runtime.csrf, '/screens/' + screen.id + '/draft')
     expect(draft.status).toBe(200)
     expect(draft.data.screenVersion).toBe(screen.version + 1)
@@ -189,12 +206,12 @@ test.describe('candidate mapping interaction', () => {
     await page.goto(`${runtime.baseURL}/#/screens/${screenId}/edit`, { waitUntil: 'networkidle', timeout: 60_000 })
     await expect(page.locator('.scene-editor')).toBeVisible()
     await page.getByRole('tab', { name: '列表', exact: true }).click()
-    const objectRow = page.locator('.object-row').and(page.getByTitle(String(selected.id), { exact: true }))
+    const objectRow = page.locator('.object-row').and(page.locator('[data-object-id='+JSON.stringify(String(selected.id))+']'))
     await expect(objectRow).toHaveCount(1)
     await objectRow.click()
     await expect(objectRow).toHaveClass(/\bactive\b/)
     const response = page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/screens/${screenId}/binding-candidates` && response.request().method() === 'GET')
-    await page.getByRole('tab', { name: '数据绑定', exact: true }).click()
+    await page.getByRole('tab', { name: '绑定概览', exact: true }).click()
     expect((await response).status()).toBe(200)
     const panel = page.locator('.binding-candidates')
     await expect(panel).toBeVisible({ timeout: 15_000 })
@@ -203,14 +220,14 @@ test.describe('candidate mapping interaction', () => {
     expect((await rows.locator('strong').allTextContents()).sort()).toEqual(related.map(candidate => candidate.name).sort())
     await expect(panel.locator('[role=alert]')).toHaveCount(0)
     for (const row of await rows.all()) {
-      const bind = row.getByRole('button', { name: '按建议绑定', exact: true })
+      const bind = row.getByRole('button', { name: '在样式中配置', exact: true })
       if (await bind.count()) {
         await expect(row.locator('.tag.ok')).toContainText('建议：')
         await expect(bind).toBeEnabled()
       } else {
         // A real unmatched/ambiguous/incompatible candidate must explain why.
         // Generic "无建议", query failures and an empty panel cannot pass.
-        await expect(row.locator('.tag.warn')).toHaveText(/^(没有精确匹配的测点，请在手动绑定中选择|匹配到 \d+ 个测点，请人工选择|类型不兼容，请手动绑定|int64 精度受限，请手动绑定|可见性已有绑定|文本已有绑定|已确认绑定)$/)
+        await expect(row.locator('.tag.warn')).toHaveText(/^(没有精确匹配的测点，请在样式绑定中选择|匹配到 \d+ 个测点，请人工选择|类型不兼容，请(?:手动|样式)绑定|int64 精度受限，请(?:手动|样式)绑定|可见性已有绑定|文本已有绑定|已确认绑定)$/)
       }
     }
   })

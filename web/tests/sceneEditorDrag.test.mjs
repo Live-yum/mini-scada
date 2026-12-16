@@ -30,7 +30,7 @@ const result = await build({
   plugins: [elementPlusStub, {name: 'editor-test', setup(b){
     b.onResolve({filter: /^(leafer-ui|vue-router)$/}, args => ({path: args.path, namespace: 'test-virtual'}))
     b.onResolve({filter: /^(?:\.\.\/)+(?:shared\/)?api\/client$/}, () => ({path: 'test-api', namespace: 'test-virtual'}))
-    b.onResolve({filter: /(?:ScenePreview|ScreenVersions)\.vue$/}, () => ({path: 'test-stub', namespace: 'test-virtual'}))
+    b.onResolve({filter: /(?:ScenePreview|ScreenVersions|SceneJsonEditor|TransformEditor)\.vue$/}, () => ({path: 'test-stub', namespace: 'test-virtual'}))
     b.onLoad({filter: /.*/, namespace: 'test-virtual'}, args => ({contents: virtual[args.path], loader: 'js'}))
     b.onLoad({filter: /\.vue$/}, async args => {
       const source = await readFile(args.path, 'utf8'), descriptor = parse(source, {filename: args.path}).descriptor
@@ -257,7 +257,8 @@ test('selecting from the object list keeps the existing Leafer canvas and scene 
   try {
     const canvas = globalThis.__editorTestDraw
     const firstShape = shapeOf(rotatedID)
-    const row = nodes(host, n => n.type === 'button' && n.props.title === rotatedID)[0]
+    const row = nodes(host, n => n.type === 'button' && n.props['data-object-id'] === rotatedID)[0]
+    assert.ok(row?.props.title&&!row.props.title.includes(rotatedID),'readable label does not display the internal ID')
     assert.ok(firstShape)
     click(row)
     await settle()

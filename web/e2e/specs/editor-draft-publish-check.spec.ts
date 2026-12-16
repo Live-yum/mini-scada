@@ -47,7 +47,7 @@ test('预先检查已保存草稿，分页定位图元且不触发发布',async(
  if(process.env.SCADA_CAPTURE_PUBLISH_CHECK==='1') await page.screenshot({path:info.outputPath('publish-check.png')})
  await dialog.getByRole('button',{name:'定位图元 preflight-object-41',exact:true}).click()
  await expect(dialog).toHaveCount(0)
- const selected=page.locator('button.object-row[title="preflight-object-41"]')
+ const selected=page.locator('button.object-row[data-object-id="preflight-object-41"]')
  await expect(selected).toHaveAttribute('aria-pressed','true')
  expect(checkRequests).toBe(1)
  expect(publishAttempts).toBe(0)

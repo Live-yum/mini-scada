@@ -63,7 +63,7 @@ const importFile = () => emit('import')
   </button>
   <button class="outline" :disabled="busy||versionStale||hasUnsavedChanges||!selected||!selected.draftVersionId" @click="publish" title="发布草稿" aria-label="发布草稿"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 16V3m-5 5 5-5 5 5"/></svg><span class="visually-hidden">发布草稿</span></button>
   <button class="outline" :disabled="busy||versionStale||!selected||!selected.publishedVersionId" @click="unpublish" title="取消发布" aria-label="取消发布"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M4 12a8 8 0 1 0 8-8 8 8 0 0 0-8 8"/></svg><span class="visually-hidden">取消发布</span></button>
-  <button class="outline" :disabled="busy||!selected" @click="openAdvanced" title="跳转与绑定配置" aria-label="跳转与绑定配置"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14l6-6M7 9 4 12a5 5 0 0 0 7 7l3-3m-4-8 3-3a5 5 0 0 1 7 7l-3 3"/></svg><span class="visually-hidden">跳转与绑定配置</span></button>
+  <button class="outline" :disabled="busy||!selected" @click="openAdvanced" title="画面配置" aria-label="画面配置"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14l6-6M7 9 4 12a5 5 0 0 0 7 7l3-3m-4-8 3-3a5 5 0 0 1 7 7l-3 3"/></svg><span class="visually-hidden">画面配置</span></button>
   </div>
  </header>
 </template>

@@ -3,19 +3,11 @@
 // 单位展示，选中图元后可一键按建议规则绑定（与数据绑定页签同一套校验）。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { request, type Connection, type Page, type Point } from '../../shared/api/client'
-import { boundedBindingRequest, validateBindingSave } from '../../features/screens/editor/bindings/manualBindingRequests'
-import { validateManualBinding } from '../../features/screens/editor/bindings/manualBindingValidation'
+import { boundedBindingRequest } from '../../features/screens/editor/bindings/manualBindingRequests'
 import { suggestBinding } from '../../features/screens/editor/bindings/bindingSuggestion'
 
-type Saved = { screenId: string; versionId: string; screenVersion: number }
-const props = defineProps<{
-  screenId: string
-  expectedVersion: number
-  scene: unknown
-  selected: Record<string, any> | null
-  disabled: boolean
-}>()
-const emit = defineEmits<{ saved: [value: Saved]; uncertain: [id: string]; busyChange: [value: boolean] }>()
+const props=defineProps<{screenId:string;selected:Record<string,any>|null;disabled:boolean}>()
+const emit=defineEmits<{'configure-binding':[value:{point:Point;property:'visible'|'text';operator:string}]}>()
 
 const query = ref('')
 const appliedQuery = ref('')
@@ -25,7 +17,6 @@ const items = ref<Point[]>([])
 const total = ref(0)
 const connections = ref<Connection[]>([])
 const loading = ref(false)
-const busy = ref(false)
 const error = ref('')
 let active = true
 let sequence = 0
@@ -66,7 +57,6 @@ async function load(next: number, queryText = appliedQuery.value) {
 }
 
 function search() {
-  if (props.disabled || busy.value) return
   const value = query.value.trim()
   if (new TextEncoder().encode(value).length > 120) { error.value = '搜索条件不能超过 120 字节'; return }
   void load(1, value)
@@ -76,37 +66,11 @@ function connectionName(id: string) {
   return connections.value.find((c: Connection) => c.id === id)?.name ?? ''
 }
 
-async function quickBind(point: Point) {
-  if (props.disabled || busy.value || !hasSelection) return
-  const suggestion = suggestBinding(point, props.selected)
-  if (!suggestion.rule) { error.value = suggestion.reason || '类型不兼容，请到数据绑定页签手动配置'; return }
-  const suggestionRule = suggestion.rule
-  const object = props.selected as { id: string; type: string; bindings: unknown[] }
-  let rule
-  try {
-    rule = validateManualBinding({ object, point, property: suggestion.rule.property, op: suggestion.rule.op, paramsJSON: suggestion.rule.paramsJSON })
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '绑定参数无效'
-    return
-  }
-  if (!confirm(`确认把测点「${point.name}」绑定到图元「${object.id}」的${suggestion.label}？此操作会创建新草稿。`)) return
-  const target = props.screenId, expected = props.expectedVersion, objectId = object.id
-  busy.value = true
-  error.value = ''
-  emit('busyChange', true)
-  const controller = new AbortController()
-  try {
-    const response = await boundedBindingRequest((signal: AbortSignal) => request<Saved>(`/screens/${target}/bindings`, 'POST', { expectedVersion: expected, objectId, pointId: point.id, property: suggestionRule.property, ...rule }, signal), controller, 30000)
-    const result = validateBindingSave(response, target, expected)
-    if (active) emit('saved', result)
-  } catch (e) {
-    if (active) {
-      error.value = `${controller.signal.aborted ? '绑定请求超时' : e instanceof Error ? e.message : '绑定失败'}；结果可能已提交，请重新选择画面核对`
-      emit('uncertain', target)
-    }
-  } finally {
-    if (active) { busy.value = false; emit('busyChange', false) }
-  }
+function configureBinding(point:Point){
+ if(props.disabled||!hasSelection.value)return
+ const suggestion=suggestBinding(point,props.selected)
+ if(!suggestion.rule){error.value=suggestion.reason||'请在样式中选择要绑定的属性';return}
+ emit('configure-binding',{point,property:suggestion.rule.property,operator:suggestion.rule.op})
 }
 </script>
 
@@ -132,7 +96,7 @@ async function quickBind(point: Point) {
           <span v-if="point.unit" class="tag">{{ point.unit }}</span>
           <span class="sub">{{ connectionName(point.connectionId) }}</span>
         </div>
-        <button type="button" class="primary" :disabled="disabled || busy || !hasSelection" :title="hasSelection ? '按建议规则绑定到选中图元' : '先在画布选择图元'" @click="quickBind(point)">绑定</button>
+        <button type="button" class="primary" :disabled="disabled || !hasSelection" :title="hasSelection ? '在样式中配置选中图元的绑定' : '先在画布选择图元'" @click="configureBinding(point)">配置绑定</button>
       </li>
     </ul>
     <p v-else class="sub">没有匹配的测点。</p>

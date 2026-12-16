@@ -324,7 +324,7 @@ const result = await build({
   plugins:[elementPlusStub,{name:'editor-test',setup(b){
     b.onResolve({filter:/^(leafer-ui|vue-router)$/},args=>({path:args.path,namespace:'test-virtual'}))
     b.onResolve({filter:/^(?:\.\.\/)+(?:shared\/)?api\/client$/},()=>({path:'test-api',namespace:'test-virtual'}))
-    b.onResolve({filter:/(?:ScenePreview|ScreenVersions)\.vue$/},()=>({path:'test-stub',namespace:'test-virtual'}))
+    b.onResolve({filter:/(?:ScenePreview|ScreenVersions|SceneJsonEditor|TransformEditor)\.vue$/},()=>({path:'test-stub',namespace:'test-virtual'}))
     b.onLoad({filter:/.*/,namespace:'test-virtual'},args=>({contents:virtual[args.path],loader:'js'}))
     b.onLoad({filter:/\.vue$/},async args=>{
       const source=await readFile(args.path,'utf8'), descriptor=parse(source,{filename:args.path}).descriptor
@@ -416,7 +416,7 @@ test('production editor keeps bound/action objects non-draggable but allows fiel
     await settle()
     assert.match(label(host),/无法绘制/)
     assert.equal(input(host,custom.id+':width'),undefined,'placeholder object has no property inputs')
-    assert.ok(nodes(host,n=>n.type==='button'&&n.props.title===custom.id&&label(n).includes('占位'))[0],'object list marks the unrenderable object')
+    assert.ok(nodes(host,n=>n.type==='button'&&n.props['data-object-id']===custom.id&&!String(n.props.title).includes(custom.id)&&label(n).includes('占位'))[0],'object list marks the unrenderable object')
 
     const boundShape=draw.shapes.find(value=>value.name===bound.id)
     assert.equal(boundShape.draggable,false,'read-only object is not draggable')

@@ -22,10 +22,11 @@ test('双击组合内图元后直接绑定数值、保留颜色、支持清除�
  const path='/screens/'+screen.id
  const base={layerId:'main',transform:[1,0,0,1,0,0],style:{},bindings:[],actions:[]}
  const color={property:'fill',op:'rangeColor',pointIds:[pt.id],params:{ranges:[{min:0,max:100,color:'#008060'}],defaultColor:'#dbe5ea',unknownColor:'#626e78'}}
+ const readingId='b56d8f4a14d7458d9a10c986f1a3e63b'
  const objects=[
   {...base,id:'g',type:'group',geometry:{width:0,height:0},compat:{source:{a:{'mgp.type':33}}}},
   {...base,id:'box',type:'rect',parentId:'g',transform:[1,0,0,1,40,40],geometry:{width:280,height:130},style:{fill:'#212121'}},
-  {...base,id:'reading',type:'text',parentId:'g',z:2,transform:[1,0,0,1,70,60],geometry:{width:160,height:45,text:'#.###'},style:{fill:'#00ff00',fontSize:24},bindings:[color]}]
+  {...base,id:readingId,type:'text',parentId:'g',z:2,transform:[1,0,0,1,70,60],geometry:{width:160,height:45,text:'#.###'},style:{fill:'#00ff00',fontSize:24},bindings:[color]}]
  await api(path+'/draft','PUT',{expectedVersion:screen.version,scene:{schemaVersion:1,mode:'editable',canvas:{width:450,height:300},layers:[{id:'main'}],assets:[],objects}})
  await page.context().addCookies([{name:'session',value:rt.session,domain:'127.0.0.1',path:'/'}])
  await page.goto(rt.baseURL+'/#'+path+'/edit')
@@ -33,13 +34,17 @@ test('双击组合内图元后直接绑定数值、保留颜色、支持清除�
  await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
  const box=(await page.locator('.canvas-sizer').boundingBox())!
  const at=(x:number,y:number)=>[box.x+x*box.width/450,box.y+y*box.height/300] as const
- const id=page.locator('.identity-detail code')
+ const selectedRow=page.locator('.object-row[aria-pressed="true"]')
  await page.mouse.click(...at(255,140))
- await expect(id).toHaveText('g')
+ await expect(selectedRow).toHaveAttribute('data-object-id','g')
  await page.mouse.dblclick(...at(255,140))
- await expect(id).toHaveText('box')
+ await expect(selectedRow).toHaveAttribute('data-object-id','box')
  await page.mouse.dblclick(...at(91,78))
- await expect(id).toHaveText('reading')
+ await expect(selectedRow).toHaveAttribute('data-object-id',readingId)
+ await expect(selectedRow).toHaveAccessibleName(/#\.###/)
+ await expect(selectedRow).not.toContainText(readingId)
+ await expect(selectedRow).not.toHaveAttribute('title',new RegExp(readingId))
+ await expect(page.locator('.identity-detail')).toHaveCount(0)
  const button=(name:string)=>page.getByRole('button',{name,exact:true})
  await page.screenshot({path:test.info().outputPath('right.png')})
  await button('绑定文本内容').click()

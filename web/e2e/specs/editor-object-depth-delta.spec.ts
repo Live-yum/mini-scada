@@ -33,7 +33,7 @@ test('5000 图元同图层上移仅修改目标层级，保留画布和历史',a
  const red=[195,34,38,255],blue=[22,77,186,255]
  await expect.poll(ink).toEqual(red)
  await page.getByRole('searchbox',{name:'查找图元'}).fill('target-')
- await page.locator('.object-row[title="target-base"]').click()
+ await page.locator('.object-row[data-object-id="target-base"]').click()
  const probe=async(action:()=>Promise<void>)=>{
   await page.evaluate(()=>{
    const stringify=JSON.stringify

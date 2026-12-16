@@ -71,7 +71,7 @@ test('large picture library limits mounted previews and finds assets outside the
  await page.getByRole('button',{name:'项目图片',exact:true}).click()
  await search.fill(lastHash)
  await expect(page.getByRole('button',{name:'图片资源分页',exact:true})).toBeVisible()
- await page.getByRole('button',{name:'当前引用',exact:true}).click()
+ await page.getByRole('button',{name:'画面图片',exact:true}).click()
  await search.fill(lastHash)
  await expect(inserts).toHaveCount(1)
  await inserts.click()

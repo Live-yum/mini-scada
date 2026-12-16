@@ -23,8 +23,8 @@ test('多选对齐只更新图元位移，撤销和保存保持同一画布',asy
  const surface=page.locator('.editor-center canvas').first()
  await expect(surface).toBeVisible()
  const original=await surface.elementHandle()
- await page.locator('.object-row[title="existing-0"]').click()
- await page.locator('.object-row[title="existing-1"]').click({modifiers:['Control']})
+ await page.locator('.object-row[data-object-id="existing-0"]').click()
+ await page.locator('.object-row[data-object-id="existing-1"]').click({modifiers:['Control']})
  const undo=page.locator('.editor-tools').getByRole('button',{name:'撤销',exact:true})
  for(const label of ['左对齐','水平居中','右对齐','顶对齐','垂直居中','底对齐']){
   await page.getByRole('button',{name:'相对画布'+label,exact:true}).click()

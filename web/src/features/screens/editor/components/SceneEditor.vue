@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resolveObjectRenames } from '../editorObjectNames'
 import {inject,type ShallowRef,computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,toRaw,watch,type CSSProperties} from 'vue'
 import {pipeStrokes} from '../../../../shared/scene/model/polylineStyle'
 import {Leafer,Group,Rect,Ellipse,Text,Line as LeaferLine,Image as LeaferImage,PointerEvent as LeaferPointerEvent,DragEvent as LeaferDragEvent} from 'leafer-ui'
@@ -62,6 +63,7 @@ const emit=defineEmits<{change:[scene:unknown, appliedInput:string]; 'selection-
 type Obj=Record<string,any>
 type LeftTab='blueprints'|'icons'|'gallery'|'components'|'resources'|'points'
 type InspectorTab='style'|'animation'|'interaction'|'binding'
+type BindingShortcut={point?:import('../../../../shared/api/client').Point;property:import('../../../../components/editor/PropertyBindingDialog.vue').EditableProperty;operator?:string}
 type BottomTab='list'|'layers'|'minimap'|'diagnostics'
 const host=ref<HTMLElement|null>(null), scene=ref<Obj|null>(null), error=ref('')
 const undoStack=ref<SceneHistoryCommand[]>([]),redoStack=ref<SceneHistoryCommand[]>([]),historyNotice=ref(''),clipboard=ref('')
@@ -1323,8 +1325,9 @@ const searches=ref<Partial<Record<LeftTab,string>>>({})
 const leftSearch=computed({get:()=>searches.value[leftTab.value]??'',set:(text:string)=>{searches.value[leftTab.value]=text}})
 const leftTab=ref<LeftTab>('blueprints')
 const inspectorTab=ref<InspectorTab>('style')
+const bindingShortcut=shallowRef<BindingShortcut&{objectId:string}>()
 const bottomTab=ref<BottomTab>('list')
-const inspectorTabs:Array<{key:InspectorTab;label:string}>=[{key:'style',label:'样式'},{key:'animation',label:'动画'},{key:'interaction',label:'交互'},{key:'binding',label:'数据绑定'}]
+const inspectorTabs:Array<{key:InspectorTab;label:string}>=[{key:'style',label:'样式'},{key:'animation',label:'动画'},{key:'interaction',label:'交互'},{key:'binding',label:'绑定概览'}]
 const sceneStats=computed(()=>{const s=rowScene.value;const objs=Array.isArray(s?.objects)?s!.objects as Record<string,any>[]:[];let bound=0,unbound=0,warn=0;for(const o of objs){if(!o||typeof o!=='object')continue;const type=String(o.type||'');if(Array.isArray(o.bindings)&&o.bindings.length)bound++;else if(['rect','ellipse','text','polyline','image','group'].includes(type))unbound++;if(type==='placeholder')warn++;}return{objects:objs.length,bound,unbound,warn}})
 function openDiagnostics(){
  bottomTab.value='diagnostics'
@@ -1546,7 +1549,7 @@ function locateAuditedObject(id:string){
  void nextTick(()=>{
   measureViewport()
   selectObject(id)
-  inspectorTab.value='binding'
+  inspectorTab.value='style'
  })
 }
 function locateObject(id:string):boolean{
@@ -1851,7 +1854,20 @@ function assetInsertable(asset:Record<string,any>):boolean{
  return !!props.screenId&&/^[0-9a-f]{64}$/.test(String(asset.hash??''))&&(asset.mime==='image/png'||asset.mime==='image/jpeg')&&asset.kind==='image'
 }
 // ---------- 高级配置入口：由画面页打开抽屉并预选当前对象 ----------
-function openAdvanced(kind:'binding'|'navigation'){emit('open-advanced',kind)}
+function openAdvanced(kind:'binding'|'navigation'){if(kind==='binding')showBindingAudit();else emit('open-advanced',kind)}
+function configurePointBinding(request:BindingShortcut){
+ if(selectedIds.value.length!==1||!selected.value||props.pendingKeys.length)return
+ inspectorTab.value='style'
+ openInspector()
+ bindingShortcut.value={...request,objectId:String(selected.value.id)}
+}
+function insertUploadedImage(value:unknown){
+ if(!canEdit.value||props.pendingKeys.length)return
+ const next=forkEditorDraft(value)
+ if(!next)return
+ scene.value=next
+ commit()
+}
 function requestOpenScreen(id:string){if(typeof id!=='string'||!id||id===props.screenId)return;emit('open-screen',id)}
 // Dropped files use the same new-drawing dialog as the toolbar.
 const importDropping=ref(false)
@@ -1878,11 +1894,12 @@ function applyFind(changes:{id:string;field:string;value:string}[]){
  const edits=new Map(changes.map(c=>[c.id,c]))
  const ids=[...edits.keys()]
  const objects=readScene(drawing,()=>editorObjectsByIds(drawing,ids).filter(o=>objectPropertiesEditable(drawing,o)))
+ const renames=resolveObjectRenames(drawing,new Map(objects.flatMap(o=>{const edit=edits.get(String(o.id))!;return edit.field==='文字'?[]:[[String(o.id),edit.value] as const]})))
  const before=objects.map(o=>JSON.stringify(toRaw(o)))
  for(const o of objects){
   const edit=edits.get(String(o.id))!
   if(edit.field==='文字')o.geometry={...record(o.geometry),text:edit.value}
-  else o.name=edit.value
+  else o.name=renames.get(String(o.id))??edit.value
  }
  findOpen.value=false
  if(objects.length)commitProperties(objects,before,'',()=>draw(ids))
@@ -2034,7 +2051,7 @@ onBeforeUnmount(()=>{
 
   <div class="editor-body">
    <aside id="editor-panel-left" ref="leftPanel" v-show="!leftHidden" class="editor-left" :style="narrowPanels?undefined:{width:leftWidth+'px'}" aria-label="资源面板" @keydown.esc="escapeNarrowPanel('left',$event)">
-    <EditorLeftPanel @cancel-placement="cancelPlacement" :placing="placement?.key" :scene="scene" :preview-scene="panelScene" :screen-id="screenId" :active-screen-name="activeScreenName" :screen-list="screenList" :folders="folders" :can-edit="canEdit" :pending="pendingKeys.length>0" :active-tab="leftTab" :selected="selected??null" :selected-ids="selectedIds" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" v-model:search="leftSearch" @update:tab="cancelPlacement();leftTab=$event" @toggle-collapse="togglePanelCollapsed('left')" @open-screen="requestOpenScreen" @insert-preset="insertPresetItem" @insert-catalog="insertCatalogItem" @insert-reusable-template="insertReusableTemplate" @insert-asset="insertResourceImage" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
+    <EditorLeftPanel @cancel-placement="cancelPlacement" :placing="placement?.key" :scene="scene" :preview-scene="panelScene" :screen-id="screenId" :active-screen-name="activeScreenName" :screen-list="screenList" :folders="folders" :can-edit="canEdit" :pending="pendingKeys.length>0" :active-tab="leftTab" :selected="selected??null" :selected-ids="selectedIds" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" v-model:search="leftSearch" @update:tab="cancelPlacement();leftTab=$event" @toggle-collapse="togglePanelCollapsed('left')" @open-screen="requestOpenScreen" @insert-preset="insertPresetItem" @insert-catalog="insertCatalogItem" @insert-reusable-template="insertReusableTemplate" @insert-asset="insertResourceImage" @insert-uploaded-image="insertUploadedImage" @configure-binding="configurePointBinding" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
    </aside>
    <div v-if="!narrowPanels&&!leftHidden" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整左栏宽度" title="拖动调整左栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('left',$event)" @dblclick="resetPanelSize('left')"></div>
 
@@ -2076,7 +2093,7 @@ onBeforeUnmount(()=>{
 
    <div v-if="!narrowPanels&&!rightHidden" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整右栏宽度" title="拖动调整右栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('right',$event)" @dblclick="resetPanelSize('right')"></div>
    <aside id="editor-panel-right" ref="rightPanel" v-show="!rightHidden" class="editor-right" :style="narrowPanels?undefined:{width:rightWidth+'px'}" aria-label="检查器" @keydown.esc="escapeNarrowPanel('right',$event)">
-     <EditorInspector :read-capabilities="readInspector" @edit-binding="editBinding" @apply-flow-appearance="applyFlowAppearance" @open-binding-audit="showBindingAudit" @distribute="distribute" @align="align" :tabs="inspectorTabs" :active-tab="inspectorTab" :scene="panelScene" :selected="selected??null" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :pending-keys="pendingKeys" :screen-id="screenId||''" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" @update:tab="inspectorTab=$event" @toggle-collapse="togglePanelCollapsed('right')" @change-canvas="changeCanvas" @finish-canvas-input="finishCanvasInput" @cancel-canvas-input="cancelCanvasInput" @change="change" @finish-input="finishInput" @reset-pivot="resetPivot" @toggle-visible="toggleObjectVisible" @toggle-locked="toggleObjectLocked" @remove="remove" @select-group="selectGroup" @open-advanced="openAdvanced" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
+     <EditorInspector :read-capabilities="readInspector" @edit-binding="editBinding" @apply-flow-appearance="applyFlowAppearance" @open-binding-audit="showBindingAudit" @distribute="distribute" @align="align" :binding-shortcut="bindingShortcut" @consume-binding-shortcut="bindingShortcut=undefined" @open-canvas-settings="openCanvasSettings" @configure-binding="configurePointBinding" :tabs="inspectorTabs" :active-tab="inspectorTab" :scene="panelScene" :selected="selected??null" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :pending-keys="pendingKeys" :screen-id="screenId||''" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" @update:tab="inspectorTab=$event" @toggle-collapse="togglePanelCollapsed('right')" @change-canvas="changeCanvas" @finish-canvas-input="finishCanvasInput" @cancel-canvas-input="cancelCanvasInput" @change="change" @finish-input="finishInput" @reset-pivot="resetPivot" @toggle-visible="toggleObjectVisible" @toggle-locked="toggleObjectLocked" @remove="remove" @select-group="selectGroup" @open-advanced="openAdvanced" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
      <div v-if="!narrowPanels&&!layout.collapsedBottom&&!rightHidden" class="panel-resizer panel-resizer-h" role="separator" aria-orientation="horizontal" aria-label="调整下部面板高度" title="拖动调整下部面板高度，双击复位；布局保存到本机" @pointerdown="startPanelResize('bottom',$event)" @dblclick="resetPanelSize('bottom')"></div>
      <EditorBottomPanel :row-scene="rowScene" v-model:focused-layer="focusedLayer" @find="openFind" @add-layer="addLayer" @remove-layer="removeLayer" @layer-option="layerOption" :scene="panelScene" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :active-tab="bottomTab" :workspace-size="workspaceSize" :minimap-view="overviewWindow" :collapsed="layout.collapsedBottom" :height="bottomHeight" :screen-id="screenId" @update:tab="bottomTab=$event" @toggle-collapse="togglePanelCollapsed('bottom')" @select-object="selectObject" @set-layer-visible="setLayerVisible" @set-layer-locked="setLayerLocked" @shift-layer="shiftLayer" @locate="locateViewport"/>
    </aside>

@@ -15,7 +15,7 @@ type LayoutField='x'|'y'|'width'|'height'
 const layoutField=(key:string)=>['x','y','width','height'].includes(key)
 type Selection={id:string;type:string;geometry?:unknown;bindings:unknown[]}
 type Saved={screenId:string;versionId:string;screenVersion:number}
-const props=defineProps<{screenId:string;expectedVersion:number;scene:unknown;disabled:boolean;presetObjectId?:string;presetProperty?:AnimationProperty|'fill'|'stroke'|'text'|'visible'|LayoutField;local?:boolean}>()
+const props=defineProps<{screenId:string;expectedVersion:number;scene:unknown;disabled:boolean;presetObjectId?:string;presetProperty?:AnimationProperty|'fill'|'stroke'|'text'|'visible'|LayoutField;local?:boolean;footerId?:string;initialPoint?:Point;initialOperator?:string}>()
 const emit=defineEmits<{apply:[bindings:unknown[]];cancel:[];saved:[value:Saved];uncertain:[id:string];busyChange:[value:boolean]}>()
 const objects=computed<Selection[]>(()=>{const s=props.scene;if(!s||typeof s!=='object'||!('objects' in s)||!Array.isArray(s.objects))return [];return s.objects.filter((v):v is Selection=>!!v&&typeof v==='object'&&typeof v.id==='string'&&typeof v.type==='string'&&['rect','ellipse','text','polyline','image','group'].includes(v.type)).map(v=>({...v,bindings:Array.isArray(v.bindings)?v.bindings:[]}))})
 const object=ref(''),point=ref(''),property=ref<'text'|'visible'|LayoutField|'fill'|'stroke'|AnimationProperty>('visible'),op=ref('bool'),paramsJSON=ref(''),page=ref(1),items=ref<Point[]>([]),total=ref(0),loading=ref(false),busy=ref(false),error=ref('')
@@ -161,6 +161,7 @@ async function remove(){
 }
 watch(alreadyBound,(value,previous)=>{if(previous&&!value)void load(1)})
 onMounted(async()=>{
+ if(props.local&&props.initialPoint){if(property.value==='text'&&props.initialOperator==='formatNumber')op.value='formatNumber';choose(props.initialPoint);return}
  if(alreadyBound.value)return
  const prior=props.local?current.value:undefined
  const id=prior?.pointIds?.[0]
@@ -242,12 +243,14 @@ onMounted(async()=>{
    <div v-else-if="local&&op==='formatNumber'" class="inline-form numeric-fields"><label>小数位数<input v-model.number="decimals" type="number" min="0" max="6"></label><label>单位后缀<input v-model="suffix" maxlength="64"></label></div>
    <label v-else-if="!['identity','bool','signedFlow'].includes(op)" :title="ruleHints[op]">规则参数（JSON）<textarea v-model="paramsJSON" :disabled="disabled||busy" rows="4" spellcheck="false" class="binding-json"></textarea></label>
    </component>
-   <div v-if="local" class="binding-actions">
+   <Teleport v-if="local" :to="footerId ? '#'+footerId : 'body'" :disabled="!footerId" defer>
+   <div class="binding-actions">
     <span v-if="selectedPoint" class="text-preview">预览 <strong>{{textPreview}}</strong></span>
     <button type="button" class="primary" :disabled="disabled||loading||!selectedPoint||!colorValid||!!conversion.error" @click="save">确定</button>
     <button type="button" class="outline clear" :disabled="!current||disabled||loading" @click="applyLocal(true)">清除</button>
     <button type="button" class="outline" @click="emit('cancel')">取消</button>
    </div>
+   </Teleport>
    <button v-else class="primary" :title="disabled?disabledReason:undefined" :disabled="disabled||busy||loading||!selection||!selectedPoint||!colorValid" @click="save">确认添加绑定</button>
   </template>
   <template v-if="selection && (alreadyBound || (!presetProperty && selection.bindings.length))">
@@ -293,7 +296,7 @@ onMounted(async()=>{
 .rules .inline-form{margin:6px 0}
 .preset-binding>div:not(.binding-actions):not(.convert):not(.point-field)>.inline-form{display:grid;gap:8px}
 .preset-binding>div>.inline-form>label{display:grid;min-width:0;gap:4px}
-.binding-actions{border:none;gap:12px;align-items:center;padding:0;position:sticky;bottom:0;background:var(--c-panel)}
+.binding-actions{border:none;gap:12px;align-items:center;padding:0;flex-wrap:wrap;background:var(--c-panel)}
 .binding-actions button{min-width:60px;height:32px;border-radius:2px;padding:0 12px;flex:none;font-size:14px}
 .binding-actions button.primary{background:var(--c-primary);border-color:var(--c-primary);width:auto}
 .binding-actions button.clear{background:var(--c-bad-soft);color:var(--c-bad);border-color:var(--status-invalid-border);opacity:1}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { nextTick, computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ArrowDown, Expand, Fold, Monitor, Platform, Setting, SwitchButton } from '@element-plus/icons-vue'
 import { useRoute } from 'vue-router'
 import { confirmDiscardScene } from '../features/screens/draftGuard'
@@ -34,18 +34,31 @@ const compactMedia = window.matchMedia('(max-width: 1440px)')
 const compactViewport = ref(compactMedia.matches)
 const narrowMenuMedia = window.matchMedia('(max-width: 640px)')
 const narrowMenu = ref(narrowMenuMedia.matches), mobileMenuOpen = ref(false)
+const primaryNavToggle = ref<HTMLButtonElement|null>(null), mobileNavClose = ref<HTMLButtonElement|null>(null)
 const primaryNavChoice = ref<boolean | null>(null)
-const primaryNavCollapsed = computed(() => narrowMenu.value || (primaryNavChoice.value ?? (route.path === '/screens' || compactViewport.value)))
+const primaryNavCollapsed = computed(() => narrowMenu.value || (primaryNavChoice.value ?? compactViewport.value))
 const primaryNavExpanded = computed(() => narrowMenu.value ? mobileMenuOpen.value : !primaryNavCollapsed.value)
 function updateCompactViewport(event: MediaQueryListEvent) { compactViewport.value = event.matches }
-function closeMobileMenu() { mobileMenuOpen.value = false }
+function closeMobileMenu() {
+  if (!mobileMenuOpen.value) return
+  mobileMenuOpen.value = false
+  // Choosing a route can update the shell in the same render. Restore focus
+  // after that render, once the native dialog is no longer in the top layer.
+  void nextTick(() => {
+    if (narrowMenu.value && !mobileMenuOpen.value) primaryNavToggle.value?.focus({ preventScroll: true })
+  })
+}
 function updateNarrowMenu(event: MediaQueryListEvent) {
   narrowMenu.value = event.matches
   if (!event.matches) closeMobileMenu()
 }
 function togglePrimaryNav() {
-  if (narrowMenu.value) mobileMenuOpen.value = true
-  else primaryNavChoice.value = !primaryNavCollapsed.value
+  if (narrowMenu.value) {
+    mobileMenuOpen.value = true
+    void nextTick(() => {
+      if (mobileMenuOpen.value) mobileNavClose.value?.focus({ preventScroll: true })
+    })
+  } else primaryNavChoice.value = !primaryNavCollapsed.value
 }
 watch(() => route.path, closeMobileMenu)
 function closeAccountMenu() { document.getElementById('account-menu')?.hidePopover?.() }
@@ -173,7 +186,7 @@ onUnmounted(() => {
       <aside class="nav-primary" aria-label="一级导航">
         <div class="nav-primary-heading">
           <h2 v-if="!primaryNavCollapsed">工作台</h2>
-          <button class="nav-toggle" type="button" :title="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-label="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-controls="narrowMenu ? 'mobile-primary-nav' : 'rail-primary-nav'" :aria-haspopup="narrowMenu ? 'dialog' : undefined" :aria-expanded="primaryNavExpanded" @click="togglePrimaryNav">
+          <button ref="primaryNavToggle" class="nav-toggle" type="button" :title="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-label="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-controls="narrowMenu ? 'mobile-primary-nav' : 'rail-primary-nav'" :aria-haspopup="narrowMenu ? 'dialog' : undefined" :aria-expanded="primaryNavExpanded" @click="togglePrimaryNav">
             <Monitor v-if="primaryNavCollapsed" aria-hidden="true" /><Fold v-else aria-hidden="true" />
           </button>
         </div>
@@ -220,7 +233,7 @@ onUnmounted(() => {
       <div class="primary-menu-drawer">
         <header class="primary-menu-heading">
           <h2>工作台</h2>
-          <button type="button" class="nav-toggle" autofocus aria-label="关闭菜单" @click="closeMobileMenu"><Fold aria-hidden="true" /></button>
+          <button ref="mobileNavClose" type="button" class="nav-toggle" autofocus aria-label="关闭菜单" @click="closeMobileMenu"><Fold aria-hidden="true" /></button>
         </header>
         <PrimaryNavLinks id="mobile-primary-nav" :path="route.path" :active-section="current.section.key" @choose="closeMobileMenu" />
       </div>

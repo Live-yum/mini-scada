@@ -65,8 +65,12 @@ function up(e:PointerEvent){
   emit('place',preview.value)
 }
 function drag(e:DragEvent,drop=false){
-  if(!e.dataTransfer?.types.includes('application/x-scada-item'))return
+  const mime='application/x-scada-item'
+  if(!e.dataTransfer?.types.includes(mime))return
   e.preventDefault()
+  // Dragover cannot read the protected payload. The completed gesture must
+  // still match the armed catalog key; an old drag cannot place a newer plan.
+  if(drop&&e.dataTransfer.getData(mime)!==props.plan.key){leave();return}
   e.dataTransfer.dropEffect='copy'
   cursor.value=sample(e)
   if(drop)emit('place',preview.value)

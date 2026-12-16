@@ -100,8 +100,8 @@ test('multiple targets require an explicit choice and a source mismatch has no l
  try{
   assert.equal(button(rows(f.host)[0],'定位'),undefined)
   await expand(rows(f.host)[0])
-  const choices=nodes(rows(f.host)[0],n=>n.type==='button'&&String(n.props['aria-label']??'').startsWith('定位图元'))
-  assert.equal(choices.length,2)
+  const choices=nodes(rows(f.host)[0],n=>n.type==='button'&&String(n.props['aria-label']??'').startsWith('定位 '))
+  assert.deepEqual(choices.map(choice=>choice.props['aria-label']),['定位 矩形 1','定位 矩形 2'])
   assert.deepEqual(f.state.events,[])
   choices[1].props.onClick();await settle();assert.deepEqual(f.state.events,['second'])
   await expand(rows(f.host)[1])

@@ -1,17 +1,19 @@
 import { expect, test } from '@playwright/test'
 import { loadRuntime } from '../helpers/runtime'
 
-test('管理导航按参考尺寸展开、收起并保持可导航', async ({ page }) => {
+test('管理导航按参考尺寸展开、收起并保持可导航', async ({ page },info) => {
   const rt = loadRuntime()
   await page.setViewportSize({ width: 1912, height: 914 })
   await page.context().addCookies([{ name: 'session', value: rt.session, domain: '127.0.0.1', path: '/' }])
-  await page.goto(rt.baseURL + '/#/screens')
+  await page.goto(rt.baseURL + '/#/overview')
   const primary = page.locator('.nav-primary')
   const secondary = page.locator('.nav-secondary')
-  expect((await primary.boundingBox())!.width).toBe(61)
-  expect((await page.locator('.screen-workspace > .pane-main > .panel').boundingBox())!.x).toBeCloseTo(526,0)
-  await primary.getByRole('button',{name:'展开菜单'}).click()
   await expect(primary.getByRole('heading', { name: '工作台' })).toBeVisible()
+  const initialWidth=(await primary.boundingBox())!.width
+  await primary.getByRole('link',{name:'可视化'}).click()
+  await expect(page).toHaveURL(/#\/screens$/)
+  await expect(primary.getByRole('heading', { name: '工作台' })).toBeVisible()
+  expect((await primary.boundingBox())!.width).toBe(initialWidth)
   expect((await page.locator('.app-top').boundingBox())!.height).toBe(50)
   expect((await primary.boundingBox())!.width).toBe(201)
   expect((await secondary.boundingBox())!.width).toBe(200)

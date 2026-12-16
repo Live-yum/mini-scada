@@ -41,7 +41,7 @@ test('旋转缩放父组下实际位置命中，微移与拖动只改子图元�
   return [...canvas.getContext('2d')!.getImageData(x,y,1,1).data]
  })).toEqual([41,75,102,255])
  await clickWorld(235,110)
- const picked=page.locator('button.object-row[title="local-leaf"]')
+ const picked=page.locator('button.object-row[data-object-id="local-leaf"]')
  await expect(picked).toHaveAttribute('aria-pressed','true')
  await page.getByRole('region',{name:'组态画布'}).focus()
  await page.keyboard.press('Shift+ArrowRight')

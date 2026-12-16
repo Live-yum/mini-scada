@@ -28,7 +28,7 @@ const result = await build({
   plugins:[elementPlusStub,{name:'editor-test',setup(b){
     b.onResolve({filter:/^(leafer-ui|vue-router)$/},args=>({path:args.path,namespace:'test-virtual'}))
     b.onResolve({filter:/^(?:\.\.\/)+(?:shared\/)?api\/client$/},()=>({path:'test-api',namespace:'test-virtual'}))
-    b.onResolve({filter:/(?:ScenePreview|ScreenVersions)\.vue$/},()=>({path:'test-stub',namespace:'test-virtual'}))
+    b.onResolve({filter:/(?:ScenePreview|ScreenVersions|SceneJsonEditor|TransformEditor)\.vue$/},()=>({path:'test-stub',namespace:'test-virtual'}))
     b.onLoad({filter:/.*/,namespace:'test-virtual'},args=>({contents:virtual[args.path],loader:'js'}))
     b.onLoad({filter:/\.vue$/},async args=>{
       const source=await readFile(args.path,'utf8'), descriptor=parse(source,{filename:args.path}).descriptor
@@ -68,7 +68,6 @@ function nodes(root,match){return [root,...root.children.flatMap(child=>nodes(ch
 function label(n){return [n.text,...n.children.map(label)].join('')}
 function click(n){assert.ok(n, 'control exists');const f=n.props.onClick;assert.equal(typeof f,'function');f({target:n,preventDefault(){},stopPropagation(){}})}
 function button(root,text){return nodes(root,n=>n.type==='button'&&label(n)===text)[0]}
-function bindingSelect(root,name){const section=nodes(root,n=>n.type==='section'&&n.children.some(c=>c.type==='h3'&&label(c)==='手动添加测点绑定'))[0];assert.ok(section,'manual binding section exists');const field=nodes(section,n=>n.type==='label'&&label(n).startsWith(name))[0];assert.ok(field,`manual binding ${name} field exists`);return nodes(field,n=>n.type==='select')[0]}
 function input(root,key){return nodes(root,n=>n.type==='input'&&n.dataset.editorKey===key)[0]}
 function capture(root,target){const n=nodes(root,x=>typeof x.props.onInputCapture==='function')[0];assert.ok(n);n.props.onInputCapture({target})}
 
@@ -177,7 +176,7 @@ test('large scenes retain compact undo commands without copying the full scene s
   } finally {app.unmount();delete globalThis.__editorTestRouter;delete globalThis.__editorTestRequest;delete globalThis.__editorTestDraw;delete globalThis.confirm;delete globalThis.window;delete globalThis.document;delete globalThis.HTMLInputElement}
 })
 
-async function openScene(scene,bindingReply){
+async function openScene(scene,draftReply){
   globalThis.HTMLInputElement=Input
   globalThis.window={addEventListener(){},removeEventListener(){}}
   globalThis.document={activeElement:null}
@@ -189,10 +188,8 @@ async function openScene(scene,bindingReply){
     if(path==='/screens'||path.startsWith('/screens?'))return {items:[screen()],total:1,page:1,pageSize:200}
     if(path===`/screens/${screenID}`)return screen()
     if(path==='/imports')return {items:[]}
-    if(path==='/points?page=1&pageSize=100&q=')return {items:[{id:'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',name:'开关',code:'switch',type:'bool',connectionId:'c',archived:false}],total:1,page:1,pageSize:100}
-    if(path===`/screens/${screenID}/bindings`&&method==='POST'&&bindingReply)return bindingReply(body)
     if(path===`/screens/${screenID}/draft`&&method==='GET')return {scene:structuredClone(scene),versionId:draftID,screenVersion:state.version}
-    if(path===`/screens/${screenID}/draft`&&method==='PUT'){state.puts.push(structuredClone(body));state.version++;return {versionId:draftID}}
+    if(path===`/screens/${screenID}/draft`&&method==='PUT'){state.puts.push(structuredClone(body));state.version++;return draftReply?draftReply(body):{versionId:draftID}}
     throw Error(`unexpected request ${method} ${path}`)
   }
   const host=new Node('root'),app=renderer.createApp(Screens)
@@ -225,39 +222,42 @@ test('manual JSON synchronization starts a fresh history and saves the synchroni
   }finally{close()}
 })
 
-test('manual binding cannot use a stale preview after JSON is reverted',async()=>{
+test('Style binding cannot use a stale preview after raw JSON is reverted',async()=>{
   const {host,close}=await openScene(baseScene)
   try{
-    const objectSelect=()=>bindingSelect(host,'图元')
-    assert.equal(objectSelect().props.disabled,false)
+    const bindingLink=()=>nodes(host,n=>n.type==='button'&&n.props['aria-label']==='绑定填充颜色')[0]
+    const selectOriginal=async()=>{globalThis.__editorTestDraw.shapes[0].handlers.down();await settle()}
+    await selectOriginal()
+    assert.equal(bindingLink().props.disabled,false)
     click(button(host,'高级 JSON'));await settle()
     const textarea=nodes(host,n=>n.type==='textarea')[0],saved=textarea.value,edited=structuredClone(baseScene)
     edited.objects[0].id='changed-preview-object'
     const inputJSON=value=>{textarea.value=value;for(const listener of textarea.listeners.input||[])listener({target:textarea});if(typeof textarea.props.onInput==='function')textarea.props.onInput({target:textarea})}
     inputJSON(JSON.stringify(edited,null,2));await settle();click(button(host,'更新静态预览'));await settle()
     inputJSON(saved);await settle()
-    assert.equal(objectSelect().props.disabled,true,'the previous preview is not the saved scene')
+    assert.equal(bindingLink(),undefined,'the previous visual preview is not available when raw JSON is dirty')
     click(button(host,'更新静态预览'));await settle()
-    assert.equal(objectSelect().props.disabled,false,'binding is available after the saved scene is synchronized')
+    await selectOriginal()
+    assert.equal(input(host,`${idA}:width`).value,'20','the inspector now selects the synchronized original object')
+    assert.equal(bindingLink().props.disabled,false,'binding resumes only from the synchronized scene')
   }finally{close()}
 })
 
-test('invalid manual binding response marks the draft uncertain without losing edits',async()=>{
-  let submitted
-  const {host,close}=await openScene(baseScene,body=>{submitted=body;return {screenId:screenID,versionId:'invalid',screenVersion:2}})
+test('an unverifiable draft save retains local edits and the exact binding while blocking retry',async()=>{
+  const bound=structuredClone(baseScene)
+  const binding={property:'visible',op:'bool',pointIds:['eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee']}
+  bound.objects[0].bindings=[binding]
+  const {host,state,close}=await openScene(bound,()=>({versionId:'invalid'}))
   try{
-    const selectFor=name=>bindingSelect(host,name)
-    const choose=(select,value)=>{for(const option of select.options)option.selected=option.value===value;for(const listener of select.listeners.change||[])listener({target:select})}
-    assert.ok(selectFor('测点').options.some(option=>option.value==='eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'),'active point was loaded')
-    choose(selectFor('图元'),idA);choose(selectFor('测点'),'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee');await settle()
-    click(button(host,'高级 JSON'));await settle()
-    const textarea=nodes(host,n=>n.type==='textarea')[0],before=textarea.value
-    assert.equal(button(host,'确认添加绑定').props.disabled,false,'the selected point is eligible for binding')
-    click(button(host,'确认添加绑定'));await settle()
-    assert.ok(submitted,'the binding request was sent');assert.equal(submitted.objectId,idA);assert.equal(submitted.expectedVersion,1);assert.equal(submitted.pointId,'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee')
-    assert.equal(textarea.value,before)
-    assert.match(label(host),/绑定结果需要核对/)
-    assert.match(label(host),/结果可能已提交/)
+    globalThis.__editorTestDraw.shapes[0].handlers.down();await settle()
+    const width=input(host,`${idA}:width`);width.value='31';capture(host,width);width.props.onChange({target:width});await settle()
+    click(button(host,'保存草稿'));await settle()
+    assert.equal(state.puts.length,1)
+    assert.equal(state.puts[0].expectedVersion,1)
+    assert.deepEqual(state.puts[0].scene.objects.find(object=>object.id===idA).bindings,[binding])
+    assert.equal(state.puts[0].scene.objects.find(object=>object.id===idA).geometry.width,31)
+    assert.equal(String(input(host,`${idA}:width`).value),'31','local edit remains visible')
+    assert.match(label(host),/草稿写入后版本已变化/)
     assert.equal(button(host,'保存草稿').props.disabled,true)
   }finally{close()}
 })

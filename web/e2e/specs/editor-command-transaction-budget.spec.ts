@@ -35,7 +35,7 @@ test('常用图元事务及撤销重做不序列化 5000 图元草稿，重载�
  })
  const tool=page.getByRole('toolbar',{name:'组态编辑工具条'})
  const button=(name:string)=>tool.getByRole('button',{name,exact:true})
- const selectFirst=()=>page.locator('button.object-row[title="budget-0"]').click()
+ const selectFirst=()=>page.locator('button.object-row[data-object-id="budget-0"]').click()
  const x=page.locator('input[data-editor-key="budget-0:x"]')
  try{
   await selectFirst()
@@ -55,7 +55,7 @@ test('常用图元事务及撤销重做不序列化 5000 图元草稿，重载�
   await expect(selected).toHaveCount(1)
   const appended=await selected.getAttribute('title')
   expect(appended).toMatch(/^[a-f0-9]{32}$/)
-  const row=page.locator(`button.object-row[title="${appended}"]`)
+  const row=page.locator(`button.object-row[data-object-id="${appended}"]`)
   await page.getByRole('region',{name:'组态画布'}).focus()
   await page.keyboard.press('Delete')
   await expect(row).toHaveCount(0)

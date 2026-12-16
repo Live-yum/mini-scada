@@ -52,7 +52,6 @@ const showImport=computed(()=>showAll.value||mode.value==='import')
 const showVersions=computed(()=>showAll.value||mode.value==='versions')
 const showEditor=computed(()=>showAll.value||mode.value==='editor')
 const advancedOpen=ref(false)
-const advancedKind=ref<'binding'|'navigation'|'image'>('binding')
 
 // 页面状态集中在 ctx（screensEditorContext），三个组合函数共享读写：
 // useEditorDocuments（多文档标签）、useScreenDraft（草稿保存）、useScreenPublish（发布）。
@@ -96,16 +95,15 @@ async function openPublishedPreview(){
   previewMode.value='published'
   await showPublished()
 }
-watch(()=>selected.value?.id,()=>{previewMode.value=null;versionDrawerOpen.value=false;jsonOpen.value=false;checkedDraft.value=null;importChoice.value=null})
+watch(()=>selected.value?.id,()=>{previewMode.value=null;versionDrawerOpen.value=false;jsonOpen.value=false;checkedDraft.value=null;importChoice.value=null;advancedOpen.value=false})
 const screenOptions=computed(()=>screens.value.map(s=>({id:s.id,name:s.name,folderId:s.folderId,draftVersionId:s.draftVersionId})))
 const hasUnsavedChanges=computed(()=>mode.value==='editor'
  ? editorHasUnsavedChanges(openDocs.value,activeDocId.value,draftDirty.value,editorPending.value)
  : selectedHasUnsavedChanges(selected.value,draftDirty.value,editorPending.value))
-function onOpenAdvanced(kind:'binding'|'navigation'){advancedKind.value=kind;advancedOpen.value=true}
+function onOpenAdvanced(){advancedOpen.value=true}
 watch(hasUnsavedChanges, value=>{sceneDraftDirty.value=value}, {immediate:true,flush:'sync'})
 const editorSelectedIds=ref<string[]>([])
-const componentPresetId=computed(()=>{const id=editorSelectedIds.value.length===1?editorSelectedIds.value[0]:'';return /^(valve|pump)-[0-9a-f]{8,40}-1$/.test(id)?id:''})
-const presetBindingObjectId=computed(()=>componentPresetId.value||(editorSelectedIds.value.length===1?editorSelectedIds.value[0]:''))
+const presetBindingObjectId=computed(()=>editorSelectedIds.value.length===1?editorSelectedIds.value[0]:'')
 function onEditorSelection(ids:string[]){editorSelectedIds.value=Array.isArray(ids)?ids:[]}
 const pending=ref<PendingBatch[]>([])
 const screenManager=ref<{refreshPage:()=>Promise<void>}|null>(null)
@@ -305,7 +303,7 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
    </button>
   </template>
  </ScreensEditorPanel>
- <ScreensAdvancedPanel v-if="selected && (showAll || (showEditor && advancedOpen))" :selected="currentScreen" :show-all="showAll" :show-editor="showEditor" :advanced-kind="advancedKind" :draft-preview="draftPreview" :screens="screens" :busy="busy" :version-stale="versionStale" :json-dirty="jsonDirty" :editor-pending="editorPending" :has-unsaved-changes="hasUnsavedChanges" :component-preset-id="componentPresetId" :preset-binding-object-id="presetBindingObjectId" @change="editorChange" @close="advancedOpen=false" @update:kind="advancedKind=$event" @saved="onManualSaved" @uncertain="onManualUncertain" @busy-change='onManualBusy' />
+ <ScreensAdvancedPanel v-if="selected&&showEditor&&advancedOpen" :selected="currentScreen" :draft-preview="draftPreview" :screens="screens" :busy="busy" :version-stale="versionStale" :json-dirty="jsonDirty" :editor-pending="editorPending" :preset-object-id="presetBindingObjectId" @change="editorChange" @close="advancedOpen=false"/>
  <input ref='batchInput' type="file" :accept="drawingImportAccept" multiple style="display:none" @change="onBatchFilesPicked">
 </template>
 

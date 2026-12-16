@@ -106,7 +106,7 @@ test('V1 工程：500组、500点、5000图元进入真实编辑器，往返保�
  await expect(row).toHaveCount(1)
  const added=await row.getAttribute('title')
  expect(added).toMatch(/^[a-f0-9]{32}$/)
- const target=page.locator('button.object-row[title="'+added+'"]')
+ const target=page.locator('button.object-row[data-object-id="'+added+'"]')
  await button('撤销').click()
  await expect(target).toHaveCount(0)
  await button('重做').click()
