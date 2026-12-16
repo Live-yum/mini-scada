@@ -257,7 +257,7 @@ function closeToolMenus(event: MouseEvent) {
       <button type="button" title="适配可视区域" @click="fit()"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M9 1v5m-2-2 2 2 2-2M9 17v-5m-2 2 2-2 2 2M1 9h5L4 7m2 2-2 2m13-2h-5l2-2m-2 2 2 2"/></svg><span class="visually-hidden">适配</span></button>
     <span class="tool-sep" aria-hidden="true"></span>
       <button v-for="side in (['left','right'] as const)" :key="side" type="button" :title="side==='left'?'切换资源面板':'切换检查器'"
-        :aria-label="side==='left'?'切换资源面板':'切换检查器'" :aria-pressed="side==='left'?!leftHidden:!rightHidden" @click="emit('panel',side)">
+        :aria-label="side==='left'?'切换资源面板':'切换检查器'" :aria-controls="`editor-panel-${side}`" :aria-pressed="side==='left'?!leftHidden:!rightHidden" @click="emit('panel',side)">
         <svg class="tool-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 3.5h14v11H2z"/><path :d="side==='left'?'M5 5v8':'M13 5v8'"/></svg>
       </button>
     <span class="tool-sep" aria-hidden="true"></span>
@@ -335,7 +335,9 @@ function closeToolMenus(event: MouseEvent) {
  .supplementary-tools .help-menu .help-body{left:auto;right:0}
 }
 @media(max-width:740px){
- .view-tools{width:100%;overflow-x:auto}
+ .view-tools{position:relative;width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+ .view-tools>*{flex:none}
+ .view-tools button:focus-visible{outline-offset:-2px}
  .supplementary-tools{flex-wrap:wrap}
 }
 

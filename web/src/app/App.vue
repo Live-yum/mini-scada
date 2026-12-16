@@ -5,7 +5,9 @@ import { useRoute } from 'vue-router'
 import { confirmDiscardScene } from '../features/screens/draftGuard'
 import { request, setCsrf } from '../shared/api/client'
 import { loadConfiguredTimeZone } from '../shared/time/timeZone'
-import { NAV_SECTIONS, resolveNav } from './navigation'
+import { resolveNav } from './navigation'
+import PrimaryNavLinks from './PrimaryNavLinks.vue'
+import AppModal from '../components/ui/AppModal.vue'
 import AppearancePicker from '../components/AppearancePicker.vue'
 import LoginArtwork from '../components/LoginArtwork.vue'
 
@@ -30,10 +32,22 @@ watch(() => route.path, () => {
 }, { immediate: true })
 const compactMedia = window.matchMedia('(max-width: 1440px)')
 const compactViewport = ref(compactMedia.matches)
+const narrowMenuMedia = window.matchMedia('(max-width: 640px)')
+const narrowMenu = ref(narrowMenuMedia.matches), mobileMenuOpen = ref(false)
 const primaryNavChoice = ref<boolean | null>(null)
-const primaryNavCollapsed = computed(() => primaryNavChoice.value ?? (route.path === '/screens' || compactViewport.value))
+const primaryNavCollapsed = computed(() => narrowMenu.value || (primaryNavChoice.value ?? (route.path === '/screens' || compactViewport.value)))
+const primaryNavExpanded = computed(() => narrowMenu.value ? mobileMenuOpen.value : !primaryNavCollapsed.value)
 function updateCompactViewport(event: MediaQueryListEvent) { compactViewport.value = event.matches }
-function togglePrimaryNav() { primaryNavChoice.value = !primaryNavCollapsed.value }
+function closeMobileMenu() { mobileMenuOpen.value = false }
+function updateNarrowMenu(event: MediaQueryListEvent) {
+  narrowMenu.value = event.matches
+  if (!event.matches) closeMobileMenu()
+}
+function togglePrimaryNav() {
+  if (narrowMenu.value) mobileMenuOpen.value = true
+  else primaryNavChoice.value = !primaryNavCollapsed.value
+}
+watch(() => route.path, closeMobileMenu)
 function closeAccountMenu() { document.getElementById('account-menu')?.hidePopover?.() }
 
 function msg(e: unknown) { error.value = e instanceof Error ? e.message : '请求失败' }
@@ -89,8 +103,15 @@ async function logout() {
     user.value = ''
   } catch (e) { msg(e) } finally { authTransition.value = false }
 }
-onMounted(() => { compactMedia.addEventListener('change', updateCompactViewport); void boot() })
-onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewport))
+onMounted(() => {
+  compactMedia.addEventListener('change', updateCompactViewport)
+  narrowMenuMedia.addEventListener('change', updateNarrowMenu)
+  void boot()
+})
+onUnmounted(() => {
+  compactMedia.removeEventListener('change', updateCompactViewport)
+  narrowMenuMedia.removeEventListener('change', updateNarrowMenu)
+})
 </script>
 
 <template>
@@ -152,16 +173,11 @@ onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewpo
       <aside class="nav-primary" aria-label="一级导航">
         <div class="nav-primary-heading">
           <h2 v-if="!primaryNavCollapsed">工作台</h2>
-          <button class="nav-toggle" type="button" :title="primaryNavCollapsed ? '展开菜单' : '收起菜单'" :aria-label="primaryNavCollapsed ? '展开菜单' : '收起菜单'" :aria-expanded="!primaryNavCollapsed" @click="togglePrimaryNav">
+          <button class="nav-toggle" type="button" :title="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-label="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-controls="narrowMenu ? 'mobile-primary-nav' : 'rail-primary-nav'" :aria-haspopup="narrowMenu ? 'dialog' : undefined" :aria-expanded="primaryNavExpanded" @click="togglePrimaryNav">
             <Monitor v-if="primaryNavCollapsed" aria-hidden="true" /><Fold v-else aria-hidden="true" />
           </button>
         </div>
-        <nav>
-          <router-link v-for="section in NAV_SECTIONS" :key="section.key" :to="section.items[0].route" class="nav-primary-item" :class="{ active: current.section.key === section.key }" :aria-current="current.section.key === section.key ? (route.path === section.items[0].route ? 'page' : 'location') : undefined" :title="section.label">
-            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="section.icon" /></svg>
-            <span>{{ section.label }}</span>
-          </router-link>
-        </nav>
+        <PrimaryNavLinks id="rail-primary-nav" :path="route.path" :active-section="current.section.key" />
       </aside>
       <aside v-if="showContextNav" v-show="!contextHidden" id="context-nav" class="nav-secondary" aria-label="二级导航">
         <h2 class="nav-secondary-title">{{ current.section.label }}</h2>
@@ -200,9 +216,24 @@ onUnmounted(() => compactMedia.removeEventListener('change', updateCompactViewpo
         </main>
       </div>
     </div>
+    <AppModal v-if="mobileMenuOpen" label="一级导航菜单" class="primary-menu-overlay" @dismiss="closeMobileMenu">
+      <div class="primary-menu-drawer">
+        <header class="primary-menu-heading">
+          <h2>工作台</h2>
+          <button type="button" class="nav-toggle" autofocus aria-label="关闭菜单" @click="closeMobileMenu"><Fold aria-hidden="true" /></button>
+        </header>
+        <PrimaryNavLinks id="mobile-primary-nav" :path="route.path" :active-section="current.section.key" @choose="closeMobileMenu" />
+      </div>
+    </AppModal>
   </div>
 </template>
 
 <style scoped>
 .boot-retry { padding:24px;max-width:32rem;text-align:center; }
+.primary-menu-overlay[open]{justify-items:start;align-items:stretch;padding:0}
+.primary-menu-drawer{width:min(270px,calc(100vw - 24px));height:100%;overflow:auto;background:var(--c-nav);border-inline-end:1px solid var(--c-line);color:var(--ui-chrome);box-shadow:var(--shadow)}
+.primary-menu-heading{height:var(--topbar-h);display:flex;justify-content:space-between;align-items:center;padding:0 16px;border-bottom:1px solid var(--ui-chrome-line)}
+.primary-menu-heading h2{margin:0;color:var(--ui-chrome);font-size:16px}
+.primary-menu-drawer :deep(.nav-primary-item){min-height:44px}
+.primary-menu-drawer :deep(.nav-primary-item:focus-visible),.primary-menu-heading .nav-toggle:focus-visible{outline:2px solid var(--ui-chrome);outline-offset:-3px}
 </style>

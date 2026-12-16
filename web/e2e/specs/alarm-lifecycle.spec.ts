@@ -22,7 +22,7 @@ test('工作台保留报警规则启停配置，活动报警不被停用伪造�
  const choose=()=>page.getByRole('button',{name:new RegExp(code+'.*高限 10')}).click()
  await choose()
  await button('停用规则').click()
- await expect(page.getByRole('status')).toContainText('历史事件保留')
+ await expect(page.getByRole('status').filter({hasText:'历史事件保留'})).toBeVisible()
  await expect.poll(async()=>(await readRule()).configurationVersion).toBe('2')
  await page.reload()
  await choose()

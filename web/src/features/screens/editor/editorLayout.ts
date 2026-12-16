@@ -59,7 +59,7 @@ export function layoutStorage(): Storage | null {
 }
 
 // 从 localStorage 返回完全夹取过的布局；缺失或损坏时返回 null。
-export function loadStoredLayout(): PanelLayout | null {
+export function loadStoredLayout(width: number = windowWidthSafe()): PanelLayout | null {
   const storage = layoutStorage()
   if (!storage) return null
   let stored: unknown = null
@@ -79,7 +79,7 @@ export function loadStoredLayout(): PanelLayout | null {
     collapsedLeft: data.collapsedLeft === true,
     collapsedRight: data.collapsedRight === true,
     collapsedBottom: data.collapsedBottom === true,
-  })
+  }, width)
 }
 
 export function persistLayout(state: PanelLayout): void {
