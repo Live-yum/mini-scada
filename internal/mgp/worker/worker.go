@@ -44,6 +44,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -219,7 +220,9 @@ func runChild() int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Millisecond)
 	defer cancel()
-	result, err := mgp.ConvertContext(ctx, data, mode)
+	result, err := mgp.ConvertWorkerContext(ctx, data, mode, maxFileBytes, func(name string) (io.WriteCloser, error) {
+		return os.OpenFile(filepath.Join(output, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "MGP worker: 转换失败: %v\n", err)
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
@@ -228,12 +231,16 @@ func runChild() int {
 		return 1
 	}
 	files := map[string][]byte{
-		"editable.ht.json": result.EditableHT,
 		"preview.png":      result.PreviewPNG,
 		"candidates.json":  result.CandidatesJSON,
 		"diagnostics.json": result.DiagnosticsJSON,
 	}
-	if mode == mgp.ModeAppearance || mode == mgp.ModeHybrid {
+	// Only the qualified large rectangle model was written during conversion.
+	// Other modes and shapes return these original indented artifacts.
+	if result.EditableHT != nil {
+		files["editable.ht.json"] = result.EditableHT
+	}
+	if result.AppearanceHT != nil {
 		files["appearance.ht.json"] = result.AppearanceHT
 	}
 	manifestBytes, err := json.Marshal(result.Manifest)

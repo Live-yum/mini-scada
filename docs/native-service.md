@@ -10,7 +10,7 @@ MQTT 已加密凭据需要每次启动注入同一个 `MINISCADA_MASTER_KEY`，�
 
 使用 [mini-scada.service](../deploy/systemd/mini-scada.service) 前，准备一个无交互登录、权限受限的 `mini-scada` 系统账户及同名组，创建 `/var/lib/mini-scada` 并仅授予该账户必要读写权限。将匹配架构、完成校验的服务二进制放在 `/opt/mini-scada/mini-scada`，由管理员管理，服务账户只需读取和执行权限。准备 `/etc/mini-scada`；可选的 `/etc/mini-scada/service.env` 使用 systemd `EnvironmentFile` 语法，由管理员创建并限制为 root 可读写，勿上传版本库或复制到日志。管理这些值时应采用组织认可的密钥管理办法；明文文件和进程环境均不等同安全硬件。
 
-示例读取该可选文件，适用于部署者显式提供历史和主密钥参数；请勿将 `MINISCADA_DATA` 指向不受保护的位置或覆盖回环地址。当前开发程序本身也拒绝非回环监听。`PrivateDevices=true` 会屏蔽物理串口；如需在隔离环境测试 RTU，须另行调整沙箱和仅对应串口的设备权限并完成硬件验证。MGP 隔离转换依赖外部容器运行环境，服务沙箱、设备及容器权限需另行评估，不能假定本示例已经启用转换。
+示例读取该可选文件，适用于部署者显式提供历史和主密钥参数；请勿将 `MINISCADA_DATA` 指向不受保护的位置或覆盖回环地址。当前开发程序本身也拒绝非回环监听。`PrivateDevices=true` 会屏蔽物理串口；如需在隔离环境测试 RTU，须另行调整沙箱和仅对应串口的设备权限并完成硬件验证。MGP 默认在受限的 Go 子进程中转换，不需要 Docker 或 Python。仍需在目标服务账户和沙箱下验证子进程可启动、临时数据目录可写，以及超时或停服时能正确回收；本示例不等于已完成这些验收。
 
 例如，确认实际串口是 `/dev/ttyUSB0` 后，可由管理员审查并创建 unit drop-in（如 `/etc/systemd/system/mini-scada.service.d/rtu.conf`）：
 
