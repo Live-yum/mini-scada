@@ -1293,7 +1293,8 @@ function togglePipeTool(mode:typeof pipeMode.value='orthogonal'){
  pipeMode.value=mode
  if(pipeArmed.value){inlineText.value=null;cancelMarquee();cancelLasso();panState.value=null}
 }
-const activePipePorts=computed(()=>pipeArmed.value?buildPipePortIndex(scene.value):undefined)
+// Pipe snapping reads committed geometry, not a reactive proxy for all vertices.
+const activePipePorts=computed(()=>pipeArmed.value?buildPipePortIndex(panelScene.value):undefined)
 function finishPipe(waypoints:AnchoredPipeWaypoint[]){
  const drawing=scene.value
  if(!pipeArmed.value||!drawing||!canEdit.value||props.pendingKeys.length)return

@@ -2,7 +2,7 @@
 import {test} from 'vitest'
 import assert from 'node:assert/strict'
 import {lockPublishedObjectList} from '../src/shared/scene/model/compileScene'
-import {buildSceneModel,COMPARE_RUNTIME_SAMPLES,viewportSlots} from '../src/shared/scene/model/sceneModel'
+import {buildSceneModel,COMPARE_RUNTIME_SAMPLES,nativeRuntimeViewportSlots,viewportSlots} from '../src/shared/scene/model/sceneModel'
 import {runtimeVectorBatch} from '../src/shared/scene/renderer/runtimeVectorBatch'
 
 const rect=(id,x,y)=>({id,type:'rect',layerId:'main',transform:[1,0,0,1,x,y],geometry:{width:4,height:4},style:{fill:'#229944'}})
@@ -31,4 +31,8 @@ test('only immutable passive rects enter vector tiles; preserve overlap, dynamic
  assert.equal(slots.has('dynamic'),true)
  assert.equal(slots.has('overlap'),true)
  assert.equal([...plan.ids].some(id=>slots.has(id)),false)
+ for(const view of [{x:-1,y:-1,width:1402,height:722},{x:590,y:590,width:40,height:40},{x:1000,y:950,width:20,height:20}]){
+  assert.deepEqual([...nativeRuntimeViewportSlots(next,view,plan.ids)],[...viewportSlots(next,view,plan.ids)])
+  assert.deepEqual([...nativeRuntimeViewportSlots(model,view,plan.ids)],[...viewportSlots(model,view,plan.ids)])
+ }
 })

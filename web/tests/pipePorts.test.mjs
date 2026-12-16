@@ -1,4 +1,5 @@
 import {describe,expect,it} from 'vitest'
+import { SCENE_OBJECT_LIMIT } from '../src/shared/scene/model/sceneLimits'
 import {buildPipePortIndex} from '../src/features/screens/editor/pipePorts'
 
 const shape=(id,extra={})=>({id,type:'rect',layerId:'main',geometry:{width:80,height:40},transform:[1,0,0,1,100,50],...extra})
@@ -18,4 +19,11 @@ describe('pipe placement port index',()=>{
      shape('bad',{transform:[1,1,1,1,0,0]}),shape('zero',{geometry:{width:0,height:40}})]))
    for(const point of [{x:140,y:50},{x:0,y:0},{x:1e8,y:0}]) expect(index.nearest(point,1,1)).toBeNull()
  })
+ it('snaps to the last supported object of a 100,000-object scene and not a forbidden extra entry',()=>{
+  const objects=[...Array(SCENE_OBJECT_LIMIT-1).fill(null),shape('last'),shape('over-limit',{transform:[1,0,0,1,780,950]})]
+  const index=buildPipePortIndex(scene(objects))
+  expect(index.nearest({x:140,y:50},1,1)).toEqual({objectId:'last',side:'top',x:140,y:50})
+  expect(index.nearest({x:820,y:950},1,1)).toBeNull()
+ })
+
 })

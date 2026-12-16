@@ -4,10 +4,9 @@
 // 后端依赖。insertEditorPreset() 是纯函数且防御式：非法预设整体拒绝，
 // 不产出半合法草稿。
 import type { SceneRecord } from '../../features/screens/editor/editorSceneModel'
+import { SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
 
 const LIMIT = 100000
-// Align insertion with the published Scene object budget (backend still validates).
-const MAX_OBJECTS = 10000
 const HEX = /^#[0-9a-f]{6}$/i
 const STYLE_KEYS = ["fill", "stroke", "strokeWidth", "fontSize", "opacity"]
 const COLORS: Record<string, string> = {
@@ -175,7 +174,7 @@ export function buildEditorPresetAppend(scene: unknown, preset: unknown, baseId:
   if (typeof baseId !== "string" || !/^[a-z]+-[0-9a-f]{8,40}$/.test(baseId)) return null
   const primitives = Array.isArray(p.objects) ? p.objects : []
   if (primitives.length === 0 || primitives.length > 64) return null
-  if ((s.objects as unknown[]).length + primitives.length > MAX_OBJECTS) return null
+  if ((s.objects as unknown[]).length + primitives.length > SCENE_OBJECT_LIMIT) return null
   const layerId = editableLayerId(s, typeof p.layerId === "string" ? p.layerId : "")
   if (!layerId) return null
   const ids = primitives.map((_, index) => baseId + "-" + (index + 1))
@@ -219,7 +218,7 @@ export function planAssetImageAppend(scene: unknown, asset: unknown, layerId: st
   const hash = a.hash
   if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) return null
   if (a.mime !== "image/png" && a.mime !== "image/jpeg") return null
-  if ((s.objects as unknown[]).length >= MAX_OBJECTS) return null
+  if ((s.objects as unknown[]).length >= SCENE_OBJECT_LIMIT) return null
   const layer = editableLayerId(s, layerId)
   if (!layer) return null
   const assets: unknown[] = Array.isArray(s.assets) ? s.assets as unknown[] : []

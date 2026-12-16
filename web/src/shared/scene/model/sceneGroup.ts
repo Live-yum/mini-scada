@@ -54,7 +54,7 @@ export function groupObjects(scene: unknown, ids: unknown, groupId: string): { s
     if (next === undefined) return null
     id = next
   }
-  // Scene V1 has a 10,000-object ceiling. Grouping creates one record and
+  // Grouping obeys the shared Scene object ceiling. It creates one record and
   // only replaces the selected leaves, so large imported drawings do not
   // require a whole-scene JSON clone or a smaller, editor-only limit.
   const previous = objectsOf(source)

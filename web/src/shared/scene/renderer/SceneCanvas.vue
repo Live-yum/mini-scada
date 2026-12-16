@@ -9,7 +9,7 @@ import {watchSceneFonts} from '../model/sceneFont'
 import {createImageAssets} from '../assets/imageAssets'
 import type {AssetScope} from '../assets/imageAssets'
 import type {PointHandler,SceneClickPayload} from './sceneCanvas'
-import {viewportSlots} from '../model/sceneModel'
+import {nativeRuntimeViewportSlots,viewportSlots} from '../model/sceneModel'
 import type {SceneModel,SceneShape} from '../model/sceneModel'
 import type {RuntimeObjectPatch} from '../model/runtimePatch'
 import {createRuntimePatchQueue} from './runtimePatchQueue'
@@ -202,10 +202,11 @@ function render(){
   if(!key)mountedSlots=null
   else if(recreate||moved||!lastModel||(model!==lastModel&&!adjacentDelta)){
    const margin=16/scale
-   mountedSlots=viewportSlots(model,{
+   const area={
     x:(frame?.x??0)+x/scale-margin,y:(frame?.y??0)+y/scale-margin,
     width:actualWidth/scale+margin*2,height:actualHeight/scale+margin*2,
-   },vectorBatch?.ids)
+   }
+   mountedSlots=vectorBatch?nativeRuntimeViewportSlots(model,area,vectorBatch.ids):viewportSlots(model,area)
   }
   windowKey=key
   const slots=mountedSlots

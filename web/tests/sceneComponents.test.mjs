@@ -1,3 +1,4 @@
+import { SCENE_OBJECT_LIMIT } from '../src/shared/scene/model/sceneLimits'
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import {bezierHandlePositions, componentPointsValid, insertArrow, insertComponent, insertCurve, moveBezierPoint, sampleCubicBezier, setBezierCurve} from '../src/shared/scene/model/sceneComponents'
@@ -34,8 +35,8 @@ test('insertComponent validates kind, ids, scene and limits',()=>{
  assert.equal(insertComponent(scene(),'fan','valve-abcdef12'),null)
  assert.equal(insertComponent(scene(),'valve','bad'),null)
  assert.equal(insertComponent(scene(),'valve','valve-ABCDEF12'),null)
- const crowded={...scene(),objects:Array.from({length:9998},(_,i)=>({id:'o'+i,type:'rect',layerId:'main',transform:[1,0,0,1,0,0],geometry:{width:1,height:1},style:{}}))}
- assert.equal(insertComponent(crowded,'valve','valve-abcdef12'),null)
+ const crowded={...scene(),objects:Array(SCENE_OBJECT_LIMIT-2).fill(null)}
+ assert.equal(insertComponent(crowded,'valve','valve-abcdef12')===null,true)
  const duplicate={...scene(),objects:[{id:'valve-abcdef12-1',type:'rect'}]}
  assert.equal(insertComponent(duplicate,'valve','valve-abcdef12'),null)
 })
