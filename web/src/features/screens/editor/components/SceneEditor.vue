@@ -967,64 +967,88 @@ function onMenuKey(event:KeyboardEvent){
   buttons[(current+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus()
  }
 }
-function bindNode(id:string,position:DrawnPosition){
- shapeIds.set(position.shape,id)
+// Large Leafer canvases share four bubbling handlers instead of allocating
+// four closures and their event maps on every retained editor node.
+let delegatedNodeEvents=false
+function eventPosition(event:{target?:any}|undefined):[string,DrawnPosition]|undefined{
+ let shape=event?.target
+ while(shape&&shape!==leafer){
+  const id=shapeIds.get(shape)
+  if(id){const item=drawnPositions.get(id);if(item&&item.shape===shape)return [id,item];return}
+  shape=shape.parent
+ }
+}
+function nodeDown(id:string,position:DrawnPosition,event:any){
  const shape=position.shape
-   shape.on(LeaferPointerEvent.DOWN,(event:any)=>{
-    if(event?.buttons===2||event?.button===2)return
-    if(groupDrag)cancelGroupDrag()
-    cancelledDragLeader=''
-    if(props.pendingKeys.length){shape.draggable=false;error.value='请先修正尚未应用的图元属性';return}
-    const activeDrawing=scene.value
-    if(!activeDrawing||drawnPositions.get(id)!==position)return
-    const {object:o,faint}=position
-    if(objectLayer(activeDrawing,o)?.selectable===false){shape.draggable=false;return}
-    if(objectSelectable(activeDrawing,o))hitRetainedNode=true
-    const additive=!!(event?.ctrlKey||event?.metaKey||event?.shiftKey),target=mgpCanvasSelectionTarget(activeDrawing,o)??o
-    const targetID=String(target.id),result=!additive&&selectedIds.value.length>1&&selectedIds.value.includes(targetID)?{ids:selectedIds.value}:toggleSelection(selectedIds.value,targetID,additive)
-    const same=result.ids.length===selectedIds.value.length&&result.ids.every((id,index)=>id===selectedIds.value[index]);if(!same)applySelection(result.ids)
-    if(target!==o||selectedIds.value.length>1){
-     const items=selectionDragItems(activeDrawing,selectedIds.value,true)
-     const ready=!additive&&!faint&&!!items&&items.some(item=>item.object===o)
-     shape.draggable=ready
-     if(!items&&!additive&&selectionPress)selectionPress.blocked=true
-     if(ready)groupDrag={selection:[...selectedIds.value],leaderId:id,collapseTo:selectedIds.value.length>1?targetID:undefined,items:items!}
-    }else shape.draggable=objectLayer(activeDrawing,o)?.movable!==false&&!faint&&o.locked!==true&&(objectEditable(activeDrawing,o)||canTranslateNestedLeaf(activeDrawing,o))
-   })
-   if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')shape.on(LeaferPointerEvent.DOUBLE_TAP,()=>{
-    const o=position.object,drawing=scene.value
-    if(!drawing||props.pendingKeys.length||position.faint||drawnPositions.get(id)!==position||!objectSelectable(drawing,o))return
-    if(o.parentId){
-     if(groupDrag)cancelGroupDrag()
-     applySelection([id])
-     return
-    }
-    if(position.kind==='text')startInlineText(o)
-   })
-   shape.on(LeaferDragEvent.DRAG,()=>{
-    if(drawnPositions.get(id)!==position||cancelledDragLeader===id)return
-    const dx=num(shape.x,NaN)-position.x,dy=num(shape.y,NaN)-position.y
-    if(!Number.isFinite(dx)||!Number.isFinite(dy))return
-    if(groupDrag){
-     if(groupDrag.leaderId!==id)return
-     groupDrag.collapseTo=undefined
-     for(const item of groupDrag.items){
-      if(item!==position){item.shape.x=item.x+dx;item.shape.y=item.y+dy}
-     }
-    }else if(!selectedIds.value.includes(id))return
-    // Leafer has already moved the leader. Translate every grip from its
-    // original world position, including interactive grips and the pivot.
-    overlayDrag??={leader:position,items:selectionOverlayShapes.map(shape=>({shape,x:num(shape.x),y:num(shape.y)}))}
-    for(const item of overlayDrag.items){
-     item.shape.x=item.x+dx
-     item.shape.y=item.y+dy
-    }
-   })
-   shape.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>{
-    if(scene.value)finishObjectDrag(scene.value,id,position,event?.ctrlKey||event?.metaKey)
-    // A rejected or zero (snapped) move may skip the normal commit repaint.
-    if(overlayDrag?.leader===position)renderSelectionOverlays()
-   })
+ if(event?.buttons===2||event?.button===2)return
+ if(groupDrag)cancelGroupDrag()
+ cancelledDragLeader=''
+ if(props.pendingKeys.length){shape.draggable=false;error.value='请先修正尚未应用的图元属性';return}
+ const activeDrawing=scene.value
+ if(!activeDrawing||drawnPositions.get(id)!==position)return
+ const {object:o,faint}=position
+ if(objectLayer(activeDrawing,o)?.selectable===false){shape.draggable=false;return}
+ if(objectSelectable(activeDrawing,o))hitRetainedNode=true
+ const additive=!!(event?.ctrlKey||event?.metaKey||event?.shiftKey),target=mgpCanvasSelectionTarget(activeDrawing,o)??o
+ const targetID=String(target.id),result=!additive&&selectedIds.value.length>1&&selectedIds.value.includes(targetID)?{ids:selectedIds.value}:toggleSelection(selectedIds.value,targetID,additive)
+ const same=result.ids.length===selectedIds.value.length&&result.ids.every((id,index)=>id===selectedIds.value[index]);if(!same)applySelection(result.ids)
+ if(target!==o||selectedIds.value.length>1){
+  const items=selectionDragItems(activeDrawing,selectedIds.value,true)
+  const ready=!additive&&!faint&&!!items&&items.some(item=>item.object===o)
+  shape.draggable=ready
+  if(!items&&!additive&&selectionPress)selectionPress.blocked=true
+  if(ready)groupDrag={selection:[...selectedIds.value],leaderId:id,collapseTo:selectedIds.value.length>1?targetID:undefined,items:items!}
+ }else shape.draggable=objectLayer(activeDrawing,o)?.movable!==false&&!faint&&o.locked!==true&&(objectEditable(activeDrawing,o)||canTranslateNestedLeaf(activeDrawing,o))
+}
+function nodeDoubleTap(id:string,position:DrawnPosition){
+ const o=position.object,drawing=scene.value
+ if(!drawing||props.pendingKeys.length||position.faint||drawnPositions.get(id)!==position||!objectSelectable(drawing,o))return
+ if(o.parentId){
+  if(groupDrag)cancelGroupDrag()
+  applySelection([id])
+  return
+ }
+ if(position.kind==='text')startInlineText(o)
+}
+function nodeDragging(id:string,position:DrawnPosition){
+ const shape=position.shape
+ if(drawnPositions.get(id)!==position||cancelledDragLeader===id)return
+ const dx=num(shape.x,NaN)-position.x,dy=num(shape.y,NaN)-position.y
+ if(!Number.isFinite(dx)||!Number.isFinite(dy))return
+ if(groupDrag){
+  if(groupDrag.leaderId!==id)return
+  groupDrag.collapseTo=undefined
+  for(const item of groupDrag.items){
+   if(item!==position){item.shape.x=item.x+dx;item.shape.y=item.y+dy}
+  }
+ }else if(!selectedIds.value.includes(id))return
+ // Leafer has already moved the leader. Translate every grip from its
+ // original world position, including interactive grips and the pivot.
+ overlayDrag??={leader:position,items:selectionOverlayShapes.map(shape=>({shape,x:num(shape.x),y:num(shape.y)}))}
+ for(const item of overlayDrag.items){
+  item.shape.x=item.x+dx
+  item.shape.y=item.y+dy
+ }
+}
+function nodeDragEnd(id:string,position:DrawnPosition,event:LeaferDragEvent){
+ if(scene.value)finishObjectDrag(scene.value,id,position,event?.ctrlKey||event?.metaKey)
+ // A rejected or zero (snapped) move may skip the normal commit repaint.
+ if(overlayDrag?.leader===position)renderSelectionOverlays()
+}
+function registerDelegatedEvents(leaf:Leafer){
+ leaf.on(LeaferPointerEvent.DOWN,event=>{const target=eventPosition(event);if(target)nodeDown(...target,event)})
+ if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')leaf.on(LeaferPointerEvent.DOUBLE_TAP,event=>{const target=eventPosition(event);if(target)nodeDoubleTap(...target)})
+ leaf.on(LeaferDragEvent.DRAG,event=>{const target=eventPosition(event);if(target)nodeDragging(...target)})
+ leaf.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>{const target=eventPosition(event);if(target)nodeDragEnd(...target,event)})
+}
+function bindNode(id:string,position:DrawnPosition){
+ const shape=position.shape
+ shapeIds.set(shape,id)
+ if(delegatedNodeEvents)return
+ shape.on(LeaferPointerEvent.DOWN,(event:any)=>nodeDown(id,position,event))
+ if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')shape.on(LeaferPointerEvent.DOUBLE_TAP,()=>nodeDoubleTap(id,position))
+ shape.on(LeaferDragEvent.DRAG,()=>nodeDragging(id,position))
+ shape.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>nodeDragEnd(id,position,event))
 }
 function disposeCanvas(){
  toolLayer.attach(undefined)
@@ -1068,6 +1092,8 @@ function draw(dirtyIDs?:string[]){
   // Rounding before the inverse zoom magnifies a fractional CSS pixel into
   // several drawing units on large diagrams. Keep the native pointer precision.
   leafer=new Leafer({view:host.value,...surfaceSize(),pointer:{snap:false}})
+  delegatedNodeEvents=(drawing.objects as Obj[]).length>=10_000
+  if(delegatedNodeEvents)registerDelegatedEvents(leafer)
   dirtyIDs=undefined
   resizeSurface()
  }else if(leafer.width!==windowBox.value.width||leafer.height!==windowBox.value.height){
@@ -1918,6 +1944,11 @@ function onKeydown(event:KeyboardEvent){
  event.preventDefault()
  if(!event.repeat)remove()
 }
+function onEditorPageHide(event:PageTransitionEvent){
+ // On reload release the large retained raster before the new document
+ // mounts. Browsers that preserve a back/forward entry retain its canvas.
+ if(!event.persisted&&drawnPositions.size>=10000)disposeCanvas()
+}
 let stopWatchingFonts: (()=>void) | undefined
 onMounted(()=>{
  stopWatchingFonts=watchSceneFonts(()=>{
@@ -1925,14 +1956,14 @@ onMounted(()=>{
  })
  load(props.scene)
  if(typeof document!=='undefined')document.addEventListener?.('keydown',onKeydown)
- if(typeof window!=='undefined'){window.addEventListener?.('resize',onWindowResize);window.addEventListener?.('blur',finishSpacePan)}
+ if(typeof window!=='undefined'){window.addEventListener?.('resize',onWindowResize);window.addEventListener?.('blur',finishSpacePan);window.addEventListener?.('pagehide',onEditorPageHide)}
  void nextTick(measureViewport)
 })
 onBeforeUnmount(()=>{
  wheel.cancel()
  stopWatchingFonts?.()
  if(typeof document!=='undefined')document.removeEventListener?.('keydown',onKeydown)
- if(typeof window!=='undefined'){window.removeEventListener?.('resize',onWindowResize);window.removeEventListener?.('blur',finishSpacePan)}
+ if(typeof window!=='undefined'){window.removeEventListener?.('resize',onWindowResize);window.removeEventListener?.('blur',finishSpacePan);window.removeEventListener?.('pagehide',onEditorPageHide)}
  panelResize.stop()
  cancelMarquee()
  onCanvasLeave()
@@ -1952,7 +1983,7 @@ onBeforeUnmount(()=>{
 
   <div class="editor-body">
    <aside v-show="!layout.collapsedLeft" class="editor-left" :class="{collapsed:layout.collapsedLeft}" :style="{width:leftWidth+'px'}" aria-label="资源面板">
-    <EditorLeftPanel @cancel-placement="cancelPlacement" :placing="placement?.key" :scene="scene" :screen-id="screenId" :active-screen-name="activeScreenName" :screen-list="screenList" :folders="folders" :can-edit="canEdit" :pending="pendingKeys.length>0" :active-tab="leftTab" :selected="selected??null" :selected-ids="selectedIds" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" v-model:search="leftSearch" @update:tab="cancelPlacement();leftTab=$event" @toggle-collapse="togglePanelCollapsed('left')" @open-screen="requestOpenScreen" @insert-preset="insertPresetItem" @insert-catalog="insertCatalogItem" @insert-reusable-template="insertReusableTemplate" @insert-asset="insertResourceImage" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
+    <EditorLeftPanel @cancel-placement="cancelPlacement" :placing="placement?.key" :scene="scene" :preview-scene="panelScene" :screen-id="screenId" :active-screen-name="activeScreenName" :screen-list="screenList" :folders="folders" :can-edit="canEdit" :pending="pendingKeys.length>0" :active-tab="leftTab" :selected="selected??null" :selected-ids="selectedIds" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" v-model:search="leftSearch" @update:tab="cancelPlacement();leftTab=$event" @toggle-collapse="togglePanelCollapsed('left')" @open-screen="requestOpenScreen" @insert-preset="insertPresetItem" @insert-catalog="insertCatalogItem" @insert-reusable-template="insertReusableTemplate" @insert-asset="insertResourceImage" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
    </aside>
    <div v-if="!layout.collapsedLeft" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整左栏宽度" title="拖动调整左栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('left',$event)" @dblclick="resetPanelSize('left')"></div>
 

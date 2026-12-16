@@ -1,5 +1,5 @@
 import {test,expect} from 'vitest'
-import {paintMinimap} from '../src/components/editor/paintMinimap'
+import {beginMinimapPaint,paintMinimap} from '../src/components/editor/paintMinimap'
 
 const style={line:'#ccddee',strong:'#112233',font:'sans-serif'}
 const box={width:800,height:600,x:-20,y:40}
@@ -9,7 +9,7 @@ function recorder(){
  const context=Object.fromEntries(names.map(name=>[name,(...args)=>calls.push({name,args})]))
  const surface={context,pixelRatio:2,paint(){calls.push({name:'paint'})}}
  const draw=shapes=>paintMinimap(surface,{width:400,height:300},shapes,box,style)
- return {draw,calls,context}
+ return {draw,calls,context,surface}
 }
 const base={width:20,height:10,matrix:[0,2,-2,0,220,130],strokeWidth:2}
 
@@ -46,4 +46,16 @@ test('鹰眼换到空场景时完整清空先前内容',()=>{
  calls.length=0
  draw([])
  expect(calls.map(c=>c.name)).toEqual(['setTransform','clearRect','setTransform','paint'])
+})
+
+
+test('大图鹰眼允许分片绘制，只在一整张缩略图完成后发布',()=>{
+ const {calls,surface}=recorder()
+ const painter=beginMinimapPaint(surface,{width:400,height:300},box,style)
+ painter.shape({...base,kind:'rect',fill:'#123456'})
+ expect(calls.some(c=>c.name==='paint')).toBe(false)
+ painter.shape({...base,kind:'text',text:'末尾图元'})
+ painter.finish()
+ expect(calls.filter(c=>['fill','fillText','paint'].includes(c.name)).map(c=>c.name))
+  .toEqual(['fill','fillText','paint'])
 })

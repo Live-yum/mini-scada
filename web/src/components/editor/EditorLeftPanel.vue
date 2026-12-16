@@ -22,6 +22,7 @@ type PresetItem = { key: string; label: string; meta: string; glyph: string; kin
 
 
 const props = defineProps<{
+  previewScene?:unknown
   scene: unknown
   screenId?: string
   activeScreenName: string
@@ -336,7 +337,7 @@ async function importFlatSVG(event:Event){
           </button>
           <button v-for="item in filteredScreens.slice(0,screenLimit)" :key="item.id" type="button" class="blueprint-thumbnail tree-row-button" :class="{active:item.id===screenId}" :aria-label="'打开画面：'+item.name" :title="item.name" @click="openScreen(item.id)">
             <div class="thumbnail-frame">
-              <SceneMinimap v-if="item.id===screenId && scene" :scene="scene" thumbnail label="当前画面缩略图"/>
+              <SceneMinimap v-if="item.id===screenId && scene" :scene="previewScene??scene" thumbnail label="当前画面缩略图"/>
               <img v-else-if="item.draftVersionId && failedThumbnails[item.id]!==item.draftVersionId" :src="thumbnail(item)" alt="" loading="lazy" decoding="async" @error="failedThumbnails[item.id]=item.draftVersionId||''">
             </div>
             <span>{{item.name}}</span>

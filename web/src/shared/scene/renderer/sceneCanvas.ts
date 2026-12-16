@@ -11,7 +11,7 @@ import { textHorizontalScale, textLineHeight, textTopAnchorOffset, textHorizonta
 import { importedTextOffset, polygonFill } from '../model/importedPaint'
 import { sceneReadoutFont } from '../model/sceneFont'
 import { primitiveSymbol, type PrimitiveKind } from '../model/symbolRegistry'
-import type { SceneModel, SceneShape } from '../model/sceneModel'
+import {paletteOnlyChange,type SceneModel,type SceneShape} from '../model/sceneModel'
 import type { RuntimeObjectPatch } from '../model/runtimePatch'
 
 // 宽松取值：非法数值回退默认值，非法字符串回退空串，颜色/字体限制在白名单内。
@@ -71,6 +71,8 @@ export interface BlinkShape { shape: CanvasShape; opacity: number }
 export interface FlowShape { shape: CanvasShape; offset: number; direction?: -1 | 1; appearance?:PipeFlowAppearance }
 export interface SpinShape { shape: CanvasShape; base: MatrixObject; cx: number; cy:number; angle:number }
 export interface SceneNode {
+ source:SceneShape
+ scale:number
  id: string
  type: string
  kind: string
@@ -96,6 +98,8 @@ export interface SceneState {
 
 interface ShapeSpecPart { engineClass: string; props: Record<string, unknown> }
 interface ShapeSpec {
+ source:SceneShape
+ scale:number
  id: string
  type: string
  kind: string
@@ -193,7 +197,7 @@ function shapeSpec(s: SceneShape, scale: number, interactive: boolean, images: R
   const innerMatrix=multiplyMatrix(finalMatrix,[1,0,0,1,0,h*(1-level)])
   inner={props:{fill:paint(style.fill,'#3d8bfd'),stroke:undefined,strokeWidth:0,opacity,hittable:false,draggable:false,width:w,height:Math.max(0,level*h)},matrix:{a:innerMatrix[0]*scale,b:innerMatrix[1]*scale,c:innerMatrix[2]*scale,d:innerMatrix[3]*scale,e:innerMatrix[4]*scale,f:innerMatrix[5]*scale}}
  }
- return {id:str(s.id),type:s.type,kind:parts&&kind==='polyline'?'pipe':kind,engineClass,props,parts,matrix,levelActive,inner,clickable,opacity,blink:!!s.blink,flow:!!s.flow&&s.type==='polyline',flowDirection:s.flowDirection,flowAppearance:s.flow&&s.type==='polyline'?readPipeFlowAppearance(style):undefined,spin,payload:clickable?clickPayload(s):null,dblPayload:clickable?dblClickPayload(s):null}
+ return {source:s,scale,id:str(s.id),type:s.type,kind:parts&&kind==='polyline'?'pipe':kind,engineClass,props,parts,matrix,levelActive,inner,clickable,opacity,blink:!!s.blink,flow:!!s.flow&&s.type==='polyline',flowDirection:s.flowDirection,flowAppearance:s.flow&&s.type==='polyline'?readPipeFlowAppearance(style):undefined,spin,payload:clickable?clickPayload(s):null,dblPayload:clickable?dblClickPayload(s):null}
 }
 
 function clickPayload(s: SceneShape): SceneClickPayload {
@@ -247,7 +251,7 @@ function flowTarget(node:SceneNode){
 }
 
 function createNode(engine: CanvasEngine, spec: ShapeSpec, onPoint: PointHandler | undefined, taps:SceneState['taps']): SceneNode {
- const node: SceneNode={id:spec.id,type:spec.type,kind:spec.kind,levelActive:spec.levelActive,shape:undefined as unknown as CanvasShape,inner:null,parts:null,matrix:spec.matrix,innerMatrix:spec.inner?spec.inner.matrix:null,bound:false,payload:spec.payload,dblPayload:spec.dblPayload,onPoint}
+ const node: SceneNode={source:spec.source,scale:spec.scale,id:spec.id,type:spec.type,kind:spec.kind,levelActive:spec.levelActive,shape:undefined as unknown as CanvasShape,inner:null,parts:null,matrix:spec.matrix,innerMatrix:spec.inner?spec.inner.matrix:null,bound:false,payload:spec.payload,dblPayload:spec.dblPayload,onPoint}
  if(spec.parts){
   node.shape=new (constructorOf(engine,'Group'))(spec.props)
   node.parts=(spec.parts as ShapeSpecPart[]).map(part=>{const shape=new (constructorOf(engine,part.engineClass))(part.props);node.shape.add(shape);return {shape,props:part.props}})
@@ -260,6 +264,8 @@ function createNode(engine: CanvasEngine, spec: ShapeSpec, onPoint: PointHandler
 
 function updateNode(engine: CanvasEngine, node: SceneNode, spec: ShapeSpec, onPoint: PointHandler | undefined, taps:SceneState['taps']): void {
  if(taps.has(node)&&(!onPoint||!sameAction(node.payload,spec.payload)||!sameAction(node.dblPayload,spec.dblPayload)))taps.cancel(node)
+ node.source=spec.source
+ node.scale=spec.scale
  node.payload=spec.payload
  node.dblPayload=spec.dblPayload
  node.onPoint=onPoint
@@ -378,8 +384,17 @@ export function applyRuntimeObjectPatch(target: unknown, engine: unknown, patch:
  for(const id of patch.objectIds){
   if(typeof id!=='string'||seen.has(id))continue
   seen.add(id)
-  keys.push(id)
   const s=patch.shapeById.get(id)
+  const node=state.nodes.get(id)
+  if(s?.visible&&node&&node.scale===scale&&!!node.onPoint===interactive&&paletteOnlyChange(node.source,s)){
+   // The compiler proves that only opaque presentation changed. Event
+   // listeners and all geometry stay on the same retained Leafer node.
+   writeProps(node.shape,{fill:paint(s.style.fill,'none')})
+   node.source=s
+   node.onPoint=callback
+   continue
+  }
+  keys.push(id)
   if(s&&s.visible)specs.set(id,shapeSpec(s,scale,interactive,images))
  }
  for(const key of keys){

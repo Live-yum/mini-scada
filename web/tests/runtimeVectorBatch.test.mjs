@@ -8,13 +8,13 @@ import {runtimeVectorBatch} from '../src/shared/scene/renderer/runtimeVectorBatc
 const rect=(id,x,y)=>({id,type:'rect',layerId:'main',transform:[1,0,0,1,x,y],geometry:{width:4,height:4},style:{fill:'#229944'}})
 test('only immutable passive rects enter vector tiles; preserve overlap, dynamic nodes, ordering barriers and culling',()=>{
  const point='d'.repeat(32)
- const dynamic={...rect('dynamic',0,0),bindings:[{property:'fill',op:'enumColor',pointIds:[point],params:{trueColor:'#223344',falseColor:'#334455',unknownColor:'#556677'}}]}
+ const dynamic={...rect('dynamic',0,0),bindings:[{property:'fill',op:'enumColor',pointIds:[point],params:{trueColor:'#223344',falseColor:'#334455',unknownColor:'#556677'},badPolicy:'placeholder'}]}
  const overlap=rect('overlap',2,2)
  const grid=Array.from({length:14000},(_,i)=>rect('grid'+i,10+i%200*6,20+Math.floor(i/200)*6))
  const label={...rect('unbounded-label',20,25),type:'text',geometry:{text:'unknown extent'},z:1}
  const after={...rect('after-label',600,600),z:2}
  const scene={canvas:{width:1400,height:720},layers:[{id:'main'}],objects:[dynamic,overlap,...grid,label,after]}
- assert.equal(runtimeVectorBatch(buildSceneModel(scene)),null)
+ assert.equal(runtimeVectorBatch(buildSceneModel(structuredClone(scene))),null)
  lockPublishedObjectList(scene)
  const model=buildSceneModel(scene,{[point]:{value:false,quality:'good'}})
  const plan=runtimeVectorBatch(model)
