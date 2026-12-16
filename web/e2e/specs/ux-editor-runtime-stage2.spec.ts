@@ -159,10 +159,12 @@ test.describe('粗指针只读运行', () => {
       { id: 'window-control-neighbor', type: 'rect', layerId: 'main',
       transform: [1, 0, 0, 1, 255, 705], geometry: { width: 70, height: 70 }, style: { fill: '#1565c0' }, bindings: [],
       actions: [{ type: 'navigate', trigger: 'click', targetScreenId: target.id }] }], 390, 844)
-    const navigation: string[] = []
+    const navigation: Array<{ object: string | null; version: string | null; trigger: string | null }> = []
     page.on('request', request => {
       const url = new URL(request.url())
-      if (url.pathname === '/api/v1/runtime/' + source.slug + '/navigation') navigation.push(url.searchParams.get('trigger') ?? 'legacy')
+      if (url.pathname === '/api/v1/runtime/' + source.slug + '/navigation') navigation.push({
+        object: url.searchParams.get('objectId'), version: url.searchParams.get('version'), trigger: url.searchParams.get('trigger'),
+      })
     })
     await page.goto(rt.baseURL + '/view/' + source.slug)
     const viewer = page.locator('.runtime-scene')
@@ -221,7 +223,9 @@ test.describe('粗指针只读运行', () => {
       Boolean(document.elementFromPoint(x, y)?.closest('.viewer'))), [hit, padding])).toEqual([true, true])
     await page.touchscreen.tap(hit.x, hit.y)
     await expect(page).toHaveURL(new RegExp('/view/' + target.slug + '\\?version=' + target.publishedVersionId + '$'))
-    expect(navigation).toEqual(['click'])
+    // A single-click-only object uses the original, unqualified route.
+    // Explicit trigger values are reserved for disambiguating two actions.
+    expect(navigation).toEqual([{ object: 'window-control-neighbor', version: source.publishedVersionId, trigger: null }])
     await expect(page.getByRole('button', { name: '保存草稿', exact: true })).toHaveCount(0)
   })
 })
