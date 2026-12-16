@@ -1,10 +1,23 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-defineProps<{ label: string }>()
+const props = defineProps<{
+  label: string
+  size?: 'small' | 'medium' | 'large'
+  variant?: 'drawer'
+  returnFocus?: HTMLElement | null
+}>()
 const emit = defineEmits<{ dismiss: [] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
 let opener: HTMLElement | null = null
+let pressedBackdrop = false
+
+function focusIfAvailable(node: HTMLElement | null | undefined) {
+  if (!node?.isConnected || node === document.body || node === document.documentElement || !node.getClientRects().length ||
+      node.matches(':disabled') || node.closest('[inert], [hidden], dialog:not([open])')) return false
+  node.focus({ preventScroll: true })
+  return document.activeElement === node
+}
 
 onMounted(() => {
   const active = typeof document === 'undefined' ? null : document.activeElement
@@ -15,18 +28,30 @@ onBeforeUnmount(() => {
   // Close while the element is still connected so the top layer releases
   // inertness before we restore focus to the action that opened it.
   dialog.value?.close?.()
-  if (opener?.isConnected) opener.focus({ preventScroll: true })
+  if (typeof document !== 'undefined' && !focusIfAvailable(opener)) focusIfAvailable(props.returnFocus)
 })
 
 function dismiss(event: Event) {
   event.preventDefault()
   emit('dismiss')
 }
+
+function backdropDown(event: PointerEvent) {
+  pressedBackdrop = event.isPrimary && event.button === 0 && event.target === event.currentTarget
+}
+
+function backdropClick(event: MouseEvent) {
+  const beganOnBackdrop = pressedBackdrop
+  pressedBackdrop = false
+  // Releasing a pointer outside after selecting/dragging inside can otherwise
+  // retarget the click to the dialog root. Only an intentional outside click closes.
+  if (beganOnBackdrop) dismiss(event)
+}
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal-mask app-modal" :aria-label="label"
-    @cancel="dismiss" @click.self="dismiss">
+  <dialog ref="dialog" class="modal-mask app-modal" :aria-label="label" :data-modal-size="size" :data-modal-variant="variant"
+    @cancel="dismiss" @pointerdown.capture="backdropDown" @pointercancel.capture="pressedBackdrop = false" @click.self="backdropClick">
     <slot />
   </dialog>
 </template>
@@ -42,6 +67,23 @@ function dismiss(event: Event) {
   border: 0;
   overflow: hidden;
   color: inherit;
+}
+/* A preset limits the card, not the full-screen, inert native dialog layer. */
+.app-modal[data-modal-size] { padding: 16px; }
+.app-modal[data-modal-size="small"] { --app-modal-width: 420px; }
+.app-modal[data-modal-size="medium"] { --app-modal-width: 600px; }
+.app-modal[data-modal-size="large"] { --app-modal-width: 920px; }
+.app-modal[data-modal-size] > :deep(.modal-card) {
+  max-inline-size: min(100%, var(--app-modal-width));
+  max-block-size: min(100%, 900px);
+}
+.app-modal[data-modal-variant="drawer"] { align-items: stretch; justify-content: flex-end; padding: 0; }
+.app-modal[data-modal-variant="drawer"] > :deep(.modal-card) { max-block-size: 100%; }
+/* Native fields keep an opaque keyboard ring even where the global form
+   skin uses a faint focus shadow. Element Plus fields use their own wrapper. */
+.app-modal :deep(:is(input:not([type="hidden"], .el-input__inner, .el-select__input), select, textarea):focus-visible) {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
 }
 .app-modal:not([open]) { display: none; }
 .app-modal::backdrop { background: transparent; }

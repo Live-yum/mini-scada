@@ -11,7 +11,7 @@ function dismiss() { if (!writing.value) emit('dismiss') }
 </script>
 
 <template>
- <AppModal :label="'免登录访问 · '+screen.name" @dismiss="dismiss">
+ <AppModal :label="'免登录访问 · '+screen.name" size="large" @dismiss="dismiss">
   <div class="modal-card share-dialog">
    <header><strong :title="screen.name">{{screen.name}}</strong><button type="button" class="text-button" aria-label="关闭免登录访问" :disabled="writing" autofocus @click="dismiss">×</button></header>
    <ScreensViewTokens :key="screen.id+'-'+screen.version" :screen="screen" :blocked="blocked" @busy-change="writing=$event" />

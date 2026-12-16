@@ -126,7 +126,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', quickKey); cancel(
     aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" :disabled="disabled" @click="show">
     <Search aria-hidden="true" /><span>全局搜索测点</span>
   </button>
-  <AppModal v-if="open" label="全局搜索测点" @dismiss="close">
+  <AppModal v-if="open" label="全局搜索测点" size="medium" @dismiss="close">
     <section class="modal-card quick-point-card" @keydown.esc.prevent.stop="close">
       <header class="quick-point-heading">
         <h2>全局搜索测点</h2>

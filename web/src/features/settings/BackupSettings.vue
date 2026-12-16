@@ -253,7 +253,7 @@ onUnmounted(() => {
       </dl>
     </section>
 
-    <AppModal v-if="restoreTarget" label="恢复备份到新目录" @dismiss="closeRestore">
+    <AppModal v-if="restoreTarget" label="恢复备份到新目录" size="medium" @dismiss="closeRestore">
       <div class="modal-card">
         <header><h2>恢复备份到新目录（危险操作）</h2><button type="button" class="text-button" autofocus :disabled="restoreBusy" @click="closeRestore">关闭</button></header>
         <div class="modal-body">

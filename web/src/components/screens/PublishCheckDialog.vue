@@ -21,7 +21,7 @@ watch(filter, () => { page.value = 1 }, { flush: 'sync' })
 </script>
 
 <template>
- <AppModal label="发布检查" @dismiss="emit('dismiss')">
+ <AppModal label="发布检查" size="large" @dismiss="emit('dismiss')">
   <section class="modal-card publish-check">
    <header><div><h2>发布检查</h2><span class="sub">{{result.name}} · 草稿 v{{result.screenVersion}}</span></div>
     <button type="button" class="text-button" autofocus aria-label="关闭发布检查" @click="emit('dismiss')">×</button></header>

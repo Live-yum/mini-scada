@@ -316,7 +316,7 @@ onUnmounted(() => { if (filterTimer) clearTimeout(filterTimer); listRequest?.abo
     <SimulatedPoints v-if="simOpen&&selectedConnection" :connection-id="selectedConnection.id" :connection-name="selectedConnection.name" :enabled="selectedConnection.enabled" @close="simOpen=false" @created="simulatedCreated"/>
     <RecordEditor v-if="editing" :key="editing" kind="points" :id="editing" @close="editing = ''" @saved="editing = ''; load()" />
 
-    <AppModal v-if="createOpen" label="新增测点" class="points-create-modal" @dismiss="closeCreate">
+    <AppModal v-if="createOpen" label="新增测点" variant="drawer" class="points-create-modal" @dismiss="closeCreate">
       <form class="drawer points-create" @submit.prevent="createPoint">
         <header><h2>新增测点</h2><button type="button" class="text-button" :disabled="busy" @click="closeCreate">关闭</button></header>
         <div class="drawer-body">

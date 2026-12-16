@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { formatInZone } from '../../../shared/time/time'
 import { configuredTimeZone } from '../../../shared/time/timeZone'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import AppModal from '../../../components/ui/AppModal.vue'
 import AlarmPointContext from './AlarmPointContext.vue'
 import ActiveAlarmsOverview from './ActiveAlarmsOverview.vue'
 import type {ActiveAlarmRow} from './activeAlarmOverview'
@@ -12,10 +13,15 @@ type Comparator = 'high' | 'low' | 'boolean' | 'stale' | 'mqtt_link' | 'modbus_t
 type Kind = 'activated' | 'recovered' | 'acknowledged'
 type Rule = { id: string; enabled: boolean; configurationVersion: string; pointId: string; pointArchived: boolean; severity: AlarmSeverity; comparator: Comparator; threshold?: number; target?: boolean; deadband?: number; durationMs: number; maxGapMs: number }
 type AlarmEvent = { sequence: string; kind: Kind; occurredAt: string; activationSequence?: string; actor?: string }
+type AckTarget = Readonly<{
+  ruleId: string; pointId: string; scope: number; sequence: string; occurredAt: string
+  pointName?: string; pointCode?: string; comparator: Comparator; threshold?: number; target?: boolean
+}>
 
 const labels: Record<Comparator, string> = { high: '高限', low: '低限', boolean: '布尔', stale: '点位过期', mqtt_link: 'MQTT 通信中断', modbus_tcp_link: 'Modbus TCP 通信中断', opcua_link: 'OPC UA 会话中断' }
 const states: Record<Kind, string> = { activated: '触发', recovered: '恢复', acknowledged: '已确认' }
 const selected = ref<Rule>()
+const activePoint = ref<Pick<ActiveAlarmRow, 'pointId' | 'pointCode' | 'pointName'>>()
 const rules = ref<Rule[]>([])
 const events = ref<AlarmEvent[]>([])
 const points = ref<Point[]>([])
@@ -38,6 +44,9 @@ const loadingPoints = ref(false)
 const error = ref('')
 const status = ref('')
 const acking = ref('')
+const ackTarget = ref<AckTarget | null>(null)
+const ackError = ref('')
+const eventScope = ref(0)
 let mounted = true
 let ruleRequest: AbortController | undefined
 let eventRequest: AbortController | undefined
@@ -50,6 +59,7 @@ const activationTime = ref('')
 const activePanel = ref<HTMLElement>()
 const activeOverview = ref<InstanceType<typeof ActiveAlarmsOverview>>()
 const eventPanel = ref<HTMLElement>()
+const eventHeading = ref<HTMLElement>()
 const recovered = computed(() => new Set(events.value.filter(e => e.kind === 'recovered').map(e => e.activationSequence)))
 const activation = computed(() => events.value.find(e => e.kind === 'activated' && (activationID.value ? e.sequence===activationID.value : e.occurredAt === activationTime.value))?.sequence)
 const shownEvents = computed(() => events.value.filter(e =>
@@ -68,6 +78,22 @@ const eventDate = (iso: string) => formatInZone(iso, configuredTimeZone.value)
 
 const ruleRead = ref<{ message: string; append: boolean } | null>(null)
 const eventRead = ref<{ message: string; append: boolean } | null>(null)
+const sameAckScope = (target: AckTarget) => {
+  const rule = selected.value
+  return !!rule && eventScope.value === target.scope && rule.id === target.ruleId && rule.pointId === target.pointId
+}
+const ackCurrent = computed(() => {
+  const target = ackTarget.value
+  return !!target && sameAckScope(target) && !loadingEvents.value && !eventRead.value &&
+    !acknowledged.value.has(target.sequence) && shownEvents.value.some(item =>
+      item.kind === 'activated' && item.sequence === target.sequence && item.occurredAt === target.occurredAt)
+})
+const ackRecovery = computed(() => {
+  const target = ackTarget.value
+  return target && sameAckScope(target)
+    ? events.value.find(item => item.kind === 'recovered' && item.activationSequence === target.sequence)
+    : undefined
+})
 
 async function loadRules(append = false) {
   ruleRequest?.abort()
@@ -116,7 +142,9 @@ async function loadEvents(ruleId: string, append = false) {
 
 function select(rule: Rule, active?:ActiveAlarmRow) {
   ruleNavigation?.abort()
+  eventScope.value++
   selected.value = rule
+  activePoint.value = active?.pointId === rule.pointId ? active : undefined
   activationTime.value = active?.activatedAt ?? ''
   activationID.value = active?.activationSequence ?? ''
   eventKind.value = ''
@@ -205,20 +233,57 @@ async function changeRuleEnabled() {
   } finally { writing.value = false }
 }
 
-async function ack(item: AlarmEvent) {
-  const r = selected.value
-  if (!r || item.kind !== 'activated' || acking.value || acknowledged.value.has(item.sequence)) return
-  acking.value = item.sequence
-  error.value = ''
+function askAck(item: AlarmEvent) {
+  const rule = selected.value
+  if (!rule || item.kind !== 'activated' || loadingEvents.value || eventRead.value ||
+      acking.value || ackTarget.value || acknowledged.value.has(item.sequence)) return
+  const point = selectedPoint.value
+  ackError.value = ''
+  ackTarget.value = {
+    ruleId: rule.id, pointId: rule.pointId, scope: eventScope.value,
+    sequence: item.sequence, occurredAt: item.occurredAt,
+    pointName: point?.name || activePoint.value?.pointName,
+    pointCode: point?.code || activePoint.value?.pointCode, comparator: rule.comparator,
+    threshold: rule.threshold, target: rule.target,
+  }
+}
+
+function dismissAck() {
+  if (acking.value) return
+  ackTarget.value = null
+  ackError.value = ''
+}
+
+async function confirmAck() {
+  const target = ackTarget.value
+  if (!target || acking.value || !ackCurrent.value) return
+  acking.value = target.sequence
+  ackError.value = ''
+  status.value = ''
+  let succeeded = false
   try {
-    const result = await request<{ event: AlarmEvent; created: boolean }>(path(r.id) + '/activations/' + encodeURIComponent(item.sequence) + '/ack', 'POST')
+    const result = await request<{ event: AlarmEvent; created: boolean }>(
+      path(target.ruleId) + '/activations/' + encodeURIComponent(target.sequence) + '/ack', 'POST',
+    )
     if (!mounted) return
+    succeeded = true
     activeOverview.value?.refreshIfOpen()
-    if (selected.value?.id !== r.id) return
-    if (!events.value.some(e => e.sequence === result.event.sequence)) events.value = [...events.value, result.event].sort(bySequence)
-    status.value = '报警已确认，不改变报警条件'
-  } catch (e) { if (mounted && selected.value?.id === r.id) error.value = errorMessage(e) }
-  finally { acking.value = '' }
+    if (sameAckScope(target)) {
+      if (!events.value.some(e => e.sequence === result.event.sequence)) events.value = [...events.value, result.event].sort(bySequence)
+      status.value = '报警已确认，不改变报警条件'
+    } else {
+      status.value = '原触发 #' + target.sequence + ' 已确认，不改变报警条件'
+    }
+  } catch (e) {
+    if (mounted) ackError.value = errorMessage(e)
+  } finally {
+    acking.value = ''
+    if (mounted && succeeded) {
+      dismissAck()
+      await nextTick()
+      if (sameAckScope(target)) eventHeading.value?.focus({ preventScroll: true })
+    }
+  }
 }
 
 onMounted(() => { void loadRules(); void loadPoints() })
@@ -278,7 +343,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
           <button v-if="nextRule" class="outline load-more" type="button" :disabled="loadingRules" @click="loadRules(true)">更多规则</button>
         </section>
         <section class="events-box" aria-label="报警事件" :aria-busy="loadingEvents">
-          <header ref="eventPanel"><h3>事件 <span v-if="selected" class="workbench-status severity-tag" :data-severity="selected.severity" :data-tone="selected.severity==='critical'?'invalid':selected.severity==='warning'?'warning':'info'">{{alarmSeverityLabel(selected.severity)}}</span></h3><button v-if="selected" class="outline" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id)">刷新</button></header>
+          <header ref="eventPanel"><h3 ref="eventHeading" tabindex="-1">事件 <span v-if="selected" class="workbench-status severity-tag" :data-severity="selected.severity" :data-tone="selected.severity==='critical'?'invalid':selected.severity==='warning'?'warning':'info'">{{alarmSeverityLabel(selected.severity)}}</span></h3><button v-if="selected" class="outline" type="button" :disabled="loadingEvents || !!acking" @click="loadEvents(selected.id)">刷新</button></header>
           <p v-if="selected" class="event-selection sub">
             <strong>{{ selectedPoint?.code || selected.pointId.slice(0,8) }}</strong><template v-if="selectedPoint?.name"> · {{ selectedPoint.name }}</template> · {{ rowText(selected) }}
           </p>
@@ -313,7 +378,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
               <tbody>
                 <tr v-for="item in shownEvents" :key="item.sequence">
                   <td>{{ item.sequence }}</td><td><span class="workbench-status" :data-tone="item.kind==='activated'?'warning':item.kind==='recovered'?'normal':'info'">{{ states[item.kind] }}</span><span v-if="item.kind==='activated' && recovered.has(item.sequence)"> · 已恢复</span></td><td><time :datetime="item.occurredAt" :title="item.occurredAt">{{ eventDate(item.occurredAt) }}</time></td><td>{{ item.activationSequence || '—' }}</td>
-                  <td><button v-if="item.kind === 'activated' && !acknowledged.has(item.sequence)" class="text-button" type="button" :disabled="!!acking || loadingEvents" @click="ack(item)">确认 #{{ item.sequence }}</button><span v-else-if="item.kind === 'activated'">已确认</span><span v-else>{{ item.actor || '—' }}</span></td>
+                  <td><button v-if="item.kind === 'activated' && !acknowledged.has(item.sequence)" class="text-button" type="button" aria-haspopup="dialog" :disabled="!!acking || loadingEvents || !!eventRead" @click="askAck(item)">确认 #{{ item.sequence }}</button><span v-else-if="item.kind === 'activated'">已确认</span><span v-else>{{ item.actor || '—' }}</span></td>
                 </tr>
               </tbody>
             </table>
@@ -322,6 +387,40 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
         </section>
       </div>
     </div>
+    <AppModal v-if="ackTarget" label="确认报警" size="small" :return-focus="eventHeading" @dismiss="dismissAck">
+      <form class="modal-card alarm-ack-card" @submit.prevent="confirmAck">
+        <header><h2>确认报警</h2></header>
+        <div class="modal-body">
+          <p class="alarm-ack-consequence">只确认，不恢复或清除报警。</p>
+          <dl class="alarm-ack-details">
+            <dt>测点</dt>
+            <dd v-if="ackTarget.pointName || ackTarget.pointCode">
+              {{ [ackTarget.pointName, ackTarget.pointCode].filter(Boolean).join(' · ') }}
+            </dd>
+            <dd v-else>测点资料未加载</dd>
+            <dt>触发序号</dt><dd>#{{ ackTarget.sequence }}</dd>
+            <dt>触发时间</dt><dd><time :datetime="ackTarget.occurredAt">{{ eventDate(ackTarget.occurredAt) }}</time></dd>
+            <dt>恢复时间</dt>
+            <dd v-if="ackRecovery"><time :datetime="ackRecovery.occurredAt">{{ eventDate(ackRecovery.occurredAt) }}</time></dd>
+            <dd v-else>未加载恢复记录</dd>
+            <dt>规则类型</dt><dd>{{ labels[ackTarget.comparator] }}</dd>
+            <template v-if="(ackTarget.comparator === 'high' || ackTarget.comparator === 'low') && Number.isFinite(ackTarget.threshold)">
+              <dt>当前规则阈值（打开时，非触发时配置）</dt><dd>{{ ackTarget.threshold }}</dd>
+            </template>
+            <template v-else-if="ackTarget.comparator === 'boolean' && typeof ackTarget.target === 'boolean'">
+              <dt>当前规则目标（打开时，非触发时配置）</dt><dd>{{ ackTarget.target ? '真' : '假' }}</dd>
+            </template>
+          </dl>
+          <p v-if="acking" role="status">正在确认报警…</p>
+          <p v-else-if="!ackCurrent" role="status">此触发记录当前无法确认，请关闭后核对事件。</p>
+          <p v-if="ackError" class="alert error" role="alert">{{ ackError }}</p>
+        </div>
+        <footer>
+          <button class="outline" type="button" :disabled="!!acking" autofocus @click="dismissAck">取消</button>
+          <button class="primary" type="submit" :disabled="!!acking || !ackCurrent">确认报警</button>
+        </footer>
+      </form>
+    </AppModal>
   </section>
 </template>
 
@@ -356,6 +455,12 @@ h2, h3, p { margin: 0; }
 .event-empty > svg { color:var(--c-muted); }
 .event-table-scroll { min-width:0; overflow:auto; border:1px solid var(--c-line); border-radius:var(--radius); }
 .events-box table { font-variant-numeric:tabular-nums; }
+.alarm-ack-consequence { font-weight: 600; }
+.alarm-ack-details { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px 12px; margin: 12px 0 0; overflow-wrap: anywhere; }
+.alarm-ack-details dt { color: var(--c-text-2); }
+.alarm-ack-details dd { margin: 0; font-variant-numeric: tabular-nums; }
+.alarm-ack-card .modal-body > p[role] { margin-block-start: 8px; }
+
 .events-box table :is(time,button) { white-space:nowrap; }
 .load-more { justify-self:start; margin-top:6px; }
 @container (max-width: 560px) {

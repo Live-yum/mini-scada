@@ -38,17 +38,21 @@ export function useScreenImport() {
   const phase = ref<ScreenImportPhase>('idle')
   const error = ref('')
   const taskId = ref('')
+  const cancelling = ref(false)
   let generation = 0
   let controller: AbortController | null = null
 
-  // cancelImport aborts the local poller and asks the server to cancel the task.
+  // Stopping local tracking is immediate. The existing DELETE is a
+  // best-effort cancellation request, never an undo or proof of rollback.
   async function cancelImport(): Promise<void> {
+    const current = controller
+    if (!current || current.signal.aborted || cancelling.value) return
     const id = taskId.value
-    controller?.abort()
-    if (!id) return
+    cancelling.value = true
     try {
-      await request(`/import-tasks/${encodeURIComponent(id)}`, 'DELETE')
-    } catch { /* best effort: the run aborts locally either way */ }
+      current.abort()
+      if (id) await request(`/import-tasks/${encodeURIComponent(id)}`, 'DELETE')
+    } catch { /* the task may already have completed or the result be unknown */ }
   }
 
   // importBatch creates one new screen per file (画面管理「从文件新建」)。
@@ -56,6 +60,7 @@ export function useScreenImport() {
     const gen = ++generation
     controller = new AbortController()
     const signal = controller.signal
+    cancelling.value = false
     phase.value = 'uploading'
     error.value = ''
     taskId.value = ''
@@ -90,9 +95,11 @@ export function useScreenImport() {
     } catch (e) {
       if (gen !== generation) return settle('cancelled', '导入已被新的操作取代')
       phase.value = signal.aborted ? 'cancelled' : 'error'
-      const message = signal.aborted ? '导入已取消' : (e instanceof Error ? e.message : '批量导入失败')
+      const message = signal.aborted ? '已停止等待，服务器导入结果未确认。请刷新画面列表核对，不要重复导入。' : (e instanceof Error ? e.message : '批量导入失败')
       error.value = message
       return settle(signal.aborted ? 'cancelled' : 'failed', message)
+    } finally {
+      if (gen === generation) cancelling.value = false
     }
   }
 
@@ -101,9 +108,10 @@ export function useScreenImport() {
     controller?.abort()
     controller = null
     phase.value = 'idle'
+    cancelling.value = false
     error.value = ''
     taskId.value = ''
   }
 
-  return { phase, error, taskId, importBatch, cancelImport, reset }
+  return { phase, error, taskId, cancelling, importBatch, cancelImport, reset }
 }

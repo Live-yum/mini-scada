@@ -2102,7 +2102,7 @@ onBeforeUnmount(()=>{
 
   <DrawingBindingAudit v-if="screenId" :open="bindingAuditOpen" :screen-id="screenId" :scene="panelScene" :dirty="auditDirty||false" :pending="pendingKeys.length>0" :locate-error="bindingAuditError" @close="bindingAuditOpen=false" @locate="locateAuditedObject"/>
   <EditorFind v-if="findOpen&&scene" :scene="scene" :ids="selectedIds" @close="findOpen=false" @select="findSelect" @apply="applyFind"/>
-  <AppModal v-if="canvasSettingsOpen" label="画面设置" @dismiss="closeCanvasSettings">
+  <AppModal v-if="canvasSettingsOpen" label="画面设置" size="small" @dismiss="closeCanvasSettings">
    <section class="modal-card canvas-settings">
     <header><h2>画面设置</h2><button type="button" class="text-button" aria-label="关闭画面设置" @click="closeCanvasSettings">×</button></header>
     <div class="modal-body">

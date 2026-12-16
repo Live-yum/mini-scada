@@ -12,9 +12,9 @@ const emit=defineEmits<{apply:[bindings:unknown[]];cancel:[]}>()
 </script>
 <template>
   <Teleport to="body">
-    <AppModal label="数据绑定" @dismiss="emit('cancel')">
+    <AppModal label="数据绑定" size="large" @dismiss="emit('cancel')">
       <div class="modal-card property-dialog" @keydown.stop>
-        <header><h2>数据绑定</h2><button type="button" class="text-button" aria-label="关闭数据绑定" @click="emit('cancel')">×</button></header>
+        <header><h2>数据绑定</h2><button type="button" class="text-button" aria-label="关闭数据绑定" autofocus @click="emit('cancel')">×</button></header>
         <div class="binding-body">
           <div class="source"><span>数据来源</span><strong>单测点值</strong></div>
           <ManualBinding local :key="objectId+editing" screen-id="" :expected-version="0" :scene="scene" :disabled="disabled" :preset-object-id="objectId" :preset-property="editing" :initial-point="initialPoint" :initial-operator="initialOperator" :footer-id="footerId" @cancel="emit('cancel')" @apply="emit('apply',$event)"/>

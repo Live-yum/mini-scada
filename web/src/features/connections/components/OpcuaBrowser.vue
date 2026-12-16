@@ -89,7 +89,7 @@ async function importSelected(){
 }
 </script>
 <template>
- <AppModal :label="'OPC UA 点位导入 · '+connectionName" @dismiss="close">
+ <AppModal :label="'OPC UA 点位导入 · '+connectionName" size="large" @dismiss="close">
   <div class="modal-card opc-browser">
    <header><h2>OPC UA 点位导入 · {{connectionName}}</h2><button class="text-button" :disabled="task==='import'" @click="close">关闭</button></header>
    <div class="opc-content">
