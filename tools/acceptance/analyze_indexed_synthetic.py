@@ -32,6 +32,14 @@ def analyze(f):
             callbackToPixel=descr([x['callbackToPixelMs'][k] for x,k in critical]),
             visibleHold=max((x['durationMs'] for x in c['holds']),default=None),
             visiblePast250=max((x['staleHoldMs'] for x in c['holds']),default=None))
+   if 'pointPixels' in c:
+    z=[x for x in c['pointPixels'] if c['nominalStart']<=x['bucket']<c['nominalEnd']]
+    assert len(z)==len({(x['marker'],x['bucket']) for x in z})
+    on=sum(x['ageMs']<=250 for x in z)
+    d['secondaryPointTransition']={'expectedFiveTimesNominal':5*all_full,'onTime':on,
+          'late':len(z)-on,'unconfirmed':5*all_full-len(z),'age':descr([x['ageMs']for x in z]),
+          'callbackToPixel':descr([x['callbackMs']for x in z]),
+          'perMarker':[descr([x['ageMs']for x in z if x['marker']==i])for i in range(5)]}
   return d
 def unique(rows,k):return len(set(x[k] for x in rows))==len(rows)
 if __name__=='__main__':print(json.dumps([analyze(Path(f))for f in sys.argv[1:]],ensure_ascii=False,indent=2))

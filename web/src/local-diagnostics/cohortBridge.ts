@@ -40,6 +40,7 @@ let readTrace:Array<Accepted|undefined>|undefined, markerSlots:number[]|undefine
 const meter=createPixelCohort()
 let versionKey='',versionSerial=0,identifier:Identity|undefined,confirmedSeq=0
 let ticket:symbol|undefined, startsMs=0,endsMs=0,drawId=0,submissionId=0,mode:Mode='off'
+let pointPixels:Array<{marker:number;bucket:number;ageMs:number;callbackMs:number;atMs:number;seq:number}>=[], lastReadColors:string[]=[],lastPointTick=[-1,-1,-1,-1,-1]
 let samples:Array<Result&{atMs:number}>=[],cycles:Record<string,number>={},readMs:number[]=[],drawGapMs:number[]=[],
  frameGapMs:number[]=[],raF=0,lastFrame=0,lastDraw=0,longTasks:number[]=[],longObs:PerformanceObserver|undefined,
  visible: {code:string;start:number;last:number;known:boolean;leftCensored:boolean;ageAtStart:number}|undefined,holds:Array<{durationMs:number;staleHoldMs:number;rightCensored:boolean;leftCensored:boolean}>=[],
@@ -167,6 +168,24 @@ export function bridgeRoot(root:Root,startKind:string,endKind:string){
   if(mode==='single')return
   const ended=now()
   const pixels=cfg.markers.map(m=>Array.from(roi.slice(m.sampleOffset,m.sampleOffset+4)) as unknown as RGBA)
+  const colors=pixels.map(p=>'#'+p.slice(0,3).map(v=>v.toString(16).padStart(2,'0')).join(''))
+  // Secondary proof: a physical one-pixel transition after a previous actual
+  // read, exact current node+sample provenance, and the declared opaque fill.
+  // Unlike the five-point gate, this doesn't wait for unrelated points, but an
+  // unchanged/repeated color (even if model updated) earns no credit at all.
+  if(coherent&&ended<observeEndsMs){
+   for(let j=0;j<5;j++){
+    const trace=painted!.entry.markers[j],shape=painted!.entry.shapes[j],rgba=pixels[j]
+    if(!lastReadColors[j]||lastReadColors[j]===colors[j]||rgba[3]!==255||shape.style.fill!==colors[j]||trace.quality!=='good')continue
+    const received=receivedMS(trace.receivedTime)
+    if(received===null||received>trace.callbackAtMs||trace.callbackAtMs>ended)continue
+    const bucket=Math.floor((received-cfg.epochMs)/CADENCE_MS)
+    if(bucket<=lastPointTick[j])continue
+    lastPointTick[j]=bucket
+    pointPixels.push({marker:j,bucket,ageMs:ended-received,callbackMs:ended-trace.callbackAtMs,atMs:ended,seq:trace.seq})
+   }
+  }
+  lastReadColors=colors.map((x,j)=>pixels[j][3]===255?x:'transparent')
   const colorKey=pixels.map(p=>p.join(',')).join(';')
   let result:ReturnType<typeof meter.paint>|undefined
   if(coherent)result=meter.paint(ticket,{drawId:draw,submissionId:painted!.id,atMs:ended,pixels})
@@ -209,7 +228,7 @@ if(cfg&&page){
       ![8000,10000,60000].includes(ms)||!['off','single','pixels'].includes(m))return false
    if(ticket)meter.close(ticket)
    cancelAnimationFrame(raF);longObs?.disconnect()
-   startsMs=now();endsMs=startsMs+ms;observeEndsMs=endsMs+(ms===60000?10000:0);drawId=0;samples=[];cycles={};readMs=[];drawGapMs=[]
+   startsMs=now();endsMs=startsMs+ms;observeEndsMs=endsMs+(ms===60000?10000:0);drawId=0;samples=[];pointPixels=[];lastReadColors=[];lastPointTick=[-1,-1,-1,-1,-1];cycles={};readMs=[];drawGapMs=[]
    frameGapMs=[];lastFrame=0;lastDraw=0;longTasks=[];holds=[];visible=undefined;mode=m
    acceptedTicks.clear();submittedTicks.clear()
    const tick=Math.floor((startsMs-cfg.epochMs)/CADENCE_MS)
@@ -233,7 +252,7 @@ if(cfg&&page){
    const current=visible
    if(current?.known&&current.start<endsMs){const durationMs=Math.max(0,Math.min(now(),endsMs)-current.start);observed.push({durationMs,staleHoldMs:Math.max(0,durationMs-Math.max(0,250-current.ageAtStart)),rightCensored:true,leftCensored:current.leftCensored})}
    return {mode,observedEncoding:receivedEncoding,observeEndsMs,readyCommits,windowMs:endsMs-startsMs,seen:seenPoints.size,cycles:{...cycles},
-    samples:[...samples],nominalStart,nominalEnd,startsMs,endsMs,
+    samples:[...samples],pointPixels:[...pointPixels],nominalStart,nominalEnd,startsMs,endsMs,
     acceptedTicks:[...acceptedTicks],submittedTicks:[...submittedTicks],readMs:[...readMs],drawGapMs:[...drawGapMs],
     frameGapMs:[...frameGapMs],longTasks:[...longTasks],holds:observed}
   },
