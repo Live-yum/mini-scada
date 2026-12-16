@@ -1,8 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useSettingsState } from './systemSettingsState'
 import { formatCount } from './format'
 
 const { importForm, importLimits, saved, status, readError, busy, messages, saveImportLimits } = useSettingsState()
+const limits = [
+  {key:'maxArchiveMB',label:'归档上限（MB）',min:1,max:50,error:'归档上限为 1–50 MB'},
+  {key:'maxJsonMB',label:'单 JSON 上限（MB）',min:1,max:16,error:'单 JSON 上限为 1–16 MB'},
+  {key:'maxEntries',label:'归档条目上限（条）',min:100,max:10000,error:'请输入 100–10000 条'},
+] as const
+const fields = computed(() => limits.map(field => {
+  const value = importForm[field.key]
+  return {...field, invalid: !Number.isInteger(value) || value < field.min || value > field.max}
+}))
 </script>
 
 <template>
@@ -18,12 +28,15 @@ const { importForm, importLimits, saved, status, readError, busy, messages, save
         </div>
         <p v-if="readError" class="alert error" role="alert">{{ readError }}</p>
         <p v-if="messages.limits.error" class="alert error" role="alert">{{ messages.limits.error }}</p>
-        <p v-if="messages.limits.notice" class="visually-hidden">{{ messages.limits.notice }}</p>
+        <div class="save-status" role="status">
+          <p v-if="messages.limits.notice" class="alert success">{{ messages.limits.notice }}</p>
+        </div>
         <form class="form-grid" @submit.prevent="saveImportLimits">
-          <label>归档上限（MB）<input v-model.number="importForm.maxArchiveMB" type="number" min="1" max="50" required></label>
-          <small v-if="!(importForm.maxArchiveMB>=1 && importForm.maxArchiveMB<=50)" role="alert">归档上限为 1–50 MB</small>
-          <label>单 JSON 上限（MB）<input v-model.number="importForm.maxJsonMB" type="number" min="1" max="16" required></label><small v-if="!(importForm.maxJsonMB>=1 && importForm.maxJsonMB<=16)" role="alert">单 JSON 上限为 1–16 MB</small>
-          <label>归档条目上限（条）<input v-model.number="importForm.maxEntries" type="number" min="100" max="10000" required></label><small v-if="!(importForm.maxEntries>=100 && importForm.maxEntries<=10000)" role="alert">请输入 100–10000 条</small>
+          <div v-for="field in fields" :key="field.key" class="limit-field">
+            <label>{{ field.label }}<input v-model.number="importForm[field.key]" type="number" :min="field.min" :max="field.max" step="1"
+              :aria-invalid="field.invalid || undefined" :aria-describedby="'import-limit-'+field.key" required></label>
+            <small :id="'import-limit-'+field.key" class="limit-error" aria-live="polite">{{ field.invalid ? field.error : '' }}</small>
+          </div>
           <div class="limits-actions">
             <button class="primary" :disabled="busy">{{ busy ? '保存中…' : '保存导入限制' }}</button>
           </div>
@@ -65,6 +78,9 @@ const { importForm, importLimits, saved, status, readError, busy, messages, save
 
 <style scoped>
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; align-items: start; }
-.limits-actions { display: flex; align-items: flex-end; }
+.save-status:empty { position:absolute; }
+.limit-field { display:grid; align-self:start; gap:3px; min-width:0; }
+.limit-error { min-height:1.45em; color:var(--status-invalid-ink,var(--c-bad)); font-size:12px; line-height:1.45; }
+.limits-actions { grid-column:1/-1; display:flex; justify-content:flex-start; }
 .settings-kv { margin-top: 12px; }
 </style>

@@ -46,7 +46,9 @@ const ttl = computed(() => status.value?.ttl ?? null)
   <div class="settings-section">
     <p v-if="readError" class="alert error" role="alert">{{ readError }}<template v-if="status">；下方仍为上次成功读取的状态。</template></p>
     <p v-if="messages.historian.error" class="alert error" role="alert">{{ messages.historian.error }}</p>
-    <p v-if="messages.historian.notice" class="visually-hidden">{{ messages.historian.notice }}</p>
+    <div class="save-status" role="status">
+      <p v-if="messages.historian.notice" class="alert success">{{ messages.historian.notice }}</p>
+    </div>
 
     <div class="settings-grid">
       <section class="panel">
@@ -115,3 +117,7 @@ const ttl = computed(() => status.value?.ttl ?? null)
     </div>
   </div>
 </template>
+
+<style scoped>
+.save-status:empty { position:absolute; }
+</style>

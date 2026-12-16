@@ -3,6 +3,7 @@
 // 任务列表与状态完全来自服务端；本页不伪造进度或成功状态。
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { request } from '../../shared/api/client'
+import AppModal from '../../components/ui/AppModal.vue'
 import { formatBytes, formatDate } from './format'
 
 interface BackupTask {
@@ -153,12 +154,13 @@ async function downloadBackup(task: BackupTask): Promise<void> {
   }
 }
 
-function openRestore(task: BackupTask) {
+function openRestore(task: BackupTask, event: MouseEvent) {
   if (task.status !== 'completed' || task.kind !== 'full') { setMessage('error', '只能恢复已完成的完整备份任务'); return }
   clearMessage()
   restoreError.value = ''
   restoreForm.destination = ''
   restoreForm.confirmStopped = false
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
   restoreTarget.value = task
 }
 function closeRestore() {
@@ -213,7 +215,10 @@ onUnmounted(() => {
         </div>
       </div>
       <p v-if="listError" class="alert error" role="alert">{{ listError }}<template v-if="loaded">；下方仍为上次成功读取的任务。</template></p>
-      <p v-if="message" :class="messageKind === 'error' ? 'alert error' : 'visually-hidden'" role="alert">{{ message }}</p>
+      <p v-if="message && messageKind === 'error'" class="alert error" role="alert">{{ message }}</p>
+      <div class="save-status" role="status">
+        <p v-if="message && messageKind === 'success'" class="alert success">{{ message }}</p>
+      </div>
 
       <div class="table-wrap">
         <table>
@@ -229,7 +234,7 @@ onUnmounted(() => {
               <td>{{ task.kind === 'full' ? (task.hasIoTDBSnapshot ? '含 IoTDB 快照' : '不含历史') : '—' }}</td>
               <td class="task-actions">
                 <button v-if="task.kind === 'full'" type="button" class="text-button" :disabled="task.status !== 'completed' || !!downloading" @click="downloadBackup(task)">{{ downloading === task.id ? '下载中…' : '下载 ZIP' }}</button>
-                <button v-if="task.kind === 'full'" type="button" class="text-button" :disabled="task.status !== 'completed'" @click="openRestore(task)">恢复到新目录</button>
+                <button v-if="task.kind === 'full'" type="button" class="text-button" :disabled="task.status !== 'completed'" @click="openRestore(task, $event)">恢复到新目录</button>
                 <span v-if="task.kind === 'restore' && task.destination" class="sub">目标：{{ task.destination }}</span>
               </td>
             </tr>
@@ -248,9 +253,9 @@ onUnmounted(() => {
       </dl>
     </section>
 
-    <div v-if="restoreTarget" class="modal-mask" role="dialog" aria-modal="true" aria-label="恢复备份到新目录">
+    <AppModal v-if="restoreTarget" label="恢复备份到新目录" @dismiss="closeRestore">
       <div class="modal-card">
-        <header><h2>恢复备份到新目录（危险操作）</h2><button type="button" class="text-button" :disabled="restoreBusy" @click="closeRestore">关闭</button></header>
+        <header><h2>恢复备份到新目录（危险操作）</h2><button type="button" class="text-button" autofocus :disabled="restoreBusy" @click="closeRestore">关闭</button></header>
         <div class="modal-body">
           <p class="alert warning">恢复会解包归档到新目录。请先停止应用与 IoTDB，并确认目标目录不存在且不在当前数据目录内；恢复不会自动应用或覆盖现有数据。</p>
           <dl class="kv settings-kv">
@@ -269,11 +274,12 @@ onUnmounted(() => {
           <button type="button" class="danger" :disabled="restoreBusy || !restoreForm.confirmStopped || !restoreForm.destination.trim()" @click="submitRestore">{{ restoreBusy ? '提交中…' : '确认恢复' }}</button>
         </footer>
       </div>
-    </div>
+    </AppModal>
   </div>
 </template>
 
 <style scoped>
+.save-status:empty { position:absolute; }
 .settings-kv { margin-top: 10px; }
 .task-error { margin-top: 2px; overflow-wrap: anywhere; }
 .tag, td:nth-child(2), td:nth-child(6), .task-actions { white-space: nowrap; }

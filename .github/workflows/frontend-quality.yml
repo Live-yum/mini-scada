@@ -99,6 +99,11 @@ jobs:
           e2e/specs/appearance.spec.ts
           e2e/specs/interaction-consistency.spec.ts
           e2e/specs/marked-data-workbench.spec.ts
+          e2e/specs/connections-narrow-focus.spec.ts
+          e2e/specs/full-state-consistency.spec.ts
+          e2e/specs/settings-workbench-feedback.spec.ts
+          e2e/specs/wide-mobile-nav.spec.ts
+          e2e/specs/editor-narrow-workspace.spec.ts
           e2e/specs/import-workspace-presentation.spec.ts
           e2e/specs/editor-preview-dialog.spec.ts
           e2e/specs/leafer-engine-contract.spec.ts

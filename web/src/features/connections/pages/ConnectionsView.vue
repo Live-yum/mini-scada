@@ -764,9 +764,10 @@ onUnmounted(() => {
         <div class="iot-search"><Search aria-hidden="true"/><input :value="treeSearchInput" type="search" maxlength="120" aria-label="搜索连接名称、分组或备注" placeholder="关键字搜索" @input="onTreeSearchInput"></div>
         <div class="pane-body">
           <p v-if="connectionsError" class="empty">连接列表读取失败：{{ connectionsError }} <button type="button" class="text-button" @click="loadConnections">重试</button></p>
-          <p v-else-if="!grouped.length" class="empty">{{ loading ? '正在读取…' : treeSearchApplied ? '没有匹配的连接' : '暂无连接' }}</p>
+          <p v-else-if="loading" class="empty" role="status">正在读取连接…</p>
+          <p v-else-if="!grouped.length" class="empty">{{ treeSearchApplied ? '没有匹配的连接' : '暂无连接' }}</p>
           <p v-if="selectedId && !connections.some(c => c.id === selectedId)" class="sub" style="padding: 4px 10px">当前连接不在本页（深链或跨页打开），右侧按连接 ID 加载。</p>
-          <details v-for="group in grouped" :key="group.name" :open="!foldedGroups.has(group.name)" @toggle="storeGroup(group.name,$event)">
+          <details v-for="group in grouped" v-show="!loading && !connectionsError" :key="group.name" :open="!foldedGroups.has(group.name)" @toggle="storeGroup(group.name,$event)">
             <summary><span>{{ group.name }}</span><small title="本页该分组的连接数">{{ group.items.length }}</small></summary>
             <button v-for="c in group.items" :key="c.id" type="button" class="tree-row" :class="{ active: selectedId === c.id }" :aria-pressed="selectedId === c.id" :title="c.name + ' · ' + stateText(c)" @click="select(c)">
               <small :class="stateTag(c)">{{ stateText(c) }}</small>
@@ -803,7 +804,7 @@ onUnmounted(() => {
                 <div class="channel-operation-group" role="group" aria-label="危险操作"><button class="danger" :disabled="busy" @click="remove(selected)">删除</button></div>
               </div>
             </div>
-            <div class="tabs" role="tablist" aria-label="通道详情">
+            <div class="tabs channel-detail-tabs" role="tablist" aria-label="通道详情">
               <button role="tab" :aria-selected="tab === 'basic'" :class="{ active: tab === 'basic' }" @click="switchTab('basic')">基本信息</button>
               <button role="tab" :aria-selected="tab === 'points'" :class="{ active: tab === 'points' }" @click="switchTab('points')">点位</button>
               <button role="tab" :aria-selected="tab === 'realtime'" :class="{ active: tab === 'realtime' }" @click="switchTab('realtime')">实时数据</button>
@@ -921,12 +922,17 @@ onUnmounted(() => {
           <div class="quick"><button class="outline" @click="goAllConnections">返回连接列表</button></div>
         </section>
         <section v-else-if="!showList" class="iot-empty"><ElEmpty description="请选择一个通道"><button type="button" class="outline" @click="openCreate">添加通道</button></ElEmpty></section>
-        <section v-else class="panel connection-register-panel" aria-labelledby="connection-register-title">
+        <section v-else class="panel connection-register-panel" aria-labelledby="connection-register-title" :aria-busy="loading">
           <div class="panel-head connection-register-head">
             <div><h2 id="connection-register-title">全部连接</h2><p class="sub">选择名称查看详情；也可以在左侧搜索或翻页。</p></div>
-            <span class="connection-register-count" :title="'共 '+connectionsTotal+' 个连接'">本页 {{ connections.length }} / 共 {{ connectionsTotal }} 个</span>
+            <span v-if="!loading && !connectionsError" class="connection-register-count" :title="'共 '+connectionsTotal+' 个连接'">本页 {{ connections.length }} / 共 {{ connectionsTotal }} 个</span>
           </div>
-          <div class="table-wrap connection-register">
+          <p v-if="loading" class="empty register-state-note" role="status">正在读取连接…</p>
+          <div v-else-if="connectionsError" class="alert error" role="alert">
+            连接列表读取失败：{{ connectionsError }} <button type="button" class="text-button" @click="loadConnections">重试</button>
+          </div>
+          <p v-else-if="!connections.length" class="empty register-state-note" role="status">{{ treeSearchApplied ? '没有匹配的连接' : '暂无连接，点击右上角新建连接' }}</p>
+          <div v-else class="table-wrap connection-register">
             <table role="table" aria-label="全部连接">
               <colgroup>
                 <col class="register-name-col"><col class="register-protocol-col"><col class="register-group-col"><col class="register-enabled-col"><col class="register-state-col"><col><col class="register-actions-col">
@@ -946,7 +952,6 @@ onUnmounted(() => {
                     <button type="button" class="outline" @click="editing = c.id">编辑</button>
                   </div></td>
                 </tr>
-                <tr v-if="!connections.length" role="row"><td role="cell" colspan="7" class="empty register-empty"><span role="status">{{ loading ? '正在读取…' : connectionsError ? '连接列表读取失败：' + connectionsError : '暂无连接，点击右上角新建连接' }}</span></td></tr>
               </tbody>
             </table>
           </div>
@@ -963,7 +968,7 @@ onUnmounted(() => {
         <header><h2>新建连接</h2><button type="button" class="text-button" :disabled="busy" @click="closeCreate">关闭</button></header>
         <div class="modal-body">
           <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-          <form ref="connectionForm" class="form-grid" :inert="busy" @submit.prevent="createConnection">
+          <form ref="connectionForm" class="form-grid connection-create-form" :inert="busy" @submit.prevent="createConnection">
             <label class="span-2">协议
               <select v-model="connection.protocol" required autofocus>
                 <option value="" disabled>请选择协议</option>
@@ -1085,6 +1090,7 @@ onUnmounted(() => {
    navigation can make the register narrow even on a desktop. */
 .connection-register-head{align-items:center}
 .connection-register-count{flex:none;white-space:nowrap;padding:3px 9px;border:1px solid var(--c-line);border-radius:var(--radius);color:var(--c-text-2);background:var(--c-panel-2);font-size:12px;font-variant-numeric:tabular-nums}
+.register-state-note{min-height:64px;display:grid;place-items:center;margin:0;border:1px solid var(--c-line);border-radius:var(--radius);background:var(--c-panel-2)}
 .connection-register{container:connection-register / inline-size}
 .connection-register table{table-layout:fixed}
 .connection-register .register-name-col{width:25%}
@@ -1115,12 +1121,20 @@ onUnmounted(() => {
  .register-note-copy{-webkit-line-clamp:unset}
  .register-action-group{padding-top:4px;gap:7px}
  .register-action-group button{min-height:34px;padding-inline:10px}
- .connection-register .register-empty{width:100%}
 }
 @media (max-width: 900px) {
   .access-tools { padding: 10px; }
   .access-tools .page-head-actions { margin-left: 0; gap: 6px; }
   .access-workspace { margin: 0 10px 10px; }
   .access-workspace .pane-tree { min-height: 195px; }
+}
+@media (max-width: 640px) {
+  /* Keep naturally focused tabs inside the panel, without a second scroll axis. */
+  .access-workspace .channel-detail-tabs { flex-wrap: wrap; overflow: visible; }
+  .access-workspace .channel-detail-tabs button { max-width: 100%; white-space: normal; outline-offset: -2px; }
+  /* A span-2 field otherwise creates an implicit second 220px track on phones. */
+  .connection-create-form { grid-template-columns: minmax(0, 1fr); }
+  .connection-create-form .span-2 { grid-column: 1 / -1; }
+  .connection-create-form :is(label, input, select, textarea) { min-width: 0; max-width: 100%; }
 }
 </style>

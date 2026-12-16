@@ -102,6 +102,12 @@ const importFile = () => emit('import')
 
 
 .editor-label,.editor-auto-save{white-space:nowrap}.editor-actions{flex:none}.editor-doc-tabs{min-width:64px}@media(max-width:640px){.scada-editor-bar,.editor-actions{flex-wrap:wrap;height:auto}}
+@media(max-width:740px){
+ .scada-editor-bar{height:auto;flex-wrap:wrap}
+ .editor-actions{position:relative;flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain}
+ .editor-actions>*{flex:none}
+ .editor-actions button:focus-visible{outline-offset:-2px}
+}
 .editor-doc-tabs.docked{height:32px;max-width:100%;padding:0;gap:0;scrollbar-width:thin}
 .docked .editor-doc-tab{height:100%;border:0;border-radius:0;background:var(--c-panel-2)}
 .docked .editor-doc-tab button[role=tab]{color:var(--c-text);max-width:210px;overflow:hidden;text-overflow:ellipsis}

@@ -37,6 +37,7 @@ test('窄屏通过中文控件用键盘选择、检查并恢复真实 MGP 暂存
   await expect(stage.getByRole('heading',{name:'fixture_rect.mgp',exact:true})).toBeVisible()
   await expect(stage).toContainText('提交仅生成草稿，不会发布。')
   await expect(stage).toContainText('1 / 1 个画面已选择')
+  expect(await stage.locator('.drawing-fields').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1)
   const select=stage.getByRole('checkbox',{name:/选择画面/})
   await select.uncheck()
   await expect(stage).toContainText('0 / 1 个画面已选择')

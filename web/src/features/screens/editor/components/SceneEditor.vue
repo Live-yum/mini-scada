@@ -50,7 +50,7 @@ import {type SceneHistoryChange,commitObjectChanges,commitSceneHistory,commitCan
 import {planReusableTemplateInsert,type ComponentTemplateDetail} from '../reusableTemplates'
 import {createEditorClipboard,planEditorClipboardPaste} from '../editorClipboard'
 import {sceneObjectAABB,objectsInLasso as collectObjectsInLasso,objectsInMarquee as collectObjectsInMarquee,pointHitsSceneObject as pointHitsObjectInScene,scenePointFromClient as scenePointAt} from '../editorGeometry'
-import {DEFAULT_LAYOUT,RAIL_WIDTH,fitLayoutToWindow,loadStoredLayout,persistLayout,resetPanelValue,type PanelLayout,type ResizeKind} from '../editorLayout'
+import {DEFAULT_LAYOUT,RAIL_WIDTH,windowWidthSafe,fitLayoutToWindow,loadStoredLayout,persistLayout,resetPanelValue,type PanelLayout,type ResizeKind} from '../editorLayout'
 import {record,num,layerOrderMap} from '../editorSceneModel'
 import {editorTextOptions} from '../editorShapePresentation'
 import {CANVAS_MAX_SIZE,applyCanvasSettings as applySceneCanvasSettings,canvasBackgroundFill,canvasSettingsDraft,normalizeCanvasColor,normalizeCanvasDimension,validateCanvasSettings,type CanvasSettingsDraft} from '../editorCanvasSettings'
@@ -1326,7 +1326,11 @@ const inspectorTab=ref<InspectorTab>('style')
 const bottomTab=ref<BottomTab>('list')
 const inspectorTabs:Array<{key:InspectorTab;label:string}>=[{key:'style',label:'样式'},{key:'animation',label:'动画'},{key:'interaction',label:'交互'},{key:'binding',label:'数据绑定'}]
 const sceneStats=computed(()=>{const s=rowScene.value;const objs=Array.isArray(s?.objects)?s!.objects as Record<string,any>[]:[];let bound=0,unbound=0,warn=0;for(const o of objs){if(!o||typeof o!=='object')continue;const type=String(o.type||'');if(Array.isArray(o.bindings)&&o.bindings.length)bound++;else if(['rect','ellipse','text','polyline','image','group'].includes(type))unbound++;if(type==='placeholder')warn++;}return{objects:objs.length,bound,unbound,warn}})
-function openDiagnostics(){bottomTab.value='diagnostics';if(layout.value.collapsedBottom)togglePanelCollapsed('bottom')}
+function openDiagnostics(){
+ bottomTab.value='diagnostics'
+ if(narrowPanels.value)openInspector()
+ if(layout.value.collapsedBottom)togglePanelCollapsed('bottom')
+}
 const viewportEl=ref<HTMLElement|null>(null)
 const scrollLeft=ref(0), scrollTop=ref(0), viewportWidth=ref(0), viewportHeight=ref(0)
 const zoom=ref(1)
@@ -1405,7 +1409,17 @@ function toggleGridSnap(){
 }
 function syncScroll(){if(contextActions.value.length)closeCanvasMenu();const el=viewportEl.value;if(!el)return;if(typeof el.scrollLeft==='number')scrollLeft.value=el.scrollLeft;if(typeof el.scrollTop==='number')scrollTop.value=el.scrollTop}
 function measureViewport(){const el=viewportEl.value;if(!el)return;if(typeof el.clientWidth==='number')viewportWidth.value=el.clientWidth;if(typeof el.clientHeight==='number')viewportHeight.value=el.clientHeight}
-function onWindowResize(){if(contextActions.value.length)closeCanvasMenu();resizeSurface();measureViewport();layout.value=fitLayoutToWindow(layout.value)}
+function onWindowResize(){
+ if(contextActions.value.length)closeCanvasMenu()
+ const narrow=inNarrowEditor()
+ const changed=narrow!==narrowPanels.value
+ narrowPanels.value=narrow
+ if(changed)narrowPanel.value=null
+ if(!narrow)layout.value=fitLayoutToWindow(layout.value)
+ if(changed){void nextTick(()=>{resizeSurface();measureViewport()});return}
+ resizeSurface()
+ measureViewport()
+}
 function centerScroll(){const el=viewportEl.value;if(!el)return;const next=centerScrollTarget(canvasWidth.value,canvasHeight.value,zoom.value,viewportWidth.value,viewportHeight.value,pad);if(typeof el.scrollLeft==='number'){el.scrollLeft=next.left;el.scrollTop=next.top}syncScroll()}
 function applyZoom(next:number,anchor?:{x:number;y:number;clientX:number;clientY:number}){
  if(!anchor)wheel.cancel()
@@ -1526,7 +1540,7 @@ function locateAuditedObject(id:string){
  }
  bindingAuditError.value=''
  bindingAuditOpen.value=false
- layout.value.collapsedRight=false
+ openInspector()
  // Switch to the existing binding editor. Do not switch the object-list tab
  // or remove its search just to center an object on the canvas.
  void nextTick(()=>{
@@ -1537,7 +1551,7 @@ function locateAuditedObject(id:string){
 }
 function locateObject(id:string):boolean{
  if(!scene.value?.objects?.some((item:Obj)=>item.id===id)||props.pendingKeys.length)return false
- layout.value.collapsedRight=false
+ openInspector()
  layout.value.collapsedBottom=false
  bottomTab.value='list'
  void nextTick(()=>{measureViewport();selectObject(id)})
@@ -1682,7 +1696,35 @@ function onCanvasPointerUp(event:PointerEvent){
  error.value=''
 }
 // ---------- 面板调宽/折叠（仅界面布局，不写入 Scene；localStorage 持久化） ----------
-const layout=ref<PanelLayout>(loadStoredLayout()??{...DEFAULT_LAYOUT})
+// Narrow panels are overlays, not a modification of the desktop layout.
+type SidePanel='left'|'right'
+const inNarrowEditor=()=>{const width=windowWidthSafe();return width>0&&width<=740}
+const narrowPanels=ref(inNarrowEditor())
+const narrowPanel=ref<SidePanel|null>(null)
+const leftPanel=ref<HTMLElement|null>(null)
+const rightPanel=ref<HTMLElement|null>(null)
+const editorRoot=ref<HTMLElement|null>(null)
+const layout=ref<PanelLayout>(loadStoredLayout(narrowPanels.value?0:undefined)??{...DEFAULT_LAYOUT})
+const leftHidden=computed(()=>narrowPanels.value?narrowPanel.value!=='left':layout.value.collapsedLeft)
+const rightHidden=computed(()=>narrowPanels.value?narrowPanel.value!=='right':layout.value.collapsedRight)
+function openInspector(){
+ if(narrowPanels.value)narrowPanel.value='right'
+ else layout.value.collapsedRight=false
+}
+function closeNarrowPanel(kind:SidePanel){
+ if(narrowPanel.value!==kind)return
+ const panel=kind==='left'?leftPanel.value:rightPanel.value
+ const restoreFocus=panel?.contains(document.activeElement)
+ narrowPanel.value=null
+ if(restoreFocus)editorRoot.value?.querySelector<HTMLElement>(`button[aria-controls="editor-panel-${kind}"]`)?.focus()
+}
+function escapeNarrowPanel(kind:SidePanel,event:KeyboardEvent){
+ if(!narrowPanels.value||event.defaultPrevented||event.isComposing)return
+ if((event.target as HTMLElement|null)?.closest?.('input,textarea,select,[contenteditable],[role=dialog]'))return
+ if(narrowPanel.value!==kind)return
+ event.preventDefault()
+ closeNarrowPanel(kind)
+}
 const leftWidth=computed(()=>layout.value.collapsedLeft?RAIL_WIDTH:layout.value.left)
 const rightWidth=computed(()=>layout.value.collapsedRight?RAIL_WIDTH:layout.value.right)
 const bottomHeight=computed(()=>layout.value.collapsedBottom?30:Math.max(layout.value.bottom,bottomTab.value==='layers'?230:120))
@@ -1690,6 +1732,11 @@ const panelResize=createPanelResizeInteraction(typeof window==='undefined'?undef
 function startPanelResize(kind:ResizeKind,event:PointerEvent){panelResize.start(kind,event)}
 function resetPanelSize(kind:ResizeKind){layout.value=resetPanelValue(layout.value,kind);persistLayout(layout.value);void nextTick(measureViewport)}
 function togglePanelCollapsed(kind:'left'|'right'|'bottom'){
+ if(narrowPanels.value&&kind!=='bottom'){
+  if(narrowPanel.value===kind)closeNarrowPanel(kind)
+  else narrowPanel.value=kind
+  return
+ }
  const fitted=Math.abs(zoom.value-fitZoom(canvasWidth.value,canvasHeight.value,viewportWidth.value,viewportHeight.value,pad))<.001
  if(kind==='left')layout.value.collapsedLeft=!layout.value.collapsedLeft;else if(kind==='right')layout.value.collapsedRight=!layout.value.collapsedRight;else layout.value.collapsedBottom=!layout.value.collapsedBottom
  persistLayout(layout.value)
@@ -1822,7 +1869,7 @@ function findSelect(ids:string[]){
  findOpen.value=false
  applySelection(ids)
  bottomTab.value='list'
- layout.value.collapsedRight=false
+ openInspector()
  layout.value.collapsedBottom=false
 }
 function applyFind(changes:{id:string;field:string;value:string}[]){
@@ -1975,8 +2022,8 @@ onBeforeUnmount(()=>{
 })
 </script>
 <template>
- <section class="scene-editor" :class="{'import-dropping':importDropping}" @dragover="onImportDragOver" @dragleave="onImportDragLeave" @drop="onImportDrop">
-  <EditorToolbar :placing="placement?.key" :save-disabled="saveDisabled" :preview-disabled="previewDisabled" :left-hidden="layout.collapsedLeft" :right-hidden="layout.collapsedRight"
+ <section ref="editorRoot" class="scene-editor" :class="{'import-dropping':importDropping,'narrow-panels':narrowPanels}" @dragover="onImportDragOver" @dragleave="onImportDragLeave" @drop="onImportDrop">
+  <EditorToolbar :placing="placement?.key" :save-disabled="saveDisabled" :preview-disabled="previewDisabled" :left-hidden="leftHidden" :right-hidden="rightHidden"
     @shape="insertShapePreset" @panel="togglePanelCollapsed" @save="emit('save-shortcut')" @preview="emit('preview-shortcut')" :rulers-on="rulersOn" @rulers="toggleRulers"
     :can-edit="canEdit" :usable="usable" :pending="pendingKeys.length>0" :selected-count="selectedIds.length" :multi-selected="multiSelected" :clipboard="clipboard" :undo-count="undoStack.length" :redo-count="redoStack.length" :tool-mode="toolMode" :selection-mode="selectionMode" :grid-on="gridOn" :grid-snap-on="gridSnapOn" :zoom-percent="Math.round(zoom*10000)/100" :pipe-mode="pipeMode" :pipe-armed="pipeArmed" @toggle-pipe="togglePipeTool" @edit-menu="onToolbarEditMenu" @tool="setToolMode" @selection-mode="setSelectionMode" @add="add" @insert-node="insertNode" @find="openFind" @add-component="addComponent" @add-curve="addCurve" @add-arrow="addArrow" @history="historyStep" @align="align" @distribute="distribute" @move-z="moveZ" @toggle-grid="toggleGrid" @toggle-grid-snap="toggleGridSnap" @zoom="zoomBy" @zoom-to="applyZoom" @fit="fitCanvas">
     <template #file-menu><slot name="file-menu"/></template>
@@ -1986,10 +2033,10 @@ onBeforeUnmount(()=>{
   <EditorAlerts :usable="usable" :placeholder-count="placeholderRows.length"/>
 
   <div class="editor-body">
-   <aside v-show="!layout.collapsedLeft" class="editor-left" :class="{collapsed:layout.collapsedLeft}" :style="{width:leftWidth+'px'}" aria-label="资源面板">
+   <aside id="editor-panel-left" ref="leftPanel" v-show="!leftHidden" class="editor-left" :style="narrowPanels?undefined:{width:leftWidth+'px'}" aria-label="资源面板" @keydown.esc="escapeNarrowPanel('left',$event)">
     <EditorLeftPanel @cancel-placement="cancelPlacement" :placing="placement?.key" :scene="scene" :preview-scene="panelScene" :screen-id="screenId" :active-screen-name="activeScreenName" :screen-list="screenList" :folders="folders" :can-edit="canEdit" :pending="pendingKeys.length>0" :active-tab="leftTab" :selected="selected??null" :selected-ids="selectedIds" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" v-model:search="leftSearch" @update:tab="cancelPlacement();leftTab=$event" @toggle-collapse="togglePanelCollapsed('left')" @open-screen="requestOpenScreen" @insert-preset="insertPresetItem" @insert-catalog="insertCatalogItem" @insert-reusable-template="insertReusableTemplate" @insert-asset="insertResourceImage" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
    </aside>
-   <div v-if="!layout.collapsedLeft" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整左栏宽度" title="拖动调整左栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('left',$event)" @dblclick="resetPanelSize('left')"></div>
+   <div v-if="!narrowPanels&&!leftHidden" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整左栏宽度" title="拖动调整左栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('left',$event)" @dblclick="resetPanelSize('left')"></div>
 
    <section class="editor-center" aria-label="画布工作区">
     <div ref="menuEl" popover="auto" role="menu" aria-label="画布操作" class="canvas-menu" @keydown.stop="onMenuKey" @contextmenu.prevent @toggle="!menuEl?.matches(':popover-open') && (contextActions=[])">
@@ -2027,10 +2074,10 @@ onBeforeUnmount(()=>{
     <EditorStatusBar :placing="!!placement||pipeArmed" :tool-mode="toolMode" :selection-mode="selectionMode" :pointer="pointer" :selected-count="selectedIds.length" :selected-readonly="selectedReadonly" :selected-readonly-text="selectedReadonlyText" :grid-on="gridOn" :error="error" :status-message="statusMessage" :object-count="sceneStats.objects" :binding-count="sceneStats.bound" :unbound-count="sceneStats.unbound" :warning-count="sceneStats.warn" @open-diagnostics="openDiagnostics"/>
    </section>
 
-   <div v-if="!layout.collapsedRight" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整右栏宽度" title="拖动调整右栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('right',$event)" @dblclick="resetPanelSize('right')"></div>
-   <aside v-show="!layout.collapsedRight" class="editor-right" :class="{collapsed:layout.collapsedRight}" :style="{width:rightWidth+'px'}" aria-label="检查器">
+   <div v-if="!narrowPanels&&!rightHidden" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整右栏宽度" title="拖动调整右栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('right',$event)" @dblclick="resetPanelSize('right')"></div>
+   <aside id="editor-panel-right" ref="rightPanel" v-show="!rightHidden" class="editor-right" :style="narrowPanels?undefined:{width:rightWidth+'px'}" aria-label="检查器" @keydown.esc="escapeNarrowPanel('right',$event)">
      <EditorInspector :read-capabilities="readInspector" @edit-binding="editBinding" @apply-flow-appearance="applyFlowAppearance" @open-binding-audit="showBindingAudit" @distribute="distribute" @align="align" :tabs="inspectorTabs" :active-tab="inspectorTab" :scene="panelScene" :selected="selected??null" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :pending-keys="pendingKeys" :screen-id="screenId||''" :expected-version="screenVersion||0" :binding-disabled="bindingDisabled||false" @update:tab="inspectorTab=$event" @toggle-collapse="togglePanelCollapsed('right')" @change-canvas="changeCanvas" @finish-canvas-input="finishCanvasInput" @cancel-canvas-input="cancelCanvasInput" @change="change" @finish-input="finishInput" @reset-pivot="resetPivot" @toggle-visible="toggleObjectVisible" @toggle-locked="toggleObjectLocked" @remove="remove" @select-group="selectGroup" @open-advanced="openAdvanced" @binding-saved="emit('binding-saved',$event)" @binding-uncertain="emit('binding-uncertain',$event)" @binding-busy="emit('binding-busy',$event)"/>
-     <div v-if="!layout.collapsedBottom&&!layout.collapsedRight" class="panel-resizer panel-resizer-h" role="separator" aria-orientation="horizontal" aria-label="调整下部面板高度" title="拖动调整下部面板高度，双击复位；布局保存到本机" @pointerdown="startPanelResize('bottom',$event)" @dblclick="resetPanelSize('bottom')"></div>
+     <div v-if="!narrowPanels&&!layout.collapsedBottom&&!rightHidden" class="panel-resizer panel-resizer-h" role="separator" aria-orientation="horizontal" aria-label="调整下部面板高度" title="拖动调整下部面板高度，双击复位；布局保存到本机" @pointerdown="startPanelResize('bottom',$event)" @dblclick="resetPanelSize('bottom')"></div>
      <EditorBottomPanel :row-scene="rowScene" v-model:focused-layer="focusedLayer" @find="openFind" @add-layer="addLayer" @remove-layer="removeLayer" @layer-option="layerOption" :scene="panelScene" :selected-ids="selectedIds" :pending="pendingKeys.length>0" :active-tab="bottomTab" :workspace-size="workspaceSize" :minimap-view="overviewWindow" :collapsed="layout.collapsedBottom" :height="bottomHeight" :screen-id="screenId" @update:tab="bottomTab=$event" @toggle-collapse="togglePanelCollapsed('bottom')" @select-object="selectObject" @set-layer-visible="setLayerVisible" @set-layer-locked="setLayerLocked" @shift-layer="shiftLayer" @locate="locateViewport"/>
    </aside>
   </div>
@@ -2114,7 +2161,12 @@ onBeforeUnmount(()=>{
 .panel-resizer:hover::after{background:var(--c-primary)}
 .panel-rail{width:100%;flex:1;display:grid;place-items:center;border:0;background:transparent;color:var(--c-text-2);font-size:15px;cursor:pointer}
 .panel-rail:hover{background:var(--c-primary-soft);color:var(--c-primary-active)}
-.editor-left.collapsed,.editor-right.collapsed{overflow:hidden;min-width:0}
+.narrow-panels .editor-body{position:relative}
+.narrow-panels .editor-left,.narrow-panels .editor-right{
+ position:absolute;inset-block:0;z-index:7;width:min(320px,calc(100% - 40px));max-width:none;box-shadow:var(--shadow)
+}
+.narrow-panels .editor-left{inset-inline-start:0}
+.narrow-panels .editor-right{inset-inline-end:0}
 /* 无法绘制占位 */
 .canvas-placeholders{position:absolute;inset:0;pointer-events:none;z-index:4}
 .canvas-placeholder{position:absolute;width:18px;height:18px;display:grid;place-items:center;border:1px dashed var(--c-warn);border-radius:3px;background:var(--c-warn-soft);color:var(--c-warn);font-size:11px;font-weight:700;pointer-events:auto;cursor:pointer}

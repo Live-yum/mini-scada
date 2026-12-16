@@ -242,4 +242,7 @@ onMounted(() => { if (flow.commitRecord) void flow.refreshCommitState() })
  .import-choice{padding:10px}
  .import-batch code{overflow-wrap:anywhere}
 }
+@media (max-width:460px){
+ .drawing-fields{grid-template-columns:minmax(0,1fr)}
+}
 </style>

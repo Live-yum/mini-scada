@@ -65,17 +65,21 @@ const rowText = (r: Rule) => health(r.comparator) ? labels[r.comparator] : label
 const bySequence = (a: AlarmEvent, b: AlarmEvent) => a.sequence.length - b.sequence.length || a.sequence.localeCompare(b.sequence)
 const eventDate = (iso: string) => formatInZone(iso, configuredTimeZone.value)
 
+const ruleRead = ref<{ message: string; append: boolean } | null>(null)
+const eventRead = ref<{ message: string; append: boolean } | null>(null)
+
 async function loadRules(append = false) {
   ruleRequest?.abort()
   const c = ruleRequest = new AbortController()
   const cursor = append ? '&afterId=' + encodeURIComponent(nextRule.value) : ''
   loadingRules.value = true
+  ruleRead.value = null
   try {
     const r = await request<{ rules: Rule[]; nextAfterId: string }>('/alarms/rules?limit=50' + cursor, 'GET', undefined, c.signal)
     if (c.signal.aborted) return
     rules.value = append ? [...rules.value, ...r.rules] : r.rules
     nextRule.value = r.nextAfterId
-  } catch (e) { if (!c.signal.aborted) error.value = errorMessage(e) }
+  } catch (e) { if (!c.signal.aborted && ruleRequest === c) ruleRead.value = { message: errorMessage(e), append } }
   finally { if (ruleRequest === c) loadingRules.value = false }
 }
 
@@ -97,6 +101,7 @@ async function loadEvents(ruleId: string, append = false) {
   const after = append ? nextEvent.value : anchor>0n ? String(anchor) : ''
   const cursor = after ? '&afterSequence='+encodeURIComponent(after) : ''
   loadingEvents.value = true
+  eventRead.value = null
   try {
     const r = await request<{ items: AlarmEvent[]; nextAfterSequence?: string }>(path(ruleId) + '/events?limit=50' + cursor, 'GET', undefined, c.signal)
     if (c.signal.aborted || selected.value?.id !== ruleId) return
@@ -104,7 +109,7 @@ async function loadEvents(ruleId: string, append = false) {
     for (const item of r.items) all.set(item.sequence, item)
     events.value = [...all.values()].sort(bySequence)
     nextEvent.value = r.nextAfterSequence || ''
-  } catch (e) { if (!c.signal.aborted) error.value = errorMessage(e) }
+  } catch (e) { if (!c.signal.aborted && eventRequest === c && selected.value?.id === ruleId) eventRead.value = { message: errorMessage(e), append } }
   finally { if (eventRequest === c) loadingEvents.value = false }
 }
 
@@ -252,8 +257,11 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
       <div class="alarm-grid">
         <section class="rule-box" aria-label="报警规则" :aria-busy="loadingRules">
           <header class="rule-head"><h3>规则</h3><span v-if="rules.length" class="sub">已加载 {{ rules.length }} 条</span></header>
-          <p v-if="!rules.length" class="rule-empty sub">{{ loadingRules ? '正在读取规则…' : '暂无规则' }}</p>
-          <ul v-else class="rule-list">
+          <div v-if="ruleRead" class="alert error workbench-read-error" role="alert">
+            <span>{{ ruleRead.message }}</span><button type="button" class="text-button" @click="loadRules(ruleRead.append)">重试规则</button>
+          </div>
+          <p v-if="!rules.length && !ruleRead" class="rule-empty sub" role="status">{{ loadingRules ? '正在读取规则…' : '暂无规则' }}</p>
+          <ul v-if="rules.length" class="rule-list">
             <li v-for="rule in rules" :key="rule.id">
               <button :aria-pressed="selected?.id === rule.id" class="rule-option" type="button" @click="select(rule)">
                 <strong class="rule-title">{{ pointDetails.get(rule.pointId)?.code || rule.pointId.slice(0, 8) }}</strong>
@@ -286,13 +294,16 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
               <button class="outline" type="button" @click="activePanel?.scrollIntoView({block:'start'})">返回当前报警</button>
             </template>
           </div>
+          <div v-if="selected && eventRead" class="alert error workbench-read-error" role="alert">
+            <span>{{ eventRead.message }}</span><button type="button" class="text-button" @click="loadEvents(selected.id, eventRead.append)">重试事件</button>
+          </div>
           <div v-if="!selected" class="event-empty">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="2"/><path d="M8 9h8m-8 3h8m-8 3h5"/></svg>
             <strong>请选择规则</strong>
             <p class="sub">可在规则列表中选择，或从当前报警打开关联事件。</p>
           </div>
-          <p v-else-if="!shownEvents.length" class="event-empty sub">{{loadingEvents?'正在读取事件…':'暂无事件（当前已加载范围）'}}</p>
-          <div v-else class="event-table-scroll" role="region" aria-label="事件历史表格" tabindex="0">
+          <p v-else-if="!shownEvents.length && !eventRead" class="event-empty sub" role="status">{{loadingEvents?'正在读取事件…':'暂无事件（当前已加载范围）'}}</p>
+          <div v-else-if="shownEvents.length" class="event-table-scroll" role="region" aria-label="事件历史表格" tabindex="0">
             <table class="data-table" aria-label="事件历史">
               <thead><tr><th scope="col">序号</th><th scope="col">状态</th><th scope="col">时间</th><th scope="col">关联激活</th><th scope="col">操作</th></tr></thead>
               <tbody>
@@ -311,6 +322,7 @@ onUnmounted(() => { mounted = false; ruleNavigation?.abort(); ruleRequest?.abort
 </template>
 
 <style scoped>
+.workbench-read-error{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin:0 0 10px;overflow-wrap:anywhere}
 .rule-configuration{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:7px 9px;border-radius:var(--radius);background:var(--c-panel-2)}
 .severity-tag{font-size:11px;padding:1px 5px;border:1px solid var(--c-line);border-radius:var(--radius);color:var(--c-text-2);background:var(--c-panel-2)}
 .severity-tag[data-severity="warning"]{color:var(--status-warning-ink,var(--c-warn));background:var(--status-warning-surface,var(--c-warn-soft))}

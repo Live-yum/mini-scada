@@ -211,7 +211,7 @@ function pageItems(): PageItem[] {
     },
     {
       id: 'imports', group: '组态', name: '导入任务', path: '/#/imports',
-      ready_sel: '.app-shell', title_sel: '.page-head h1', title_expect: '导入任务',
+      ready_sel: '.import-page h1', title_sel: '.import-page h1', title_expect: '导入任务',
       expect_texts: ['导入预览', '选择文件', '准备导入'], expect_buttons: [],
       settle_ms: 700,
     },
