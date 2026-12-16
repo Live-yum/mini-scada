@@ -21,19 +21,17 @@ import (
 // IDs identify the target; repeated original MGP IDs are never used as a key.
 // Missing/other layouts and legacy HT imports retain their current behavior.
 func applyMGPTextLayout(raw json.RawMessage, diagnostics []Diagnostic) (json.RawMessage, error) {
-	var document map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &document); err != nil {
+	edit := mgpSceneEdit{raw: raw}
+	if err := edit.applyTextLayout(diagnostics); err != nil {
 		return nil, err
 	}
-	var objects []map[string]json.RawMessage
-	if err := json.Unmarshal(document["objects"], &objects); err != nil {
-		return nil, err
+	return edit.marshalObjects()
+}
+
+func (edit *mgpSceneEdit) applyTextLayout(diagnostics []Diagnostic) error {
+	if err := edit.loadObjects(); err != nil {
+		return err
 	}
-	byID := make(map[string]map[string]json.RawMessage, len(objects))
-	for _, object := range objects {
-		byID[stringField(object, "id")] = object
-	}
-	changed := false
 	for index := range diagnostics {
 		diagnostic := &diagnostics[index]
 		if diagnostic.Code != "MODEL_WARNING" || len(diagnostic.Details) == 0 {
@@ -41,7 +39,7 @@ func applyMGPTextLayout(raw json.RawMessage, diagnostics []Diagnostic) (json.Raw
 		}
 		var details map[string]json.RawMessage
 		if err := json.Unmarshal(diagnostic.Details, &details); err != nil {
-			return nil, fmt.Errorf("MGP 文字来源诊断无效: %w", err)
+			return fmt.Errorf("MGP 文字来源诊断无效: %w", err)
 		}
 		source, found := details["sourceTextLayout"]
 		if !found {
@@ -49,7 +47,7 @@ func applyMGPTextLayout(raw json.RawMessage, diagnostics []Diagnostic) (json.Raw
 		}
 		var layout map[string]json.RawMessage
 		if err := json.Unmarshal(source, &layout); err != nil {
-			return nil, fmt.Errorf("MGP 文字布局来源无效: %w", err)
+			return fmt.Errorf("MGP 文字布局来源无效: %w", err)
 		}
 		mapping := map[string]any{
 			"status": "unconfirmed",
@@ -63,11 +61,11 @@ func applyMGPTextLayout(raw json.RawMessage, diagnostics []Diagnostic) (json.Raw
 		if eligible {
 			var targets []string
 			if err := json.Unmarshal(details["targetObjectIds"], &targets); err != nil {
-				return nil, fmt.Errorf("MGP 文字目标对象无效: %w", err)
+				return fmt.Errorf("MGP 文字目标对象无效: %w", err)
 			}
 			mapping["reason"] = "待确认：没有唯一、可核对来源路径的生成文字对象，未修改折行方式"
 			if len(targets) == 1 && stringField(details, "sourcePath") != "" {
-				object := byID[targets[0]]
+				object := edit.byID[targets[0]]
 				if stringField(object, "type") == "text" {
 					// Avoid unsafe dimensions before passing the scale to the renderer.
 					if ratio != 1 && !validMGPTextBox(object, ratio) {
@@ -75,7 +73,7 @@ func applyMGPTextLayout(raw json.RawMessage, diagnostics []Diagnostic) (json.Raw
 					} else {
 						var style map[string]json.RawMessage
 						if err := json.Unmarshal(object["style"], &style); err != nil {
-							return nil, err
+							return err
 						}
 						if style == nil {
 							style = map[string]json.RawMessage{}
@@ -117,10 +115,10 @@ func applyMGPTextLayout(raw json.RawMessage, diagnostics []Diagnostic) (json.Raw
 						}
 						encoded, err := json.Marshal(style)
 						if err != nil {
-							return nil, err
+							return err
 						}
 						object["style"] = encoded
-						changed = true
+						edit.objectsDirty = true
 						mapping = map[string]any{
 							"status": "applied", "textWrap": "none", "horizontalScale": ratio, "explicitLineBreaks": "preserved",
 							"reason": "已按源比例缩放自动缩放锚点文字并禁止自动折行；字体、裁切和原厂像素仍需复核",
@@ -137,23 +135,15 @@ func applyMGPTextLayout(raw json.RawMessage, diagnostics []Diagnostic) (json.Raw
 		}
 		encodedMapping, err := json.Marshal(mapping)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		details["textLayoutMapping"] = encodedMapping
 		diagnostic.Details, err = json.Marshal(details)
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
-	if !changed {
-		return raw, nil
-	}
-	encodedObjects, err := json.Marshal(objects)
-	if err != nil {
-		return nil, err
-	}
-	document["objects"] = encodedObjects
-	return json.Marshal(document)
+	return nil
 }
 
 func mgpTopAnchorLineHeight(object, style map[string]json.RawMessage) (float64, bool) {

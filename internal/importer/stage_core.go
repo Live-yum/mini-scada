@@ -106,7 +106,7 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 	case ".zip":
 		kind = "ZIP"
 		var result ArchiveResult
-		result, err = ReadZIP(data, mode, req.Width, req.Height)
+		result, err = readZIPForStage(data, mode, req.Width, req.Height)
 		if err == nil {
 			input = result.Screens
 			batchDiagnostics = result.Diagnostics
@@ -132,6 +132,9 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 		return stageUploadOutcome{}, stageFail(400, "IMPORT_INVALID", "仅支持 MGP、HT JSON 或 ZIP")
 	}
 	if err != nil {
+		if errors.Is(err, errZIPTooManyScreens) {
+			return stageUploadOutcome{}, stageFail(400, "IMPORT_INVALID", "每批画面数量必须在 1 至 100 之间")
+		}
 		if errors.Is(err, errMGPEngineUnavailable) {
 			return stageUploadOutcome{}, stageFail(503, "CONVERTER_UNAVAILABLE", err.Error())
 		}
@@ -216,7 +219,6 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 	if err != nil {
 		return stageUploadOutcome{}, stageFail(500, "INTERNAL_ERROR", "暂存目录不可用")
 	}
-	written := []string{}
 	origRoot, err := staging.OriginalRoot(dataDir)
 	if err != nil {
 		return stageUploadOutcome{}, stageFail(500, "INTERNAL_ERROR", "原始导入目录不可用")
@@ -229,6 +231,17 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 	if usage.Files+1 > quotaFiles || usage.Bytes+int64(len(data)) > quotaBytes {
 		return stageUploadOutcome{}, stageFail(507, "QUOTA_EXCEEDED", "原始导入文件配额已满，请使用 scadactl imports -apply 清理过期原件")
 	}
+	// Preserve the originals quota check above, then validate the final scene
+	// bytes (including image rewrites) before opening either output file. Keep
+	// only canvas dimensions, not the decoded scenes.
+	prepared, err := prepareStageScenes(ctx, input)
+	if err != nil {
+		return stageUploadOutcome{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return stageUploadOutcome{}, err
+	}
+	written := make([]string, 0, len(input)+1)
 	originalPath := filepath.Join(origRoot, batchID)
 	originalFile, err := os.OpenFile(originalPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -253,15 +266,9 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 		}
 	}()
 	screens := make([]stagedScreen, 0, len(input))
-	hashes := make([]string, 0, len(input))
-	var total int
-	for _, item := range input {
-		if _, err := scada.Validate(item.Result.Scene); err != nil {
-			return stageUploadOutcome{}, stageFail(400, "IMPORT_INVALID", "转换后的画面校验失败："+err.Error())
-		}
-		total += len(item.Result.Scene)
-		if total > 32<<20 {
-			return stageUploadOutcome{}, stageFail(413, "LIMIT_EXCEEDED", "转换结果超过 32 MiB")
+	for i, item := range input {
+		if err := ctx.Err(); err != nil {
+			return stageUploadOutcome{}, err
 		}
 		id, err := stageID()
 		if err != nil {
@@ -282,7 +289,7 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 			return stageUploadOutcome{}, stageFail(500, "INTERNAL_ERROR", "写入暂存失败")
 		}
 		sum := sha256.Sum256(item.Result.Scene)
-		hashes = append(hashes, hex.EncodeToString(sum[:]))
+		prepared[i].stagingKey = hex.EncodeToString(sum[:])
 		name := strings.TrimSuffix(path.Base(item.Path), path.Ext(item.Path))
 		if name == "" {
 			name = "导入画面"
@@ -290,6 +297,8 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 		screens = append(screens, stagedScreen{ID: id, SourcePath: item.Path, Name: name, ObjectCount: item.Result.ObjectCount, Diagnostics: item.Result.Diagnostics, Scene: item.Result.Scene})
 	}
 	batchDiagnostics = append(batchDiagnostics, Diagnostic{Severity: "info", Code: "SOURCE_RETAINED", Message: "原始上传文件已按批次不可变保留，可在导入页下载核对；未识别图元仍以占位和诊断保留"})
+	digest := sha256.Sum256(data)
+	originalSHA := hex.EncodeToString(digest[:])
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return stageUploadOutcome{}, stageFail(500, "INTERNAL_ERROR", "创建导入批次失败")
@@ -307,14 +316,13 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 	if err != nil {
 		return stageUploadOutcome{}, stageFail(500, "INTERNAL_ERROR", "保存导入批次失败")
 	}
-	digest := sha256.Sum256(data)
-	err = importcommit.InsertImportFile(ctx, tx, importcommit.ImportFile{ID: fileID, BatchID: batchID, Name: filepath.Base(req.Filename), RelativePath: "upload", SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(data)), StorageKey: "originals/" + batchID, Status: "staged"})
+	err = importcommit.InsertImportFile(ctx, tx, importcommit.ImportFile{ID: fileID, BatchID: batchID, Name: filepath.Base(req.Filename), RelativePath: "upload", SHA256: originalSHA, SizeBytes: int64(len(data)), StorageKey: "originals/" + batchID, Status: "staged"})
 	if err != nil {
 		return stageUploadOutcome{}, stageFail(500, "INTERNAL_ERROR", "保存导入文件失败")
 	}
 	for i, item := range screens {
-		scene, _ := scada.Validate(item.Scene)
-		err = importcommit.InsertImportScreen(ctx, tx, importcommit.ImportScreen{ID: item.ID, FileID: fileID, SourcePath: item.SourcePath, Name: item.Name, Width: scene.Canvas.Width, Height: scene.Canvas.Height, StagingKey: hashes[i], Status: "staged"})
+		meta := prepared[i]
+		err = importcommit.InsertImportScreen(ctx, tx, importcommit.ImportScreen{ID: item.ID, FileID: fileID, SourcePath: item.SourcePath, Name: item.Name, Width: meta.width, Height: meta.height, StagingKey: meta.stagingKey, Status: "staged"})
 		if err != nil {
 			return stageUploadOutcome{}, stageFail(500, "INTERNAL_ERROR", "保存画面暂存失败")
 		}
@@ -402,6 +410,37 @@ func ingestUpload(ctx context.Context, db *sql.DB, dataDir string, req stageUplo
 		NeedsConfirmation:   len(mgp.Candidates.Points) > 0,
 		Status:              statusText,
 	}, nil
+}
+
+// This is a batch cap on the sum of final scene JSON bytes, separate
+// from the per-scene validation limit.
+const stageSceneBytesLimit = 32 << 20
+
+type preparedStageScene struct {
+	width, height float64
+	stagingKey    string
+}
+
+func prepareStageScenes(ctx context.Context, input []ImportedScreen) ([]preparedStageScene, error) {
+	prepared := make([]preparedStageScene, len(input))
+	total := 0
+	for i, item := range input {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		scene, err := scada.Validate(item.Result.Scene)
+		if err != nil {
+			return nil, stageFail(400, "IMPORT_INVALID", "转换后的画面校验失败："+err.Error())
+		}
+		// Keep validation before the incremental cap so an invalid scene
+		// is still a 400 at the position where it is first encountered.
+		if len(item.Result.Scene) > stageSceneBytesLimit-total {
+			return nil, stageFail(413, "LIMIT_EXCEEDED", "转换结果超过 32 MiB")
+		}
+		total += len(item.Result.Scene)
+		prepared[i] = preparedStageScene{width: scene.Canvas.Width, height: scene.Canvas.Height}
+	}
+	return prepared, nil
 }
 
 // asStageError unwraps the shared failure shape for HTTP and task adapters.

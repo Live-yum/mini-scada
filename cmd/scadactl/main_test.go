@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+
+	"mini-scada/internal/importer"
 	"strings"
 	"testing"
 )
 
-var subcommandNames = []string{"backup", "assets", "outbox", "retention", "imports", "mgp"}
+var subcommandNames = []string{"backup", "assets", "outbox", "retention", "imports", "mgp", "mgp-ht-export"}
 
 func TestSubcommandsRegistered(t *testing.T) {
 	for _, name := range subcommandNames {
@@ -77,5 +81,34 @@ func TestDispatchEmptyArgsSliceToTool(t *testing.T) {
 	}
 	if code := dispatch([]string{"mgp"}, &bytes.Buffer{}); code != 3 || !seen {
 		t.Fatalf("code=%d seen=%t", code, seen)
+	}
+}
+
+func TestMGPHTExportCommandMakesReimportableSinglePage(t *testing.T) {
+	input := filepath.Join("..", "..", "internal", "mgp", "testdata", "fixtures", "fixture_rect.mgp")
+	for _, mode := range []string{"editable", "appearance"} {
+		t.Run(mode, func(t *testing.T) {
+			output := filepath.Join(t.TempDir(), "topstack.zip")
+			var out bytes.Buffer
+			args := []string{"mgp-ht-export", "--input", input, "--output", output, "--root", "测试目录", "--name", "测试画面", "--mode", mode}
+			if code := dispatch(args, &out); code != 0 {
+				t.Fatalf("导出失败 %d：%s", code, out.String())
+			}
+			raw, err := os.ReadFile(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			returned, err := importer.ReadZIP(raw, mode)
+			if err != nil || len(returned.Screens) != 1 || returned.Screens[0].Path != "storage/displays/测试目录/测试画面.json" || returned.Screens[0].Result.ObjectCount < 1 {
+				t.Fatalf("产物不能按相同模式回读: 画面数=%d, %v", len(returned.Screens), err)
+			}
+			if code := dispatch(args, &out); code == 0 {
+				t.Fatal("覆盖了已存在的输出")
+			}
+			after, err := os.ReadFile(output)
+			if err != nil || !bytes.Equal(raw, after) {
+				t.Fatalf("重试改变了已有 ZIP：%v", err)
+			}
+		})
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"mini-scada/internal/mgp/worker"
 )
 
-// mgpEngine 返回当前 MGP 转换引擎：go（默认，纯 Go 模块）或 docker（Python 参考实现回退）。
+// mgpEngine 只接受纯 Go 转换引擎；已移除的 Docker 配置会报错。
 // 校验逻辑集中在 internal/mgp/status，供导入链路与系统诊断共用。
 func mgpEngine() (string, error) { return status.EngineFromEnv() }
 
