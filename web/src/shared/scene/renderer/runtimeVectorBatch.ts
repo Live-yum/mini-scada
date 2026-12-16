@@ -24,7 +24,29 @@ function forbiddenStyle(s:SceneShape){
  return (p.stroke!=null&&p.stroke!=='none')||!!p.strokeWidth||!!p.cornerRadius||!!p.shadow||
    !!p.blur||!!p.blendMode||!!p.filter
 }
+// Native open polylines can be ordering blockers without ending the whole
+// scan. They are never batched. Match the retained Line's default centered
+// stroke/miter limit, with a deliberately wider margin than its paint.
+function fixedPolylineBox(s:SceneShape,e:IncludedEntry):Box|null{
+ const style=s.style,points=s.geometry.points
+ const [a,b,c,d,x,y]=s.matrix
+ if(e.dynamic||e.layout||s.issue||s.rotation!==0||s.spin||s.flow||s.geometry.closed===true||
+   a!==1||b!==0||c!==0||d!==1||style.pipeBand===true||style.fillOpenPath===true||
+   style.startArrow&&style.startArrow!=='none'||style.endArrow&&style.endArrow!=='none'||
+   style.cornerRadius||style.shadow||style.blur||style.blendMode||style.filter||
+   typeof style.stroke!=='string'||!/^#[a-f0-9]{6}$/i.test(style.stroke)||
+   typeof style.strokeWidth!=='number'||!Number.isFinite(style.strokeWidth)||style.strokeWidth<=0||style.strokeWidth>128||
+   !Array.isArray(points)||points.length<2||points.length>4096)return null
+ let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+ for(const p of points){
+  if(!p||typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x+p.y)||Math.abs(p.x)>1e7||Math.abs(p.y)>1e7)return null
+  left=Math.min(left,p.x);top=Math.min(top,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y)
+ }
+ const pad=style.strokeWidth*10+PAINT_PAD
+ return {x:x+left-pad,y:y+top-pad,r:x+right+pad,b:y+bottom+pad}
+}
 function fixedBox(s:SceneShape,e:IncludedEntry):Box|null{
+ if(s.type==='polyline')return fixedPolylineBox(s,e)
  if((s.type!=='rect'&&s.type!=='ellipse')||e.layout||e.dynamic?.position||e.dynamic?.rotation||
    e.dynamic?.spin||e.dynamic?.stroke||e.dynamic?.level||forbiddenStyle(s))return null
  const box=boxFields(s)
