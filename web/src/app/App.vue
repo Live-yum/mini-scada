@@ -7,16 +7,32 @@ import { request, setCsrf } from '../shared/api/client'
 import { loadConfiguredTimeZone } from '../shared/time/timeZone'
 import { resolveNav } from './navigation'
 import PrimaryNavLinks from './PrimaryNavLinks.vue'
+import QuickPointSearch from './QuickPointSearch.vue'
 import AppModal from '../components/ui/AppModal.vue'
 import AppearancePicker from '../components/AppearancePicker.vue'
 import LoginArtwork from '../components/LoginArtwork.vue'
+import WorkbenchFeedback from '../components/ui/WorkbenchFeedback.vue'
 
 const route = useRoute()
 const initialized = ref(true), authenticated = ref(false), user = ref(''), loading = ref(true), busy = ref(false), error = ref('')
 const authTransition = ref(false)
 const bootError = ref('')
+const browserOnline = ref(window.navigator.onLine)
+const browserReconnected = ref(false)
+let browserNetworkNotice: number|undefined
+function updateBrowserNetwork() {
+  window.clearTimeout(browserNetworkNotice)
+  const restored = !browserOnline.value && window.navigator.onLine
+  browserOnline.value = window.navigator.onLine
+  browserReconnected.value = restored
+  if (restored) browserNetworkNotice = window.setTimeout(() => { browserReconnected.value = false }, 5000)
+}
 let bootInFlight = false
 const login = reactive({ username: '', password: '', confirm: '' })
+const loginIssue = ref<'password'|'confirmation'|''>('')
+const setupPassword = ref<HTMLInputElement|null>(null)
+const confirmPassword = ref<HTMLInputElement|null>(null)
+function clearLoginError() { error.value = ''; loginIssue.value = '' }
 const current = computed(() => resolveNav(route.path))
 const fullscreen = computed(() => route.meta.fullscreen === true)
 const showDetailCrumb = computed(() => !!current.value.detail)
@@ -89,13 +105,27 @@ async function boot() {
   } finally { loading.value = false; bootInFlight = false }
 }
 async function authenticate() {
-  error.value = ''
-  if (!initialized.value && login.password !== login.confirm) { error.value = '两次密码不一致'; return }
+  if (busy.value) return
+  clearLoginError()
+  if (!initialized.value && login.password !== login.confirm) {
+    loginIssue.value = 'confirmation'
+    error.value = '两次密码不一致'
+    confirmPassword.value?.focus()
+    return
+  }
+  const passwordBytes = new TextEncoder().encode(login.password).length
+  if (!initialized.value && (passwordBytes < 12 || passwordBytes > 256)) {
+    loginIssue.value = 'password'
+    error.value = '初始化密码需为 12 至 256 字节'
+    setupPassword.value?.focus()
+    return
+  }
   busy.value = true
   try {
     const data = { username: login.username, password: login.password }
     if (!initialized.value) { await request('/auth/setup', 'POST', data); initialized.value = true }
     const session = await request<{ csrfToken: string; username: string }>('/auth/login', 'POST', data)
+    if (typeof session.csrfToken !== 'string' || !session.csrfToken) throw Error('会话校验信息无效')
     setCsrf(session.csrfToken)
     void loadConfiguredTimeZone()
     user.value = session.username
@@ -118,23 +148,26 @@ async function logout() {
 }
 onMounted(() => {
   compactMedia.addEventListener('change', updateCompactViewport)
+  window.addEventListener('online', updateBrowserNetwork)
+  window.addEventListener('offline', updateBrowserNetwork)
   narrowMenuMedia.addEventListener('change', updateNarrowMenu)
   void boot()
 })
 onUnmounted(() => {
   compactMedia.removeEventListener('change', updateCompactViewport)
+  window.removeEventListener('online', updateBrowserNetwork)
+  window.removeEventListener('offline', updateBrowserNetwork)
+  window.clearTimeout(browserNetworkNotice)
   narrowMenuMedia.removeEventListener('change', updateNarrowMenu)
 })
 </script>
 
 <template>
-  <div v-if="loading" class="boot-screen" role="status">正在连接服务…</div>
-  <div v-else-if="bootError" class="boot-screen">
-    <section class="boot-retry" aria-label="会话恢复失败">
-      <h1>无法进入工作台</h1>
-      <p role="alert">{{bootError}}</p>
-      <button type="button" class="primary" @click="boot">重试连接</button>
-    </section>
+  <div v-if="loading" class="boot-screen boot-workbench">
+    <WorkbenchFeedback state="loading" title="正在连接服务…" detail="正在核对工作台会话。" />
+  </div>
+  <div v-else-if="bootError" class="boot-screen boot-workbench">
+    <WorkbenchFeedback state="error" heading="h1" label="会话恢复失败" title="无法进入工作台" :detail="bootError" action="重试连接" @action="boot" />
   </div>
   <div v-else-if="!authenticated" class="auth-shell">
     <AppearancePicker position="login" />
@@ -143,16 +176,19 @@ onUnmounted(() => {
       <div class="auth-art-image"><LoginArtwork /></div>
     </div>
     <div class="auth-side">
-      <div class="auth-card">
+      <div class="auth-card auth-access-card">
+        <p class="auth-context">Mini SCADA · 管理工作台</p>
         <h2>{{ initialized ? '账号登录' : '初始化管理员' }}</h2>
-        <p v-if="!initialized" class="hint">仅允许在本机初始化，密码至少 12 字节。</p>
-        <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-        <form @submit.prevent="authenticate" @input="error=''">
-          <label><span class="visually-hidden">用户名</span><input v-model.trim="login.username" autofocus placeholder="用户名" required maxlength="64" autocomplete="username"></label>
-          <label><span class="visually-hidden">密码</span><input v-model="login.password" placeholder="密码" required maxlength="256" type="password" :autocomplete="initialized ? 'current-password' : 'new-password'"></label>
-          <label v-if="!initialized"><span class="visually-hidden">确认密码</span><input v-model="login.confirm" :aria-invalid="!!login.confirm && login.confirm!==login.password" aria-describedby="confirm-hint" placeholder="确认密码" required type="password" autocomplete="new-password"></label>
+        <p v-if="!initialized" class="hint" id="setup-password-hint">仅允许在本机初始化，密码至少 12 字节。</p>
+        <p v-else class="auth-purpose">登录后进入监测与组态工作台。</p>
+        <div v-if="error" id="auth-error" class="alert error" role="alert">{{ error }}</div>
+        <form :aria-busy="busy||undefined" @submit.prevent="authenticate" @input="clearLoginError">
+          <label><span>用户名</span><input v-model.trim="login.username" autofocus placeholder="用户名" required maxlength="64" autocomplete="username"></label>
+          <label><span>密码</span><input ref="setupPassword" v-model="login.password" placeholder="密码" required maxlength="256" type="password" :autocomplete="initialized ? 'current-password' : 'new-password'"
+            :aria-invalid="loginIssue==='password'||undefined" :aria-describedby="!initialized ? (loginIssue==='password' ? 'setup-password-hint auth-error' : 'setup-password-hint') : undefined"></label>
+          <label v-if="!initialized"><span>确认密码</span><input ref="confirmPassword" v-model="login.confirm" :aria-invalid="!!login.confirm && login.confirm!==login.password" aria-describedby="confirm-hint" placeholder="确认密码" required maxlength="256" type="password" autocomplete="new-password"></label>
           <small v-if="!initialized" id="confirm-hint" role="status">{{login.confirm && login.confirm!==login.password ? '两次密码不一致' : '请再次输入管理员密码'}}</small>
-          <button class="primary wide" :disabled="busy || !login.username || !login.password || (!initialized && !login.confirm)">{{ busy ? '处理中…' : initialized ? '登录' : '创建管理员' }}</button>
+          <button type="submit" class="primary wide" :disabled="busy || !login.username || !login.password || (!initialized && !login.confirm)">{{ busy ? '处理中…' : initialized ? '登录' : '创建管理员' }}</button>
         </form>
       </div>
     </div>
@@ -171,6 +207,7 @@ onUnmounted(() => {
         <router-link to="/overview" :class="{ active: current.section.key !== 'system' }"><Monitor aria-hidden="true" />工作台</router-link>
       </nav>
       <div class="app-top-right">
+        <QuickPointSearch :disabled="authTransition" />
         <AppearancePicker position="top" />
         <span class="env-chip" title="只读监控，不支持现场控制">只读监控</span>
         <router-link to="/realtime" class="top-action" title="数据监测" aria-label="数据监测"><Monitor aria-hidden="true" /></router-link>
@@ -186,7 +223,7 @@ onUnmounted(() => {
       <aside class="nav-primary" aria-label="一级导航">
         <div class="nav-primary-heading">
           <h2 v-if="!primaryNavCollapsed">工作台</h2>
-          <button ref="primaryNavToggle" class="nav-toggle" type="button" :title="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-label="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-controls="narrowMenu ? 'mobile-primary-nav' : 'rail-primary-nav'" :aria-haspopup="narrowMenu ? 'dialog' : undefined" :aria-expanded="primaryNavExpanded" @click="togglePrimaryNav">
+          <button ref="primaryNavToggle" class="nav-toggle" type="button" :title="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-label="primaryNavExpanded ? '收起菜单' : '展开菜单'" :aria-controls="narrowMenu ? (mobileMenuOpen ? 'mobile-primary-drawer' : undefined) : 'rail-primary-nav'" :aria-haspopup="narrowMenu ? 'dialog' : undefined" :aria-expanded="primaryNavExpanded" @click="togglePrimaryNav">
             <Monitor v-if="primaryNavCollapsed" aria-hidden="true" /><Fold v-else aria-hidden="true" />
           </button>
         </div>
@@ -194,12 +231,12 @@ onUnmounted(() => {
       </aside>
       <aside v-if="showContextNav" v-show="!contextHidden" id="context-nav" class="nav-secondary" aria-label="二级导航">
         <h2 class="nav-secondary-title">{{ current.section.label }}</h2>
-        <nav>
-          <template v-for="group in contextGroups" :key="group">
-            <button v-if="group" class="nav-group" type="button" :aria-expanded="expandedGroup === group" @click="expandedGroup = expandedGroup === group ? '' : group">
+        <nav :aria-label="current.section.label+'二级导航'">
+          <template v-for="(group, index) in contextGroups" :key="group">
+            <button v-if="group" class="nav-group" type="button" :aria-controls="'context-group-'+index" :aria-expanded="expandedGroup === group" @click="expandedGroup = expandedGroup === group ? '' : group">
               {{ group }}<ArrowDown aria-hidden="true" />
             </button>
-            <div class="nav-children" :class="{ grouped: group, folded: group && expandedGroup !== group }">
+            <div :id="'context-group-'+index" class="nav-children" :class="{ grouped: group, folded: group && expandedGroup !== group }">
               <router-link v-for="item in contextItems.filter(entry => (entry.group || '') === group)" :key="item.key" :to="item.route" class="nav-secondary-item" :class="{ active: current.item.key === item.key }" :aria-current="current.item.key === item.key ? 'page' : undefined">
                 {{ item.label }}
               </router-link>
@@ -208,6 +245,9 @@ onUnmounted(() => {
         </nav>
       </aside>
       <div class="app-workspace">
+        <p v-if="!browserOnline || browserReconnected" class="workbench-status browser-network" :data-tone="browserOnline?'info':'unavailable'" role="status">
+          {{browserOnline ? '浏览器网络已恢复；实时数据请以页面状态为准。' : '浏览器网络已断开；当前看到的数据可能不是最新值。'}}
+        </p>
         <div v-if="error" class="alert error app-banner" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
         <nav class="app-crumb" aria-label="面包屑">
           <button v-if="showContextNav" type="button" class="nav-toggle" aria-controls="context-nav" :aria-expanded="!contextHidden" :aria-label="contextHidden ? '展开二级导航' : '收起二级导航'" @click="contextHidden = !contextHidden">
@@ -218,10 +258,10 @@ onUnmounted(() => {
             <span class="crumb-sep">/</span>
           </template>
           <router-link v-if="showDetailCrumb" class="app-crumb-link" :to="current.item.route">{{ current.item.label }}</router-link>
-          <strong v-else>{{ current.item.label }}</strong>
+          <strong v-else aria-current="page">{{ current.item.label }}</strong>
           <template v-if="showDetailCrumb">
             <span class="crumb-sep">/</span>
-            <em>{{ current.detail }}</em>
+            <em aria-current="page">{{ current.detail }}</em>
           </template>
         </nav>
         <main id="main-content" class="app-main" tabindex="-1" :inert="authTransition">
@@ -229,7 +269,7 @@ onUnmounted(() => {
         </main>
       </div>
     </div>
-    <AppModal v-if="mobileMenuOpen" label="一级导航菜单" class="primary-menu-overlay" @dismiss="closeMobileMenu">
+    <AppModal v-if="mobileMenuOpen" id="mobile-primary-drawer" label="一级导航菜单" class="primary-menu-overlay" @dismiss="closeMobileMenu">
       <div class="primary-menu-drawer">
         <header class="primary-menu-heading">
           <h2>工作台</h2>
@@ -249,4 +289,16 @@ onUnmounted(() => {
 .primary-menu-heading h2{margin:0;color:var(--ui-chrome);font-size:16px}
 .primary-menu-drawer :deep(.nav-primary-item){min-height:44px}
 .primary-menu-drawer :deep(.nav-primary-item:focus-visible),.primary-menu-heading .nav-toggle:focus-visible{outline:2px solid var(--ui-chrome);outline-offset:-3px}
+.boot-workbench{min-block-size:100dvh;block-size:auto;padding:16px}
+.boot-workbench :deep(.workbench-feedback){inline-size:min(100%,26rem)}
+.auth-access-card{transform:none;color:var(--c-text)}
+.auth-access-card h2{margin:0 0 6px;line-height:1.35}
+.auth-access-card .auth-context{margin:0 0 8px;color:var(--c-text-2);font-size:12px;font-weight:600}
+.auth-access-card :is(.hint,.auth-purpose){margin:0 0 16px;color:var(--c-text-2);font-size:13px}
+.auth-access-card form{gap:13px}
+.auth-access-card label{display:grid;gap:5px;font-weight:600;min-inline-size:0}
+.auth-access-card small{margin-block-start:-7px;color:var(--c-text-2)}
+.auth-access-card input{color:var(--c-text)}
+.auth-access-card input[aria-invalid="true"]{border-color:var(--status-invalid-ink)}
+.browser-network{display:block;white-space:normal;margin:0 0 8px;padding:6px 10px;overflow-wrap:anywhere}
 </style>
