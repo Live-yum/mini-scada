@@ -54,9 +54,10 @@ interface SceneLookup {
   parents: Set<unknown>
   children: Map<string, SceneRecord[]>
   order: Map<SceneRecord, number>
+  polylines: readonly SceneRecord[]
 }
 let activeLookup: SceneLookup | undefined
-export function createEditorSceneLookup(scene: unknown): SceneLookup | undefined {
+export function createEditorSceneLookup(scene: unknown, indexPolylines = false): SceneLookup | undefined {
   if (!isRecord(scene)) return undefined
   let duplicateIds = false
   const layers = new Map<string, SceneRecord>()
@@ -64,12 +65,14 @@ export function createEditorSceneLookup(scene: unknown): SceneLookup | undefined
   const parents = new Set<unknown>()
   const children = new Map<string, SceneRecord[]>()
   const order = new Map<SceneRecord, number>()
+  const polylines: SceneRecord[] = []
   for (const layer of Array.isArray(scene.layers) ? scene.layers as unknown[] : []) {
     if (isRecord(layer) && typeof layer.id === 'string' && !layers.has(layer.id)) layers.set(layer.id, layer)
   }
   for (const item of Array.isArray(scene.objects) ? scene.objects as unknown[] : []) {
     if (!isRecord(item)) continue
     order.set(item, order.size)
+    if (indexPolylines && item.type === 'polyline') polylines.push(item)
     if (typeof item.id === 'string') {
       if (objects.has(item.id)) duplicateIds = true
       else objects.set(item.id, item)
@@ -81,7 +84,7 @@ export function createEditorSceneLookup(scene: unknown): SceneLookup | undefined
       else children.set(item.parentId, [item])
     }
   }
-  return { scene, layers, objects, duplicateIds, parents, children, order }
+  return { scene, layers, objects, duplicateIds, parents, children, order, polylines }
 }
 
 export function withEditorSceneLookup<T>(scene: unknown, read: () => T, cached?: SceneLookup): T {

@@ -92,8 +92,10 @@ let hitRetainedNode=false
 let selectionPress:{pointerId:number;x:number;y:number;blocked:boolean}|null=null
 // The index reads only structural reactive fields (arrays, entries, IDs and
 // parent edges). Property edits keep it; insertion, replacement and regrouping don't.
-const sceneLookup=computed(()=>createEditorSceneLookup(scene.value))
-const pipeTopologyIndex=computed(()=>indexPipeTopology(scene.value?.objects??[]))
+const sceneLookup=computed(()=>createEditorSceneLookup(scene.value,true))
+// The document index already walked the object list. Track pipe metadata on
+// its original reactive polylines only; a first drag must not scan every rect.
+const pipeTopologyIndex=computed(()=>indexPipeTopology(sceneLookup.value?.polylines??[]))
 function readScene<T>(document:Obj|null,read:()=>T):T{
  return withEditorSceneLookup(document,read,document===scene.value?sceneLookup.value:undefined)
 }
@@ -765,8 +767,8 @@ function canTranslateNestedLeaf(drawing:Obj,object:Obj){
   !!planWorldObjectTranslation(drawing,object,0,0)
 }
 function selectionDragItems(drawing:Obj,ids:string[],allowWorldMove=false):DrawnPosition[]|null{
- return withEditorSceneLookup(drawing,()=>{
-  const byID=new Map<string,Obj>((drawing.objects as Obj[]).map(o=>[String(o.id),o])),members=new Set<Obj>()
+ return readScene(drawing,()=>{
+  const byID=new Map<string,Obj>(editorObjectsByIds(drawing,ids).map(o=>[String(o.id),o])),members=new Set<Obj>()
   for(const id of ids){
    const object=byID.get(id);if(!object||objectLayer(drawing,object)?.movable===false)return null
    const editable=objectEditable(drawing,object)
@@ -854,7 +856,7 @@ function finishObjectDrag(drawing:Obj,id:string,position:DrawnPosition,bypassSna
   drawnSignatures.set(String(object.id),editorRenderSignature(drawing,object))
  }
  if(ids.length===1)move(position)
- else withEditorSceneLookup(drawing,()=>{
+ else readScene(drawing,()=>{
   for(const selectedID of ids){
    const item=drawnPositions.get(selectedID)
    if(item&&objectEditable(drawing,item.object))move(item)
@@ -1031,12 +1033,13 @@ function nodeDragging(id:string,position:DrawnPosition){
  }
 }
 function nodeDragEnd(id:string,position:DrawnPosition,event:LeaferDragEvent){
- if(scene.value)finishObjectDrag(scene.value,id,position,event?.ctrlKey||event?.metaKey)
+ const document=scene.value
+ if(document)readScene(document,()=>finishObjectDrag(document,id,position,event?.ctrlKey||event?.metaKey))
  // A rejected or zero (snapped) move may skip the normal commit repaint.
  if(overlayDrag?.leader===position)renderSelectionOverlays()
 }
 function registerDelegatedEvents(leaf:Leafer){
- leaf.on(LeaferPointerEvent.DOWN,event=>{const target=eventPosition(event);if(target)nodeDown(...target,event)})
+ leaf.on(LeaferPointerEvent.DOWN,event=>{const target=eventPosition(event),document=scene.value;if(target&&document)readScene(document,()=>nodeDown(...target,event))})
  if(typeof LeaferPointerEvent.DOUBLE_TAP==='string')leaf.on(LeaferPointerEvent.DOUBLE_TAP,event=>{const target=eventPosition(event);if(target)nodeDoubleTap(...target)})
  leaf.on(LeaferDragEvent.DRAG,event=>{const target=eventPosition(event);if(target)nodeDragging(...target)})
  leaf.on(LeaferDragEvent.END,(event:LeaferDragEvent)=>{const target=eventPosition(event);if(target)nodeDragEnd(...target,event)})

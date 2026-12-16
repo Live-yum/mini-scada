@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { describe, expect, it } from 'vitest'
+import { createPipeTopology, indexPipeTopology } from '../src/features/screens/editor/pipeTopology'
 import { createEditorSceneLookup, editorObjectsByIds, objectLayer, parentChain, withEditorSceneLookup } from '../src/features/screens/editor/editorCapabilities'
 
 describe('editor scene topology index', () => {
@@ -34,6 +35,29 @@ describe('editor scene topology index', () => {
     scene.value.objects.splice(4999, 1, { ...target, id: 'replacement' })
     expect(read(['o4999', 'replacement']).map(o => o.id)).toEqual(['replacement'])
     expect(builds).toBe(3)
+  })
+
+  it('tracks anchors on indexed original polylines without rebuilding for endpoints', () => {
+    const route = { id:'edge', type:'polyline', parentId:'', pipeTopology:undefined }
+    const scene = ref({ objects:[{id:'member',type:'rect'},route] })
+    const lookup = computed(() => createEditorSceneLookup(scene.value, true))
+    const pipes = computed(() => indexPipeTopology(lookup.value.polylines))
+    const first = lookup.value
+    expect(first.polylines).toEqual([scene.value.objects[1]])
+    expect(pipes.value.pipes.size).toBe(0)
+    scene.value.objects[1].pipeTopology = createPipeTopology([
+      {point:{x:0,y:1},verticalFirst:true,anchor:{objectId:'member',side:'right'}},
+      {point:{x:8,y:9},verticalFirst:false},
+    ])
+    expect(lookup.value).toBe(first)
+    expect([...pipes.value.byDevice.get('member')]).toEqual(['edge'])
+    scene.value.objects[1].parentId = 'group'
+    expect(pipes.value.pipes.size).toBe(0)
+    scene.value.objects[1].parentId = ''
+    expect(pipes.value.pipes.has('edge')).toBe(true)
+    scene.value.objects[1].type = 'rect'
+    expect(lookup.value.polylines).toHaveLength(0)
+    expect(pipes.value.pipes.size).toBe(0)
   })
 
   it('preserves document order for malformed duplicate IDs', () => {
