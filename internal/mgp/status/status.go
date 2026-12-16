@@ -12,7 +12,7 @@ import (
 	"mini-scada/internal/mgp/render"
 )
 
-// Engine 校验并返回 MGP 转换引擎（空值与 go 均为 go，docker 为回退）。
+// Engine 校验并返回 MGP 转换引擎（空值与 go 均为 go，旧 Docker 配置明确拒绝）。
 func Engine(value string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "":

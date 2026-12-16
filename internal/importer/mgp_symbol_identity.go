@@ -10,6 +10,14 @@ import (
 // Original MGP IDs repeat, so they are used only as an additional check.
 // The source association is inert editor metadata, not an executable binding.
 func applyMGPSymbolIdentity(raw, inventory json.RawMessage, diagnostics []Diagnostic) (json.RawMessage, error) {
+	edit := mgpSceneEdit{raw: raw}
+	if err := edit.applySymbolIdentity(inventory, diagnostics); err != nil {
+		return nil, err
+	}
+	return edit.marshalObjects()
+}
+
+func (edit *mgpSceneEdit) applySymbolIdentity(inventory json.RawMessage, diagnostics []Diagnostic) error {
 	var report struct {
 		Objects []struct {
 			Path    string          `json:"path"`
@@ -20,10 +28,10 @@ func applyMGPSymbolIdentity(raw, inventory json.RawMessage, diagnostics []Diagno
 		} `json:"objects"`
 	}
 	if len(inventory) == 0 {
-		return raw, nil
+		return nil
 	}
 	if err := json.Unmarshal(inventory, &report); err != nil {
-		return nil, err
+		return err
 	}
 	targets := map[string]map[string]bool{}
 	bounds := map[string]map[string]json.RawMessage{}
@@ -38,7 +46,7 @@ func applyMGPSymbolIdentity(raw, inventory json.RawMessage, diagnostics []Diagno
 			Bounds     json.RawMessage `json:"sourceGroupBounds"`
 		}
 		if err := json.Unmarshal(diagnostic.Details, &details); err != nil {
-			return nil, err
+			return err
 		}
 		if details.SourcePath == "" || !mgpExactNumber(details.SourceType, 33) || len(details.Targets) != 1 || details.Targets[0] == "" {
 			continue
@@ -54,18 +62,11 @@ func applyMGPSymbolIdentity(raw, inventory json.RawMessage, diagnostics []Diagno
 			bounds[details.SourcePath][string(details.Bounds)] = details.Bounds
 		}
 	}
-	var document map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &document); err != nil {
-		return nil, err
+	if err := edit.loadObjects(); err != nil {
+		return err
 	}
-	var objects []map[string]json.RawMessage
-	if err := json.Unmarshal(document["objects"], &objects); err != nil {
-		return nil, err
-	}
-	byID := make(map[string]map[string]json.RawMessage, len(objects))
 	children := make(map[string][]map[string]json.RawMessage)
-	for _, object := range objects {
-		byID[stringField(object, "id")] = object
+	for _, object := range edit.objects {
 		parent := stringField(object, "parentId")
 		if parent != "" {
 			children[parent] = append(children[parent], object)
@@ -75,7 +76,6 @@ func applyMGPSymbolIdentity(raw, inventory json.RawMessage, diagnostics []Diagno
 	for _, item := range report.Objects {
 		paths[item.Path]++
 	}
-	changed := false
 	baselineBytes := 0
 	for _, item := range report.Objects {
 		if item.Path == "" || paths[item.Path] != 1 || len(item.ID) == 0 || bytes.Equal(bytes.TrimSpace(item.ID), []byte("null")) || !mgpExactNumber(item.Type, 33) || item.Library == "" || len(item.Name) > 512 || len(item.Library) > 512 || len(item.Path) > 1024 || len(targets[item.Path]) != 1 {
@@ -85,7 +85,7 @@ func applyMGPSymbolIdentity(raw, inventory json.RawMessage, diagnostics []Diagno
 		for candidate := range targets[item.Path] {
 			id = candidate
 		}
-		object := byID[id]
+		object := edit.byID[id]
 		if stringField(object, "type") != "group" {
 			continue
 		}
@@ -111,24 +111,16 @@ func applyMGPSymbolIdentity(raw, inventory json.RawMessage, diagnostics []Diagno
 		}
 		identity, err := json.Marshal(identityValue)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		compat["mgpSymbol"] = identity
 		object["compat"], err = json.Marshal(compat)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		changed = true
+		edit.objectsDirty = true
 	}
-	if !changed {
-		return raw, nil
-	}
-	encoded, err := json.Marshal(objects)
-	if err != nil {
-		return nil, err
-	}
-	document["objects"] = encoded
-	return json.Marshal(document)
+	return nil
 }
 
 // Keep a small inert snapshot of the imported structure. The editor uses the

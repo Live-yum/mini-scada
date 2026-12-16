@@ -44,11 +44,14 @@ func mgpDiagnosticDetails(raw json.RawMessage, manifest mgpManifest) (json.RawMe
 // version. Detailed findings live in import_diagnostics.details_json; the
 // compact marker follows save/restore and uses the existing publish warning
 // confirmation flow. It is never added retroactively to existing drawings.
-func markMGPImportReview(raw json.RawMessage, manifest mgpManifest, mode string, candidates int) (json.RawMessage, error) {
-	var scene map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &scene); err != nil {
+func (edit *mgpSceneEdit) markMGPImportReview(manifest mgpManifest, mode string, candidates int) (json.RawMessage, error) {
+	if err := edit.loadDocument(); err != nil {
 		return nil, err
 	}
+	if err := edit.writeObjects(); err != nil {
+		return nil, err
+	}
+	scene := edit.document
 	compat := map[string]json.RawMessage{}
 	if existing, found := scene["compat"]; found {
 		if err := json.Unmarshal(existing, &compat); err != nil {

@@ -11,18 +11,20 @@ import (
 	"mini-scada/internal/cli/backupctl"
 	"mini-scada/internal/cli/importctl"
 	"mini-scada/internal/cli/mgpconvertctl"
+	"mini-scada/internal/cli/mgphtctl"
 	"mini-scada/internal/cli/outboxctl"
 	"mini-scada/internal/cli/retentionctl"
 )
 
 // commands 把子命令映射到工具入口。变量形式便于测试替换假 Run 验证转发。
 var commands = map[string]func([]string) int{
-	"backup":    backupctl.Run,
-	"assets":    assetsctl.Run,
-	"outbox":    outboxctl.Run,
-	"retention": retentionctl.Run,
-	"imports":   importctl.Run,
-	"mgp":       mgpconvertctl.Run,
+	"backup":        backupctl.Run,
+	"assets":        assetsctl.Run,
+	"outbox":        outboxctl.Run,
+	"retention":     retentionctl.Run,
+	"imports":       importctl.Run,
+	"mgp":           mgpconvertctl.Run,
+	"mgp-ht-export": mgphtctl.Run,
 }
 
 func usage(out io.Writer) {
@@ -33,7 +35,8 @@ func usage(out io.Writer) {
 	fmt.Fprintln(out, "  outbox     补传队列快照与死信运维（dead list/replay/drop）")
 	fmt.Fprintln(out, "  retention  IoTDB TTL 规则预览与显式应用")
 	fmt.Fprintln(out, "  imports    导入原件清理（默认只报告，-apply 需确认语）")
-	fmt.Fprintln(out, "  mgp        MGP 流程图转换（原 mgpconvert）")
+	fmt.Fprintln(out, "  mgp        MGP 流程图转换及诊断（原 mgpconvert）")
+	fmt.Fprintln(out, "  mgp-ht-export  把单张 MGP 转为图扑 HT ZIP")
 }
 
 // dispatch 分发子命令；未知或缺失子命令打印子命令列表并返回 2，其余退出码

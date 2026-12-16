@@ -199,6 +199,7 @@ func ConvertHT(raw []byte, width, height float64, mode string) (Result, error) {
 		diags = append(diags, Diagnostic{Severity: "warning", Code: "CANVAS_INFERRED_FROM_OVERLAY", Message: "画布尺寸取自可编辑背景和 PNG 显示层的共同边界，请核对"})
 	}
 	var symbols []map[string]any
+	hasMGPTextLayout := false
 	for i, o := range objects {
 		id := ids[keys[i]]
 		var sourceID any = o.ID
@@ -277,6 +278,7 @@ func ConvertHT(raw []byte, width, height float64, mode string) (Result, error) {
 		}
 		if typ == "text" {
 			if layout, ok := o.A["mgp.textLayout"]; ok {
+				hasMGPTextLayout = true
 				details, err := json.Marshal(map[string]any{"sourceType": o.A["mgp.type"], "sourcePath": "ht-object/" + keys[i], "targetObjectIds": []string{id}, "sourceTextLayout": layout})
 				if err != nil {
 					return out, fmt.Errorf("invalid MGP text layout at object %d: %w", i, err)
@@ -315,9 +317,13 @@ func ConvertHT(raw []byte, width, height float64, mode string) (Result, error) {
 	if e != nil {
 		return out, e
 	}
-	b, e = applyMGPTextLayout(b, diags)
-	if e != nil {
-		return out, fmt.Errorf("MGP text layout: %w", e)
+	// This call only acts on the MGP text metadata diagnostics above. Avoid
+	// decoding the generated document a second time for ordinary HT pages.
+	if hasMGPTextLayout {
+		b, e = applyMGPTextLayout(b, diags)
+		if e != nil {
+			return out, fmt.Errorf("MGP text layout: %w", e)
+		}
 	}
 	if len(symbols) > 0 {
 		inventory, err := json.Marshal(map[string]any{"objects": symbols})

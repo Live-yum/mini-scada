@@ -232,15 +232,7 @@ func validateMGPFiles(manifestBytes []byte, files map[string][]byte, source []by
 	if m.Status == "partial" {
 		result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: "warning", Code: "MGP_PARTIAL", Message: "MGP 转换为部分结果，须检查全部诊断"})
 	}
-	result.Scene, e = applyMGPTextLayout(result.Scene, result.Diagnostics)
-	if e != nil {
-		return out, e
-	}
-	result.Scene, e = applyMGPSymbolIdentity(result.Scene, report.SourceInventory, result.Diagnostics)
-	if e != nil {
-		return out, e
-	}
-	result.Scene, e = markMGPImportReview(result.Scene, m, mode, len(out.Candidates.Points))
+	result.Scene, e = enrichMGPScene(result.Scene, report.SourceInventory, result.Diagnostics, m, mode, len(out.Candidates.Points))
 	if e != nil {
 		return out, e
 	}

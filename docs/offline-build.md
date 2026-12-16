@@ -30,7 +30,7 @@ pwsh -NoProfile -File ./scripts/build-offline.ps1 -OutputDirectory D:\builds\min
 
 ## 产物及核验
 
-每种平台目录分别包含 `mini-scada` 服务与统一维护命令 `mini-scada-scadactl`（`backup`/`assets`/`outbox`/`retention`/`imports`/`mgp` 子命令，替代此前独立的 backup/outboxctl/retentionctl/assetsctl/importctl/mgpconvert 程序）；Windows 文件带 `.exe`。`manifest.json` 标记每项仅完成编译，`SHA256SUMS` 记录各二进制的 SHA-256。只有脚本成功退出、`BUILD_INCOMPLETE.txt` 已移除，且清单和摘要文件存在时才可视为构建完成；缺少任一条件都不能使用该目录作为完整构建。
+每种平台目录分别包含 `mini-scada` 服务与统一维护命令 `mini-scada-scadactl`（`backup`/`assets`/`outbox`/`retention`/`imports`/`mgp`/`mgp-ht-export` 子命令，替代此前独立的 backup/outboxctl/retentionctl/assetsctl/importctl/mgpconvert 程序）；Windows 文件带 `.exe`。`manifest.json` 标记每项仅完成编译，`SHA256SUMS` 记录各二进制的 SHA-256。只有脚本成功退出、`BUILD_INCOMPLETE.txt` 已移除，且清单和摘要文件存在时才可视为构建完成；缺少任一条件都不能使用该目录作为完整构建。
 
 Windows 校验示例：
 
