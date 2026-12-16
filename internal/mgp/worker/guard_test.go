@@ -183,7 +183,8 @@ func TestRunWorkerCancelKillsChild(t *testing.T) {
 	}
 	t.Cleanup(func() { testChildStartedHook = nil })
 	started := time.Now()
-	_, err := Run(ctx, fixtureData(t), mgp.ModeEditable, t.TempDir())
+	root := t.TempDir()
+	_, err := Run(ctx, fixtureData(t), mgp.ModeEditable, root)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("取消后应返回 context.Canceled，实际: %v", err)
 	}
@@ -195,6 +196,10 @@ func TestRunWorkerCancelKillsChild(t *testing.T) {
 	}
 	if processAlive(pid) {
 		t.Fatalf("取消后转换子进程 %d 仍在运行（残留进程）", pid)
+	}
+	entries, readErr := os.ReadDir(root)
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("cancelled worker did not remove private files: %d entries, error: %v", len(entries), readErr)
 	}
 }
 
