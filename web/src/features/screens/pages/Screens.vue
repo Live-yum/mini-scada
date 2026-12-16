@@ -18,7 +18,7 @@ import { useEditorDocuments } from '../useEditorDocuments'
 import { useScreenDraft } from '../useScreenDraft'
 import { useScreenPublish } from '../useScreenPublish'
 import { createFolderState, createScreensEditorContext, fetchScreenRow, rememberScreen } from '../screensEditorContext'
-import AppModal from '../../../components/ui/AppModal.vue'
+import ScreensCreateDialog from '../../../components/screens/ScreensCreateDialog.vue'
 import DrawingImportDialog from '../../../components/screens/DrawingImportDialog.vue'
 import {drawingImportAccept,type DrawingImportMode} from '../drawingImportOptions'
 import { screenRoute, screenCreateBody, newScreenSlug } from '../screensList'
@@ -125,15 +125,26 @@ function importDroppedDrawing(file:File){
 }
 const importBusy=computed(()=>['uploading','converting','committing'].includes(screenImport.phase.value))
 const importPhaseLabel=computed(()=>({uploading:'上传中',converting:'转换中',committing:'生成草稿'} as Record<string,string>)[screenImport.phase.value]||'')
-const newDrawing=ref(false)
-const drawingName=ref('未命名')
-async function createDrawing(){
- if(!drawingName.value.trim()||busy.value)return
+const newDrawing=ref<{folderId:string;initialName?:string}|null>(null)
+function openNewDrawing(folderId:string,initialName?:string){
+ if(busy.value)return
+ error.value=''
+ newDrawing.value={folderId,initialName}
+}
+function openNewDrawingFromEditor(event:MouseEvent){
+ // The file menu closes on selection; return dialog focus to its visible trigger.
+ const menu=(event.currentTarget as HTMLElement|null)?.closest('details')
+ menu?.querySelector<HTMLElement>('summary')?.focus()
+ openNewDrawing(selected.value?.folderId||'','未命名')
+}
+async function createDrawing(data:{name:string;slug:string;folderId:string}){
+ if(!data.name.trim()||busy.value)return
  let created:Screen|undefined
  await execute(async()=>{
-  created=await request<Screen>('/screens','POST',screenCreateBody(drawingName.value.trim(),newScreenSlug(),selected.value?.folderId||''))
+  created=await request<Screen>('/screens','POST',screenCreateBody(data.name,data.slug||newScreenSlug(),data.folderId))
   rememberScreen(ctx,created)
-  newDrawing.value=false
+  newDrawing.value=null
+  notice.value='画面已创建'
  })
  if(created)openEditor(created)
 }
@@ -248,12 +259,12 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
 </script>
 <template>
  <div v-if="mode==='editor' && (error || catalogIncomplete || importBusy)" class="editor-feedback">
-  <div v-if="error" class="alert error" role="alert">{{error}} <button type="button" class="text-button" @click="error=''">关闭</button></div>
+  <div v-if="error && !newDrawing" class="alert error" role="alert">{{error}} <button type="button" class="text-button" @click="error=''">关闭</button></div>
   <div v-if="catalogIncomplete" class="alert warning" role="status">项目目录加载不全。 <button type="button" class="text-button" @click="loadEditorCatalog">重试</button></div>
   <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" @click="cancelScreenImport">取消</button></div>
  </div>
  <template v-if="mode!=='editor'">
- <div v-if="error" class="alert error" role="alert">{{error}}</div>
+ <div v-if="error && !newDrawing" class="alert error" role="alert">{{error}}</div>
  <div v-if="notice" class="visually-hidden" role="status">{{notice}}</div>
  <div v-if="importBusy" class="alert warning" role="status">正在导入：{{importPhaseLabel}}… <button type="button" class="outline" @click="cancelScreenImport">取消</button></div>
  </template>
@@ -265,40 +276,21 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
  <DrawingImportDialog v-if="importChoice" :files="importChoice.files" :folders="folders" :folder-id="importChoice.folderId" :editor="mode==='editor'" :busy="busy" @cancel="importChoice=null" @submit="submitDrawingImport"/>
  <PublishCheckDialog v-if="checkedDraft" :result="checkedDraft" @dismiss="checkedDraft=null" @locate="locatePublishFinding" />
  <ScreensImportPanel v-if="showImport" />
- <ScreensListPanel v-if="showManage" ref="screenManager" :server-paging="mode==='manage'" @open="openEditor" @create-from-files="openBatchPicker" />
+ <ScreensListPanel v-if="showManage" ref="screenManager" :server-paging="mode==='manage'" @open="openEditor" @create-from-files="openBatchPicker" @new-drawing="openNewDrawing" />
  <ScreensVersionsPanel v-if="showVersions" :selected="selected" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" @publish="publish" @unpublish="unpublish" @show-published="openPublishedPreview" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy" @choose="choose" />
- <AppModal v-if="newDrawing" label="新建图纸" @dismiss="newDrawing=false">
-  <form class="modal-card" style="width:min(380px,94vw);padding:16px" @submit.prevent="createDrawing">
-   <h2>新建图纸</h2>
-   <label>名称 <input v-model="drawingName" autofocus maxlength="100" required></label>
-   <footer><button type="button" @click="newDrawing=false">取消</button><button class="primary" :disabled="busy||!drawingName.trim()">确定</button></footer>
-  </form>
- </AppModal>
- <ScreensEditorPanel :notice="mode==='editor' ? notice : ''" @preview="openDraftPreview" v-if="selected && showEditor" ref="editorPanel" :text="(jsonOpen||jsonDirty) ? draftApi.displayText.value : ''" @update:text="text=$event" v-model:json-dirty="jsonDirty" :show-json="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :selected="currentScreen" :show-all="showAll" :draft-preview="draftPreview" :published-preview="publishedPreview" :pending-inputs="[...pendingInputs]" :editor-pending="editorPending" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" :active-draft-dirty="draftDirty" :screen-options="screenOptions" :folders="folders" :active-doc-id="activeDocId" @change="editorChange" @selection-change="onEditorSelection" @open-advanced="onOpenAdvanced" @open-screen="openDocById" @import-file="importDroppedDrawing" @binding-saved="onManualSaved" @binding-uncertain="onManualUncertain" @binding-busy="onManualBusy" @mark-input="markEditorInput" @render-draft="renderDraft" @save="save" @publish="publish" @unpublish="unpublish" @show-published="showPublished" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy"  >
+ <ScreensCreateDialog v-if="newDrawing" :folders="folders" :folder-id="newDrawing.folderId" :initial-name="newDrawing.initialName" :busy="busy" :error="error" @dismiss="newDrawing=null" @create="createDrawing"/>
+ <ScreensEditorPanel :notice="mode==='editor' ? notice : ''" v-if="selected && showEditor" ref="editorPanel" :text="(jsonOpen||jsonDirty) ? draftApi.displayText.value : ''" @update:text="text=$event" v-model:json-dirty="jsonDirty" :show-json="jsonOpen" @toggle-json="jsonOpen=!jsonOpen" :selected="currentScreen" :show-all="showAll" :draft-preview="draftPreview" :published-preview="publishedPreview" :pending-inputs="[...pendingInputs]" :editor-pending="editorPending" :busy="busy" :version-stale="versionStale" :has-unsaved-changes="hasUnsavedChanges" :active-draft-dirty="draftDirty" :screen-options="screenOptions" :folders="folders" :active-doc-id="activeDocId" @change="editorChange" @selection-change="onEditorSelection" @open-advanced="onOpenAdvanced" @open-screen="openDocById" @import-file="importDroppedDrawing" @binding-saved="onManualSaved" @binding-uncertain="onManualUncertain" @binding-busy="onManualBusy" @mark-input="markEditorInput" @render-draft="renderDraft" @save="save" @publish="publish" @unpublish="unpublish" @show-published="showPublished" @restored="onVersionRestored" @restore-uncertain="onRestoreUncertain" @busy-change="onVersionBusy"  >
   <template #file-menu>
-   <button type="button" :disabled="busy" @click="drawingName='未命名';newDrawing=true">新建图纸</button>
-   <button type="button" :disabled="busy||versionStale" @click="openImportPicker">导入</button>
+   <button type="button" :disabled="busy" @click="openNewDrawingFromEditor">新建图纸</button>
+   <button v-if="showAll" type="button" :disabled="busy||versionStale" @click="openImportPicker">导入</button>
   </template>
   <template #file-tools>
    <button class="graph-action" type="button" title="重新加载草稿" aria-label="重新加载草稿" :disabled="busy||hasUnsavedChanges||editorPending" @click="choose(selected.id)">
     <svg viewBox="0 0 18 18"><path d="M9 2a7 7 0 1 0 7 7M6 5l3-3-3-2"/></svg>
    </button>
-   <button class="graph-action" type="button" title="切换自动保存" aria-label="切换自动保存" :aria-pressed="autoSave" @click="autoSave=!autoSave">
-    <svg viewBox="0 0 18 18"><path d="M7 15H2V2h10l3 3v3M5 2v5h6V2M5 15v-5h3M15 15l2 2"/><circle cx="12" cy="12" r="3.5"/></svg>
-   </button>
-   <span class="graph-divider"/>
-   <button class="graph-action" type="button" title="版本历史" aria-label="版本历史" aria-haspopup="dialog" :disabled="busy" @click="versionDrawerOpen=true">
-    <svg viewBox="0 0 18 18"><path d="M2 3v5h5M2 8a7 7 0 1 1 1 5M9 5v5h4"/></svg>
-   </button>
-   <button class="graph-action" type="button" title="发布前检查" aria-label="检查当前版本" :disabled="busy||versionStale||hasUnsavedChanges||!selected.draftVersionId" @click="openPublishCheck($event.currentTarget as HTMLElement)">
-    <svg viewBox="0 0 18 18"><path d="M2 3v5h5M2 8a7 7 0 1 1 1 5M6 10l2 2 5-6"/></svg>
-   </button>
-   <button class="graph-action" type="button" title="访问最新发布版本" aria-label="访问最新发布版本" :disabled="busy||versionStale||!selected.publishedVersionId" @click="openPublishedPreview">
-    <svg viewBox="0 0 18 18"><path d="M2 3h14v10H2zM6 15h6"/><path d="M7 5l5 3-5 3z" fill="currentColor"/></svg>
-   </button>
   </template>
   <template #access-tools>
-   <button class="graph-action" type="button" aria-label="管理访问链接" title="管理访问链接" :disabled="busy" @click="router.push('/screens/'+selected.id+'/versions')">
+   <button class="graph-action" type="button" aria-label="打开版本与发布" title="打开版本与发布（含免登录访问）" :disabled="busy" @click="router.push('/screens/'+selected.id+'/versions')">
     <svg viewBox="0 0 18 18"><path d="M2 8l11-5v12L2 11zM5 12l1 4h2l-1-4M15 7v4"/></svg>
    </button>
   </template>
@@ -315,7 +307,5 @@ provide(screensContextKey,{screens,folders,selected,pending,busy,error,notice,ex
 <style scoped>
 .graph-action{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;background:none;color:var(--c-text)}
 .graph-action svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.08;stroke-linejoin:round}
-.graph-action[aria-pressed=true]{color:var(--c-primary)}
 .graph-action:hover:enabled{background:var(--c-panel-2)}
-.graph-divider{width:1px;height:18px;background:var(--c-line);margin:0 4px}
 </style>

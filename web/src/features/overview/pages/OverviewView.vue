@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Connection, LocationInformation, Upload, Bell, Monitor, TrendCharts, Picture, Document, DataAnalysis } from '@element-plus/icons-vue'
+import { Upload, Bell, Monitor, TrendCharts, Picture, DataAnalysis } from '@element-plus/icons-vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { request, type Overview } from '../../../shared/api/client'
 import { formatTimeInZone } from '../../../shared/time/time'
@@ -112,21 +112,21 @@ onUnmounted(() => {
               <strong :class="{ unavailable: historian.tone !== 'good', good: historian.tone === 'good' }">{{ historian.label }}</strong>
               <small>{{ historian.detail || '历史写入状态与 IoTDB 连接在系统管理中查看' }}</small>
             </router-link>
-            <router-link class="overview-stat" to="/settings/status">
+            <div class="overview-stat overview-stat-readout">
               <span>待补传历史</span>
               <strong>{{ queue.known ? (queue.queued ?? '—') + ' 条' : '未知' }}</strong>
               <small>{{ queue.known ? ((queue.bytes ?? 0) / 1048576).toFixed(1) + ' MiB' : '队列统计不可用' }} · 内存队列 {{ queue.memoryQueued ?? '—' }} / {{ queue.memoryCapacity ?? '—' }} · 队列满丢弃 {{ queue.dropped ?? '—' }} 条</small>
-            </router-link>
+            </div>
             <router-link class="overview-stat" to="/settings/status">
               <span>采集器状态</span>
               <strong>{{ collectorText }}</strong>
-              <small>采集服务运行状态，重启与日志在运行状态中查看</small>
+              <small>查看运行状态、补传队列与日志</small>
             </router-link>
-            <router-link class="overview-stat" to="/connections">
+            <div class="overview-stat overview-stat-readout">
               <span>待处理连接</span>
               <strong>{{ attention.loaded ? attention.total : '—' }}</strong>
               <small>异常或状态未知的连接，正常 {{ metrics.connected ?? '—' }} 个</small>
-            </router-link>
+            </div>
           </div>
         </section>
         <section class="panel">
@@ -135,10 +135,9 @@ onUnmounted(() => {
               <h2>连接异常与状态未知</h2>
               <p class="sub">
                 正常连接 {{ metrics.connected ?? '—' }} 个；待处理 {{ attention.loaded ? attention.total : '—' }} 个。
-                <template v-if="attention.truncated">仅显示前 {{ attention.items.length }} 条，其余请在连接管理中查看。</template>
+                <template v-if="attention.truncated">仅显示前 {{ attention.items.length }} 条，可从上方「采集连接」查看完整列表。</template>
               </p>
             </div>
-            <router-link class="link-button" to="/connections">连接管理</router-link>
           </div>
         <div v-if="!attention.items.length" class="empty-state">
           <DataAnalysis class="empty-symbol" aria-hidden="true" />
@@ -166,21 +165,22 @@ onUnmounted(() => {
         <section class="panel">
           <div class="panel-head"><h2>应用入口</h2></div>
           <div class="overview-apps">
-            <router-link to="/connections"><Connection aria-hidden="true" />连接管理</router-link>
-            <router-link to="/points"><LocationInformation aria-hidden="true" />测点管理</router-link>
             <router-link to="/points/import"><Upload aria-hidden="true" />点表导入</router-link>
             <router-link to="/alarms"><Bell aria-hidden="true" />报警管理</router-link>
             <router-link to="/realtime"><Monitor aria-hidden="true" />实时数据</router-link>
             <router-link to="/history"><TrendCharts aria-hidden="true" />历史趋势</router-link>
             <router-link to="/screens"><Picture aria-hidden="true" />画面管理</router-link>
-            <router-link to="/settings/status"><Document aria-hidden="true" />运行状态与日志</router-link>
           </div>
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>采集器状态</h2></div>
-          <p class="sub">当前状态：{{ collectorText }}。只读边界：控制写入、下发与任意脚本不在本系统范围内。</p>
+          <div class="panel-head"><h2>使用边界</h2></div>
+          <p class="sub">仅用于只读监测，不支持控制写入、下发或执行任意脚本。</p>
         </section>
       </aside>
     </div>
   </div>
 </template>
+
+<style scoped>
+.overview-layout .overview-stat-readout:hover { background: var(--c-panel); border-color: var(--c-line-light); }
+</style>

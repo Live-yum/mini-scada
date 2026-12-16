@@ -65,7 +65,7 @@ test('5000 图元下直线、泵阀、曲线和箭头以追加方式创建并保
    await button(tool).click()
    await page.locator('.placement-overlay').click()
  }
- await button('保存当前画面').click()
+ await page.getByRole('button',{name:'保存草稿',exact:true}).click()
  await expect.poll(async()=>(await read()).length).toBe(5015)
  const shapes=(await read()).slice(-5)
  expect(shapes.map((shape:any)=>shape.geometry.points.length)).toEqual([24,6,3,10,32])

@@ -40,7 +40,6 @@ const emit = defineEmits<{
   'binding-busy': [value: boolean]
   'mark-input': [event: Event]
   'render-draft': []
-  preview: []
   save: []
   publish: []
   unpublish: []
@@ -94,7 +93,7 @@ const onVersionBusy = (value: boolean) => emit('busy-change', value)
  <p v-if="jsonDirty && showAll" class="sub">JSON 已修改，先更新预览。</p>
  <p v-if="jsonDirty && !showAll" class="alert warning">JSON 已修改，先更新预览。</p>
  <div v-if="!jsonDirty" :inert="busy" @input.capture="$emit('mark-input', $event)" :style="showAll ? {} : { flex: '1', minHeight: '0', display: 'flex', flexDirection: 'column' }">
-  <SceneEditor :notice="notice" ref="sceneEditor" :save-disabled="busy||versionStale" :preview-disabled="busy||!draftPreview" @preview-shortcut="emit('preview')" :key="showAll ? selected.id : (activeDocId || selected.id)" :scene="draftPreview" :audit-dirty="activeDraftDirty" :pending-keys="[...pendingInputs]" :screen-id="selected.id" :screens="screenOptions" :folders="folders" :screen-name="selected.name" :screen-version="selected.version" :binding-disabled="busy || versionStale || hasUnsavedChanges || !selected.draftVersionId" @save-shortcut="!busy && !versionStale && !editorPending && save()" @change="editorChange" @selection-change="onEditorSelection" @open-advanced="onOpenAdvanced" @open-screen="openDocById" @import-file="importFile" @binding-saved="bindingSaved" @binding-uncertain="bindingUncertain" @binding-busy="bindingBusy">
+  <SceneEditor :notice="notice" ref="sceneEditor" :key="showAll ? selected.id : (activeDocId || selected.id)" :scene="draftPreview" :audit-dirty="activeDraftDirty" :pending-keys="[...pendingInputs]" :screen-id="selected.id" :screens="screenOptions" :folders="folders" :screen-name="selected.name" :screen-version="selected.version" :binding-disabled="busy || versionStale || hasUnsavedChanges || !selected.draftVersionId" @save-shortcut="!busy && !versionStale && !editorPending && save()" @change="editorChange" @selection-change="onEditorSelection" @open-advanced="onOpenAdvanced" @open-screen="openDocById" @import-file="importFile" @binding-saved="bindingSaved" @binding-uncertain="bindingUncertain" @binding-busy="bindingBusy">
     <template #file-menu><slot name="file-menu"/></template>
     <template #file-tools><slot name="file-tools"/></template>
     <template #access-tools><slot name="access-tools"/></template>

@@ -266,6 +266,7 @@ test('自动保存延迟写草稿，高级 JSON 按需生成，冲突不会覆�
   let puts=0
   page.on('request',r=>{if(r.method()==='PUT'&&r.url().endsWith('/api/v1'+path+'/draft'))puts++})
   await expect(saveSetting).toBeChecked()
+  await expect(button('发布检查')).toBeEnabled()
   await expect(raw).toHaveCount(0)
   await row.click()
   await page.evaluate(()=>{
@@ -284,7 +285,8 @@ test('自动保存延迟写草稿，高级 JSON 按需生成，冲突不会覆�
   await field.fill('25')
   await field.blur()
   // Only the clean-to-dirty transition changes commands. None should toggle off and on.
-  expect(await page.evaluate(()=>(window as any).stopFontProbe())).toEqual(['撤销','重新加载草稿','发布前检查'].sort())
+  expect(await page.evaluate(()=>(window as any).stopFontProbe())).toEqual(['撤销','重新加载草稿'].sort())
+  await expect(button('发布检查')).toBeDisabled()
   await expect(toolbar.locator('.editor-state')).toHaveText('未保存')
   expect(puts).toBe(0)
   await button('高级 JSON').click()

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TransformEditor from './TransformEditor.vue'
 import BindingPointPicker from './BindingPointPicker.vue'
-import {compileTransform} from '../../../../shared/scene/model/valueTransform'
+import {compileTransform, TransformDiagnostic} from '../../../../shared/scene/model/valueTransform'
 import {runtimeText} from '../../../../shared/scene/model/runtimeBindings'
 import { request, type Page, type Point, type Sample } from '../../../../shared/api/client'
 import { boundedBindingRequest, validateBindingSave } from './manualBindingRequests'
@@ -90,7 +90,9 @@ function choose(p:Point){sequence++;pendingRead?.abort();loading.value=false;lin
 const script=computed(()=>/^return\s+value\s*;?$/.test(source.value.trim())?'':source.value)
 const conversion=computed(()=>{
  if(!script.value)return {}
- try{return {run:compileTransform(script.value)}}catch(e){return {error:e instanceof Error?e.message:'脚本无效'}}
+ try{return {run:compileTransform(script.value)}}catch(e){
+  return {error:e instanceof TransformDiagnostic?{message:e.message,from:e.from,to:e.to}:{message:'脚本无效',from:0,to:0}}
+ }
 })
 const sample=ref<Sample>()
 watch(point,(id,_,cleanup)=>{
@@ -108,18 +110,31 @@ watch(point,(id,_,cleanup)=>{
  cleanup(()=>{controller.abort();clearTimeout(timer)})
  void read()
 })
-const textPreview=computed(()=>{
- let reading=sample.value
- if(!reading)return '暂无有效数值'
+// Match runtime: interpret on a copy and never promote the input sample quality.
+const liveConversion=computed(()=>{
+ const reading=sample.value
+ const run=conversion.value.run
+ if(!run||!reading||reading.quality!=='good')return {}
  try{
-  if(conversion.value.run)reading={...reading,value:conversion.value.run(reading,point.value,object.value,original.value?.type??'')}
-  if(reading.quality!=='good')return '暂无有效数值'
+  const result=run(reading,point.value,object.value,original.value?.type??'')
+  if((op.value==='bool'||op.value==='enumColor')&&typeof result!=='boolean')throw Error('此规则需要转换返回布尔值')
+  if((['mapRange','signedFlow','rangeColor','formatNumber'].includes(op.value)||layoutField(property.value))&&typeof result!=='number')
+   throw Error('此规则需要转换返回数值')
+  return {reading:{...reading,value:result}}
+ }catch(e){return {error:e instanceof Error?e.message:'转换执行失败'}}
+})
+const textPreview=computed(()=>{
+ if(conversion.value.error||liveConversion.value.error)return '转换未通过'
+ const reading=liveConversion.value.reading??sample.value
+ if(!reading||reading.quality!=='good')return '暂无有效数值'
+ try{
   if(property.value!=='text')return String(reading.value)
   const params=currentParams()
   const result=runtimeText({property:'text',op:op.value,pointIds:[reading.pointId],...(params?{params:JSON.parse(params)}:{})},{[reading.pointId]:reading})
   return result.issue||result.text
  }catch(e){return e instanceof Error?e.message:'请检查格式'}
 })
+watch(source,()=>{error.value=''})
 const multiRange=computed(()=>current.value?.op==='mapRange'&&current.value.params?.ranges?.length>1)
 const replacingBlocked=computed(()=>props.local&&!!current.value&&(!removal.value.valid||multiRange.value))
 function applyLocal(clear=false){
@@ -128,10 +143,10 @@ function applyLocal(clear=false){
  if(clear){emit('apply',o.bindings);return}
  if(!selectedPoint.value)return
  try{
-  if(conversion.value.error)throw Error(conversion.value.error)
+  if(conversion.value.error)throw Error(conversion.value.error.message)
+  if(liveConversion.value.error)throw Error(liveConversion.value.error)
   const input=selectedPoint.value
   const booleanOutput=op.value==='bool'&&input.type!=='int64'&&conversion.value.run
-  if(booleanOutput&&sample.value?.quality==='good'&&typeof booleanOutput(sample.value,input.id,o.id,o.type)!=='boolean')throw Error('此属性需要脚本返回布尔值')
   const rule=validateManualBinding({object:o,point:booleanOutput?{...input,type:'bool'}:input,property:property.value,op:op.value,paramsJSON:currentParams()})
   const next:Record<string,unknown>={...current.value,property:property.value,pointIds:[selectedPoint.value.id],...rule}
   if(script.value)next.transformScript=script.value
@@ -203,8 +218,10 @@ onMounted(async()=>{
     <BindingPointPicker v-if="picking" :initial="selectedPoint" @choose="choose" @cancel="picking=false"/>
     <div class="convert">
      <button type="button" :aria-expanded="expanded" @click="expanded=!expanded">数据转换<span></span></button>
-     <TransformEditor v-if="expanded" v-model="source"/>
-     <div v-if="conversion.error" role="alert">{{conversion.error}}</div>
+     <TransformEditor v-if="expanded" v-model="source" :disabled="disabled" :error="conversion.error"/>
+     <p v-else-if="conversion.error" role="alert">{{conversion.error.message}}</p>
+     <p v-if="liveConversion.error" class="conversion-live" role="alert">当前测点无法执行此转换：{{liveConversion.error}}</p>
+     <p v-else-if="conversion.run&&!liveConversion.reading" class="conversion-live sub">语法已通过，等待有效测点值验证执行结果。</p>
     </div>
    </template>
    <button v-else-if="presetObjectId" type="button" class="outline" :disabled="disabled||busy" @click="picking=true">点位选择</button>
@@ -246,7 +263,7 @@ onMounted(async()=>{
    <Teleport v-if="local" :to="footerId ? '#'+footerId : 'body'" :disabled="!footerId" defer>
    <div class="binding-actions">
     <span v-if="selectedPoint" class="text-preview">预览 <strong>{{textPreview}}</strong></span>
-    <button type="button" class="primary" :disabled="disabled||loading||!selectedPoint||!colorValid||!!conversion.error" @click="save">确定</button>
+    <button type="button" class="primary" :disabled="disabled||loading||!selectedPoint||!colorValid||!!conversion.error||!!liveConversion.error" @click="save">确定</button>
     <button type="button" class="outline clear" :disabled="!current||disabled||loading" @click="applyLocal(true)">清除</button>
     <button type="button" class="outline" @click="emit('cancel')">取消</button>
    </div>
@@ -290,6 +307,7 @@ onMounted(async()=>{
 .convert>button[aria-expanded=true] span{transform:rotate(45deg)}
 .convert>div:last-child{margin-bottom:18px}
 .convert [role=alert]{color:var(--c-bad)}
+.conversion-live{font-size:12px;margin:8px 0 12px}
 .rules{font-size:13px;min-width:0}
 .rules summary{cursor:pointer}
 .rules[open] summary{margin-bottom:10px}

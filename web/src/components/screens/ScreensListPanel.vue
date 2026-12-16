@@ -12,7 +12,7 @@ import { request } from '../../shared/api/client'
 import { visibleFolderTree } from '../../features/screens/screenTree'
 import {
   filterScreens, folderCreateBody, folderDropAllowed, folderLabel as folderLabelOf, folderPatchBody,
-  newScreenSlug, screenCreateBody, screenDuplicateBody, screenPatchBody, thumbURL as thumbURLOf, upsertScreen,
+  screenDuplicateBody, screenPatchBody, thumbURL as thumbURLOf,
 } from '../../features/screens/screensList'
 import { screensContextKey } from '../../features/screens/screensContext'
 import { useScreenManagerPage } from '../../features/screens/useScreenManagerPage'
@@ -36,14 +36,13 @@ const notice = host.notice
 const execute = host.execute
 const loadLegacy = host.loadScreens
 const loadFolders = host.loadFolders
-const emit = defineEmits<{ open: [screen: Screen]; 'create-from-files': [folderId:string] }>()
+const emit = defineEmits<{ open: [screen: Screen]; 'create-from-files': [folderId:string]; 'new-drawing':[folderId:string] }>()
 
 const sharing=ref<Screen|null>(null)
 const cardAccessIcon='M20.5 13a2.5 2.5 0 0 1 2.5 2.5v.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1v-.5a2.5 2.5 0 0 1 2.5-2.5m0 1a1.5 1.5 0 0 0-1.5 1.5v.5h3v-.5a1.5 1.5 0 0 0-1.5-1.5M20 4H2v12h13v2h-2v2h2v2H7v-2h2v-2H2a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2h18a2 2 0 0 1 2 2v7.53c-.59-.34-1.27-.53-2-.53z'
 const cardViewIcon = 'M2 3h20v15h-9v2h5v2H6v-2h5v-2H2zm2 2v11h16V5zm5 2 7 3.5L9 14z'
 const cardEditIcon = 'M3 2h12l5 5v3h-2V8h-5V4H5v16h5v2H3zm9 16 8-8 3 3-8 8-4 1z'
 
-const createDialog = ref<HTMLDialogElement | null>(null)
 const foldersDialog = ref<HTMLDialogElement | null>(null)
 const directoryOpen = ref(true)
 async function refreshDirectory() {
@@ -58,31 +57,18 @@ function openFoldersDialog() {
   foldersDialog.value?.showModal()
 }
 function closeFoldersDialog() { foldersDialog.value?.close() }
-function openCreateDialog() {
-  createFolderId.value = folderFilter.value
-  slug.value = ''
-  createAdvanced.value = false
-  error.value = ''
-  createDialog.value?.showModal()
-}
-function closeCreateDialog() { createDialog.value?.close() }
-function revealInvalidInput(event: Event) {
-  createAdvanced.value = true
-  const details=(event.target as HTMLElement | null)?.closest('details')
-  if(details) details.open=true
-}
+function openCreateDialog() { emit('new-drawing',folderFilter.value) }
 // 卡片/表格只是列表展示偏好：localStorage 持久化，不改变搜索、目录筛选与空态语义。
 const viewMode = ref(loadScreensViewMode())
 function setViewMode(mode: 'cards' | 'table') { viewMode.value = persistScreensViewMode(normalizeScreensViewMode(mode)) }
 function formatScreenUpdated(s: Screen) { return screenUpdatedText(s, ms => formatInZone(ms, configuredTimeZone.value)) }
-const name = ref(''), slug = ref(''), createAdvanced = ref(false)
 // A failed request applies to one thumbnail URL, not the screen forever.
 // Draft/version changes produce a new URL and should be allowed to load.
 const thumbFailed=reactive(new Map<string,string>())
 function thumbURL(s: Screen) { return thumbURLOf(s) }
 function markThumbFailed(id:string,url:string){thumbFailed.set(id,url)}
 function retryThumbnail(id:string){thumbFailed.delete(id)}
-const folderSearch=ref(''), screenSearch=ref(''), createFolderId=ref(''), newFolderName=ref(''), newFolderParent=ref('')
+const folderSearch=ref(''), screenSearch=ref(''), newFolderName=ref(''), newFolderParent=ref('')
 const folderFilter=ref(''), dragging=ref<{type:'screen'|'folder';id:string}|null>(null)
 const expandedFolders=ref(new Set<string>())
 const folderTree=computed(()=>visibleFolderTree(folders.value,folderSearch.value,expandedFolders.value) as unknown as Array<Folder&{depth:number;hasChildren:boolean;expanded:boolean}>)
@@ -204,20 +190,6 @@ async function confirmMove() {
 }
 async function duplicateScreen(s:Screen){const nextName=prompt('副本名称',s.name+' 副本');if(nextName===null)return;const nextSlug=prompt('副本访问标识（小写字母、数字、短横线）',s.slug+'-copy');if(nextSlug===null)return;await execute(async()=>{await request(`/screens/${s.id}/duplicate`,'POST',screenDuplicateBody(nextName,nextSlug));await load();notice.value='副本已创建为未发布画面'})}
 async function deleteScreen(s:Screen){if(!confirm(`删除画面「${s.name}」？仅未发布且未被其他画面跳转引用的画面可删除。`))return;await execute(async()=>{await request(`/screens/${s.id}`,'DELETE',{expectedVersion:s.version});if(selected.value?.id===s.id)selected.value=null;await load();notice.value='画面已删除'})}
-async function create() {
-  let created: Screen | undefined
-  await execute(async () => {
-    created = await request<Screen>('/screens', 'POST', screenCreateBody(name.value, slug.value || newScreenSlug(), createFolderId.value))
-    name.value = ''
-    slug.value = ''
-    closeCreateDialog()
-    // The create response already carries the canonical screen row. A slow
-    // project scan must not delay entering the newly created drawing.
-    if(!props.serverPaging) screens.value = upsertScreen(screens.value, created)
-    notice.value = '画面已创建'
-  })
-  if (created?.id) openEditor(created)
-}
 function openEditor(s: Screen) { emit('open', s) }
 function createFromFiles() { emit('create-from-files',folderFilter.value) }
 
@@ -300,20 +272,6 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
           <strong v-if="moveTarget">{{moveTarget.item.name}}</strong>
           <label>目标目录<select v-model="moveDestination" autofocus><option value="">根目录</option><option v-for="f in moveDestinations" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
           <footer><button type="button" class="outline" :disabled="busy" @click="closeMoveDialog">取消</button><button class="primary" :disabled="busy">确定移动</button></footer>
-        </form>
-      </dialog>
-      <dialog ref="createDialog" class="screen-create-dialog screen-new-dialog" aria-labelledby="create-screen-title" @cancel="busy && $event.preventDefault()">
-        <form @submit.prevent="create">
-          <header><h2 id="create-screen-title">新建图纸</h2><button type="button" class="text-button" aria-label="关闭" :disabled="busy" @click="closeCreateDialog">×</button></header>
-          <p v-if="error" class="alert error" role="alert">{{error}}</p>
-          <label>画面名称<input v-model.trim="name" required maxlength="120" autofocus placeholder="请输入图纸名称"></label>
-          <label>所属目录<select v-model="createFolderId"><option value="">根目录</option><option v-for="f in folders" :key="f.id" :value="f.id">{{folderLabel(f.parentId)}}/{{f.name}}</option></select></label>
-          <details class="create-advanced" :open="createAdvanced" @toggle="createAdvanced=($event.target as HTMLDetailsElement).open">
-            <summary>更多设置</summary>
-            <label>访问标识（选填）<input v-model.trim="slug" pattern="[a-z0-9](?:[a-z0-9]|-)*" maxlength="80" placeholder="留空自动生成" aria-describedby="create-screen-slug-help" @invalid="revealInvalidInput"></label>
-            <p id="create-screen-slug-help" class="sub">用于访问已发布画面的地址。自定义时可用小写字母、数字和短横线。</p>
-          </details>
-          <footer><button type="button" class="outline" :disabled="busy" @click="closeCreateDialog">取消</button><button class="primary" :disabled="busy">确定</button></footer>
         </form>
       </dialog>
       <p v-if="listPending" class="empty-state" role="status">正在读取画面…</p>
@@ -438,15 +396,6 @@ function createFromFiles() { emit('create-from-files',folderFilter.value) }
 .screen-create-dialog{width:min(420px,calc(100% - 2rem));color:var(--c-text);padding:0;border:1px solid var(--c-line);border-radius:var(--radius);box-shadow:var(--shadow)}
 .screen-create-dialog::backdrop{background:var(--ui-backdrop)}
 .screen-create-dialog form{display:grid;gap:10px;padding:14px 16px}
-.screen-new-dialog form{padding:16px;gap:14px}
-.screen-new-dialog header h2{font-size:16px}
-.screen-new-dialog header button{color:var(--c-muted);font-size:20px}
-.screen-new-dialog label{display:grid;gap:5px;font-size:13px;min-width:0}
-.screen-new-dialog label>:is(input,select){width:100%;min-width:0}
-.create-advanced{border-block-start:1px solid var(--c-line);padding-block-start:10px;min-width:0}
-.create-advanced>summary{cursor:pointer;color:var(--c-text-2);font-size:13px}
-.create-advanced[open]>summary{margin-bottom:10px}
-.create-advanced .sub{margin:5px 0 0}
 .screen-create-dialog header,.screen-create-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .screen-create-dialog h2{margin:0}.screen-create-dialog footer{justify-content:flex-end}
 @media(max-width:900px){.screen-workspace{gap:8px;margin:0;min-height:0}.screen-workspace>.pane-tree{display:flex!important;width:100%;position:static;min-height:132px;max-height:210px}}

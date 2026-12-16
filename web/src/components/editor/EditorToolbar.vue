@@ -41,8 +41,6 @@ const shortcuts = [
   ['直角管线','Alt + 单击添加拐点；Shift 切换弯向'],
 ]
 const props = defineProps<{
-  saveDisabled?: boolean
-  previewDisabled?: boolean
   rulersOn?: boolean
   leftHidden?: boolean
   rightHidden?: boolean
@@ -84,8 +82,6 @@ const emit = defineEmits<{
   'zoom-to': [value: number]
   shape: [kind: ShapePreset]
   panel: [kind: 'left' | 'right']
-  save: []
-  preview: []
   rulers: []
   fit: []
 }>()
@@ -233,12 +229,6 @@ function closeToolMenus(event: MouseEvent) {
       </button>
       <button type="button" :class="{active:gridOn}" :aria-pressed="gridOn" title="显示或隐藏画布网格" @click="toggleGrid()"><svg viewBox="0 0 18 18" class="tool-icon" aria-hidden="true"><path :d="toolPaths.grid"/></svg><span class="visually-hidden">网格</span></button>
     <span class="tool-sep" aria-hidden="true"></span>
-      <button type="button" title="保存草稿 (Ctrl+S)" aria-label="保存当前画面" :disabled="saveDisabled||pending||!usable" @click="emit('save')">
-        <svg class="tool-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 2.5h10l3 3v10h-13zM5 3v4h7V3M5 15v-5h8v5"/></svg>
-      </button>
-      <button type="button" title="草稿静态预览（无实时数据）" aria-label="草稿静态预览" :disabled="previewDisabled||pending||!usable" @click="emit('preview')">
-        <svg class="tool-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 3 16 9 4 15z"/></svg>
-      </button>
       <slot name="file-tools"/>
     </div>
     <span class="tool-sep" aria-hidden="true"></span>

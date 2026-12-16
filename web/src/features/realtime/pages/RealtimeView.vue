@@ -18,7 +18,7 @@ import { configuredTimeZone } from '../../../shared/time/timeZone'
 const MonitorTrend = defineAsyncComponent(() => import('../components/MonitorTrend.vue'))
 const trendPoint = shallowRef<Point | null>(null)
 const trend = ref<InstanceType<typeof MonitorTrend> | null>(null)
-const live = ref(true), asTable = ref(false), treeOpen = ref(true), maximized = ref(false)
+const live = ref(true), asTable = ref(false), treeOpen = ref(typeof window === 'undefined' || !window.matchMedia?.('(max-width: 900px)').matches), maximized = ref(false)
 const hours = ref(1), minutes = ref(0)
 const duration = computed(() => hours.value === 24 ? 1440 : (hours.value || 0) * 60 + (minutes.value || 0))
 const historyRange = ref({start: 0, end: 0})
@@ -369,7 +369,7 @@ onUnmounted(() => {
   <div class="page page-fixed iot-page monitor-page">
     <div class="page-head visually-hidden"><h1>实时数据</h1></div>
     <div class="split iot-split monitor-workspace">
-      <aside v-show="treeOpen" class="pane-tree device-pane" id="device-groups" aria-label="设备分组">
+      <aside v-show="treeOpen&&!maximized" class="pane-tree device-pane" id="device-groups" aria-label="设备分组">
         <div class="pane-head"><strong>设备分组</strong><button type="button" class="iot-icon" :disabled="deviceLoading" aria-label="刷新设备分组" title="刷新设备分组" @click="loadDevices()"><RefreshRight/></button></div>
         <form class="iot-search device-search" @submit.prevent="searchDevices">
           <input v-model="deviceSearch" maxlength="120" aria-label="搜索设备名称" placeholder="搜索分组名称" @input="!deviceSearch && searchDevices()">
@@ -392,7 +392,7 @@ onUnmounted(() => {
           <button type="button" class="outline" aria-label="设备下一页" :disabled="deviceLoading || devicePage >= devicePages" @click="loadDevices(devicePage + 1)">›</button>
         </div>
       </aside>
-      <button type="button" class="iot-fold" :aria-expanded="treeOpen" aria-controls="device-groups" :aria-label="treeOpen ? '收起设备分组' : '展开设备分组'" @click="treeOpen = !treeOpen"></button>
+      <button v-if="!maximized" type="button" class="iot-fold" :aria-expanded="treeOpen" aria-controls="device-groups" :aria-label="treeOpen ? '收起设备分组' : '展开设备分组'" @click="treeOpen = !treeOpen"></button>
       <div class="pane-main monitor-main" :class="{ maximized }" @keydown.esc="maximized = false">
       <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
       <section class="panel flush monitor-chart" aria-label="趋势区域" :style="{flexBasis: chartPercent + '%'}">
@@ -441,8 +441,8 @@ onUnmounted(() => {
         @keydown.up.prevent="chartPercent = Math.max(30, chartPercent-5)" @keydown.down.prevent="chartPercent = Math.min(70,chartPercent+5)"></div>
       <section class="panel flush monitor-table">
       <div class="filters">
-        <label class="device-select"><select aria-label="选择设备" v-model="selectedDevice">
-          <option :value="null">请选择设备</option><option value="">未设置标签</option>
+        <label v-if="!treeOpen || maximized" class="device-select"><select aria-label="选择设备" v-model="selectedDevice">
+          <option :value="null">全部设备</option><option value="">未设置标签</option>
           <option v-if="device && !devices.some(item => item.label === device)" :value="device">{{device}}</option>
           <option v-for="item in devices" :key="item.label" :value="item.label">{{item.label}}</option>
         </select><FolderOpened aria-hidden="true"/></label>

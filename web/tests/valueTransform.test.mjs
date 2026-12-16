@@ -39,3 +39,25 @@ it('applies layout values in parent coordinates, preserves size on invalid input
   expect(box.geometry.width).toBe(value>0?value:50)
  }
 })
+
+it('assigns only the local value and initialized mutable variables',()=>{
+ const run=compileTransform('let offset = 4; if (quality === 192) { offset = offset + 2; value = value * 3 + offset; } return value - data.value;')
+ const sample={value:2,quality:'good',receivedTime:'2026-01-01T00:00:00Z'}
+ expect(run(sample,'point','object','text')).toBe(10)
+ expect(run({...sample,quality:'uncertain'},'point','object','text')).toBe(0)
+ expect(sample.value).toBe(2)
+ expect(run(sample,'point','object','text')).toBe(10)
+ for(const source of [
+  'quality = 192; return value;', 'timestamp = ""; return value;', 'data.value = 42; return value;',
+  'let n = 1; n += 2; return n;', 'const n = 1; n = 2; return n;', 'unknown = 1; return value;',
+  'return (value = 42);', 'value = (quality = 192); return value;', 'value = fetch("/"); return value;',
+  'if (true) { let local = 2; } local = 3; return value;',
+ ])expect(()=>compileTransform(source)).toThrow()
+})
+
+it('supplies an actual source range and keeps runtime domain checks',()=>{
+ expect(()=>compileTransform('return value + typo')).toThrow(expect.objectContaining({from:15,to:19}))
+ const range=compileTransform('value = 2 / value; return value')
+ expect(()=>range({value:0,quality:'good'},'point','object','text')).toThrow(/有限数值/)
+ expect(range({value:2,quality:'good'},'point','object','text')).toBe(1)
+})
