@@ -34,6 +34,7 @@ function invalidateStreamProjection(){
 // visibly marked fallback while the stream is connecting/retrying/unavailable.
 const streamState=ref('idle'), streamNotice=ref(''), browserOffline=ref(false)
 const username=ref('admin'), password=ref('')
+const canLogin=computed(()=>!loginBusy.value&&!!username.value.trim()&&!!password.value)
 const selectedPoint=ref<{objectId:string;pointId:string;version:string}|null>(null)
 type Interaction=SceneClickPayload & {navigateTarget:string;version:string}
 const choice=ref<Interaction|null>(null),navigationBusy=ref(false),navigationError=ref('')
@@ -362,7 +363,7 @@ async function tryRestoreViewSession(operation:Operation):Promise<boolean>{
  }catch(e){if(current(operation))error.value=e instanceof Error?e.message:'画面会话恢复失败';return false}
 }
 async function login() {
- if(loginBusy.value)return
+ if(!canLogin.value)return
  loginBusy.value=true;error.value=''
  const operation=authReads.begin()
  try {
@@ -482,7 +483,12 @@ onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(
  <main class="runtime" :data-connection="streamState" :data-version="version" :aria-busy="loading">
   <section v-if="loading" class="runtime-state" role="status">正在加载画面…</section>
   <section v-else-if="!authenticated" class="runtime-state">
-   <form v-if="initialized" class="login" @submit.prevent="login"><h1>画面访问验证</h1><label>用户名<input v-model="username" autocomplete="username" required></label><label>密码<input v-model="password" type="password" autocomplete="current-password" required></label><button :disabled="loginBusy">{{loginBusy?'登录中…':'登录'}}</button></form>
+   <form v-if="initialized" class="login" :aria-busy="loginBusy" @submit.prevent="login">
+    <h1>画面访问验证</h1>
+    <label>用户名<input v-model="username" autocomplete="username" required></label>
+    <label>密码<input v-model="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="primary wide" :disabled="!canLogin">{{loginBusy?'登录中…':'登录'}}</button>
+   </form>
    <p v-else>系统尚未初始化，暂时无法访问画面。</p>
   </section>
   <template v-else>
@@ -507,7 +513,9 @@ onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(
 .runtime{position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:var(--c-panel);color:var(--c-text)}
 .runtime-state{height:100%;display:grid;place-items:center;padding:24px}
 .login{width:min(360px,100%);padding:28px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:var(--radius-lg)}
-.login label{display:block;margin:14px 0}.login input{display:block;width:100%;padding:8px;margin-top:5px}.login button{padding:8px 24px}
+.login label{display:block;margin:14px 0}.login input{display:block;width:100%;padding:8px;margin-top:5px}
+.login button{min-height:40px}
+.login button:disabled{opacity:1;background:var(--c-panel-2);color:var(--c-muted);border-color:var(--c-line)}
 .runtime-notices{position:absolute;left:8px;bottom:8px;z-index:10;max-width:min(640px,calc(100% - 16px));display:grid;gap:4px;pointer-events:none}
 .choice-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:var(--ui-backdrop)}.choice-dialog{width:min(420px,90vw);background:var(--c-panel);border-radius:8px;padding:20px}.choice-dialog button{padding:6px 10px}
 </style>
