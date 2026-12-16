@@ -36,7 +36,7 @@ export interface ConnectionMetrics {
 export interface HistorianState { key: string; label: string; tone: 'good' | 'warn' | 'bad'; detail: string }
 
 export interface AttentionItem { id: string; name: string; protocol: string; description: string; state: string }
-export interface AttentionView { items: AttentionItem[]; total: number; truncated: boolean; loaded: boolean }
+export interface AttentionView { items: AttentionItem[]; total: number | null; truncated: boolean; loaded: boolean; partial: boolean }
 
 export interface QueueView { known: boolean; queued: number | null; bytes: number | null; dropped: number | null; memoryQueued: number | null; memoryCapacity: number | null }
 
@@ -59,7 +59,7 @@ export function initialOverviewState(): OverviewViewState {
 export function overviewReducer(state: OverviewViewState, action: OverviewAction): OverviewViewState {
   switch (action.type) {
     case 'request':
-      return { ...state, loading: true, error: '', pendingSeq: action.seq }
+      return { ...state, loading: true, error: state.stale ? state.error : '', pendingSeq: action.seq }
     case 'success': {
       if (action.seq !== state.pendingSeq) {
         return { ...state, ignored: state.ignored + 1 }
@@ -146,18 +146,21 @@ export function historianState(data: Overview | null): HistorianState {
 }
 
 export function attentionView(data: Overview | null): AttentionView {
-  const attention = data && data.attention
-  const items: AttentionItem[] = attention && Array.isArray(attention.items) ? attention.items : []
+  const attention = data?.attention
+  const items: AttentionItem[] = Array.isArray(attention?.items) ? attention.items : []
+  const raw = attention?.total
+  const total = typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= items.length ? raw : null
   return {
     items,
-    total: attention && Number.isFinite(attention.total) ? attention.total : items.length,
-    truncated: Boolean(attention && attention.truncated),
-    loaded: data !== null,
+    total,
+    truncated: Boolean(attention?.truncated || (total !== null && total > items.length)),
+    loaded: Array.isArray(attention?.items) && total !== null,
+    partial: connectionMetrics(data).partial,
   }
 }
 
 export function queueView(data: Overview | null): QueueView {
-  const known = Boolean(data && data.historyQueueKnown !== false)
+  const known = Boolean(data && data.historyQueueKnown !== false && [data.historyQueued,data.historyQueuedBytes,data.historyDropped].some(Number.isFinite))
   if (!data) {
     return { known: false, queued: null, bytes: null, dropped: null, memoryQueued: null, memoryCapacity: null }
   }
@@ -179,7 +182,7 @@ export function overviewWarnings(data: Overview | null): string[] {
 // 显示为“无采集任务”，而不是隐藏或误报为异常：就绪检查把同样的连接视为无信号，两处一致。
 export function connectionSummaryText(metrics: ConnectionMetrics): string {
   if (!metrics || !metrics.known) return ''
-  const parts = ['已连接 ' + (metrics.connected ?? '—'), '未运行 ' + (metrics.disabled ?? '—'), '异常 ' + (metrics.abnormal ?? '—'), '状态未知 ' + (metrics.unknown ?? '—')]
+  const parts = ['已连接 ' + (metrics.connected ?? '—'), '未运行 ' + (metrics.disabled ?? '—'), '异常 ' + (metrics.abnormal ?? '—'), '连接或重连中 ' + (metrics.connecting ?? '—'), '状态未知 ' + (metrics.unknown ?? '—')]
   if (Number.isFinite(metrics.idle) && (metrics.idle as number) > 0) parts.push('无采集任务 ' + metrics.idle)
   if (metrics.partial) parts.push('部分统计')
   return parts.join(' · ')

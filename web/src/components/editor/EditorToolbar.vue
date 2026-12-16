@@ -320,16 +320,21 @@ function closeToolMenus(event: MouseEvent) {
 @media(max-width:1300px){.view-tools{width:auto}.supplementary-tools{margin-left:0;padding-left:0}.editor-tools .tool-group>button,.editor-tools .tool-zoom>button,.editor-tools summary{width:24px}.editor-tools .tool-sep{margin:0 1px}}
 @media(max-width:1190px){
  .editor-tools{flex-wrap:wrap;gap:0}
- .supplementary-tools{order:3;width:100%;border:0;border-top:1px solid var(--c-line)}
- .view-tools{margin-left:auto}
- .supplementary-tools .help-menu .help-body{left:auto;right:0}
+ .supplementary-tools{width:100%;border:0;border-top:1px solid var(--c-line)}
+ .view-tools{margin-inline-start:auto}
+ .supplementary-tools .help-menu .help-body{left:0;right:auto}
 }
 @media(max-width:740px){
  .view-tools{position:relative;width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
  .view-tools>*{flex:none}
  .view-tools button:focus-visible{outline-offset:-2px}
- .supplementary-tools{flex-wrap:wrap}
+ .editor-tools > .tool-group,.supplementary-tools{max-inline-size:100%;flex-wrap:wrap}
 }
+
+/* Keep pressed tools recognizable without relying on their icon color. */
+.editor-tools :is(.tool-group,.tool-zoom) > button[aria-pressed="true"],
+.view-tools :slotted(button[aria-pressed="true"]){box-shadow:inset 0 -2px var(--c-primary)}
+.editor-tools :is(button,summary,select):focus-visible{outline:2px solid var(--ui-focus);outline-offset:-2px}
 
 .tool-menu-body :slotted(button){border:0;text-align:left;background:none;padding:5px 8px;font:inherit}
 .tool-menu-body :slotted(button:hover){background:var(--c-primary);color:var(--ui-on-accent)}

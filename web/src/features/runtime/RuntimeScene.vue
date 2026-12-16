@@ -80,7 +80,9 @@ function fullscreenChanged(){
   })
  }
 }
-function closeControls(){
+function closeControls(event:KeyboardEvent){
+ if(!controlsOpen.value)return
+ event.stopPropagation()
  controlsOpen.value=false
  controlsToggle.value?.focus({preventScroll:true})
 }
@@ -255,7 +257,7 @@ watch(()=>[props.slug,props.version],()=>{
   <div ref="viewer" class="viewer" :class="{'mouse-panning':mousePanning}" @pointerdown="onMousePointerDown" @pointermove="onMousePointerMove" @pointerup="finishMousePointer" @pointercancel="finishMousePointer" @lostpointercapture="finishMousePointer" @click.capture="onClickCapture" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd" @touchcancel="onTouchEnd" @wheel="onWheel">
    <SceneCanvas ref="runtimeCanvas" :model="model" :asset-scope="{kind:'runtime',key:slug,version}" :zoom="zoom" :viewport="viewport" label="组态画面" interactive @viewport-change="restoreAnchor" :style="{translate:offset.x+'px '+offset.y+'px'}" @point-select="!suppressClickAfterPan&&emit('point-select',$event)"  />
   </div>
-  <div class="view-controls" :class="{'controls-open':controlsOpen,'tools-visible':toolsVisible}" @keydown.esc.stop="closeControls">
+  <div class="view-controls" :class="{'controls-open':controlsOpen,'tools-visible':toolsVisible}" @keydown.esc="closeControls">
    <button ref="controlsToggle" type="button" class="view-toggle" aria-label="视图工具" aria-controls="runtime-view-tools" :aria-expanded="controlsOpen"
      :title="controlsOpen?'收起视图工具':'展开视图工具'" @click="controlsOpen=!controlsOpen">
      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 6V3h3m6 0h3v3m0 6v3h-3m-6 0H3v-3m3-3h6m-3-3v6"/></svg>
@@ -278,13 +280,21 @@ watch(()=>[props.slug,props.version],()=>{
 .viewer :deep(.scene-viewport){scrollbar-width:none;overflow-anchor:none;overscroll-behavior:none}
 .scene-empty{padding:16px;color:var(--c-bad);background:var(--c-panel)}
 .scene-diagnostics{position:absolute;top:8px;right:8px;z-index:3;max-width:min(600px,calc(100% - 16px));padding:8px 12px;background:var(--c-warn-soft);color:var(--c-warn);border:1px solid var(--status-warning-border);font-size:13px;pointer-events:none}
-.view-controls{position:absolute;right:14px;bottom:14px;z-index:4;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--ui-chrome-line);background:color-mix(in srgb, var(--c-top) 94%, transparent);border-radius:4px;box-shadow:0 2px 8px var(--ui-ring);opacity:0;pointer-events:none;transition:opacity .15s}
-.view-controls.tools-visible,.view-controls:hover,.view-controls:has(:focus-visible),.view-controls.controls-open{opacity:1;pointer-events:auto}
-.view-tools{display:flex;align-items:center;gap:2px}
-.view-controls .view-toggle{order:1;display:grid;place-items:center;padding:0}
-.view-controls.controls-open .view-toggle{border-left:1px solid var(--ui-chrome-line);border-radius:0}
-.view-controls button{height:30px;min-width:32px;padding:0 8px;border:0;background:transparent;color:var(--ui-chrome);font:500 13px var(--font);font-variant-numeric:tabular-nums;border-radius:3px;cursor:pointer}
-.view-controls button:hover,.view-controls button:focus-visible{background:var(--c-primary);color:var(--ui-on-accent)}
-.view-controls span{position:absolute;right:0;bottom:100%;background:var(--c-nav);color:var(--ui-chrome);width:max-content;padding:6px}
-@media(pointer:coarse){.view-controls button{height:40px;min-width:40px}.view-controls.tools-visible{opacity:.95}}
+.view-controls{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:2px;max-inline-size:calc(100% - max(14px,env(safe-area-inset-left)) - max(14px,env(safe-area-inset-right)));padding:3px;border:1px solid var(--ui-chrome-line);background:var(--c-top);border-radius:var(--radius);box-shadow:0 2px 8px var(--ui-ring);opacity:0;pointer-events:none;transition:opacity var(--ui-motion-fast)}
+.view-controls:is(.tools-visible,:hover,:has(:focus-visible),.controls-open){opacity:1}
+/* Only the actual buttons catch pointer events. Padding and gaps remain
+   transparent to the published drawing, also while the tools are open. */
+.view-controls:is(.tools-visible,:hover,:has(:focus-visible),.controls-open) button{pointer-events:auto}
+.view-tools{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-inline-size:0}
+.view-controls .view-toggle{display:grid;place-items:center;padding:0;flex:none}
+.view-controls.controls-open .view-toggle{border-inline-end:1px solid var(--ui-chrome-line);border-radius:0}
+.view-controls button{height:30px;min-width:32px;padding:0 8px;border:0;background:transparent;color:var(--ui-chrome);font:500 13px var(--font);font-variant-numeric:tabular-nums;border-radius:var(--radius);cursor:pointer;white-space:nowrap}
+.view-controls button:hover{background:var(--c-primary);color:var(--ui-on-accent)}
+.view-controls button:focus-visible{outline:2px solid var(--ui-focus-on-chrome);outline-offset:-3px}
+.view-controls button:hover:focus-visible{outline-color:var(--ui-focus-on-accent)}
+.view-controls span{position:absolute;right:0;bottom:100%;background:var(--c-nav);color:var(--ui-chrome);inline-size:max-content;max-inline-size:min(260px,calc(100vw - 28px));padding:6px;pointer-events:none}
+@media(pointer:coarse),(hover:none){
+ .view-controls{opacity:1}
+ .view-controls button{height:40px;min-width:40px;pointer-events:auto}
+}
 </style>

@@ -144,3 +144,30 @@ test('idle connections are shown as no collection task, not as abnormal', () => 
   assert.doesNotMatch(connectionSummaryText(unknownMetrics), /无采集任务/)
   assert.equal(connectionSummaryText({ known: false }), '')
 })
+
+test('absent attention and an unscanned fleet do not turn into confident zeroes', () => {
+  assert.deepEqual(attentionView(payload({ attention: undefined })), {
+    items: [], total: null, truncated: false, loaded: false, partial: false,
+  })
+  const exact = attentionView(payload({ attention: { items: [], total: 0, truncated: false } }))
+  assert.equal(exact.loaded, true)
+  assert.equal(exact.total, 0)
+  const partial = attentionView(payload({
+    connectionSummary: { total: 11000, enabled: 11000, partial: true },
+    attention: { items: [], total: 0, truncated: false },
+  }))
+  assert.equal(partial.total, 0)
+  assert.equal(partial.partial, true)
+})
+
+test('a retry from stale state keeps the source error until successful replacement', () => {
+  let state = overviewReducer(initialOverviewState(), {type:'request',seq:1})
+  state = overviewReducer(state, {type:'success',seq:1,data:payload(),now:10})
+  state = overviewReducer(state, {type:'request',seq:2})
+  state = overviewReducer(state, {type:'failure',seq:2,error:'等待再次读取'})
+  state = overviewReducer(state, {type:'request',seq:3})
+  assert.equal(state.error, '等待再次读取')
+  assert.equal(state.stale, true)
+  assert.equal(state.loading, true)
+  assert.equal(queueView(payload({historyQueued:undefined,historyQueuedBytes:undefined,historyDropped:undefined})).known,false)
+})

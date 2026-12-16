@@ -103,6 +103,11 @@ jobs:
           e2e/specs/full-state-consistency.spec.ts
           e2e/specs/ux-shell-stage1.spec.ts
           e2e/specs/global-point-search.spec.ts
+          e2e/specs/ux-core-stage2.spec.ts
+          e2e/specs/realtime-card-view.spec.ts
+          e2e/specs/ux-editor-runtime-stage2.spec.ts
+          e2e/specs/ux-runtime-entry-stage2.spec.ts
+          e2e/specs/runtime-navigation-gestures.spec.ts
           e2e/specs/settings-workbench-feedback.spec.ts
           e2e/specs/wide-mobile-nav.spec.ts
           e2e/specs/editor-narrow-workspace.spec.ts

@@ -17,6 +17,7 @@ import RuntimeScene from './RuntimeScene.vue'
 import RuntimePointDetail from './RuntimePointDetail.vue'
 import RuntimeMultiHistory from './RuntimeMultiHistory.vue'
 import RuntimeActionPopup from './RuntimeActionPopup.vue'
+import WorkbenchFeedback from '../../components/ui/WorkbenchFeedback.vue'
 
 const slug=decodeURIComponent(location.pathname.slice('/view/'.length))
 const authenticated=ref(false), initialized=ref(true), loading=ref(true), loginBusy=ref(false), error=ref(''), scene=shallowRef<unknown>(null), version=ref(''), samples=shallowRef<Record<string,Sample>>({})
@@ -481,26 +482,33 @@ onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(
 </script>
 <template>
  <main class="runtime" :data-connection="streamState" :data-version="version" :aria-busy="loading">
-  <section v-if="loading" class="runtime-state" role="status">正在加载画面…</section>
-  <section v-else-if="!authenticated" class="runtime-state">
-   <form v-if="initialized" class="login" :aria-busy="loginBusy" @submit.prevent="login">
-    <h1>画面访问验证</h1>
+  <div v-if="loading" class="runtime-state">
+   <WorkbenchFeedback class="runtime-status-card" state="loading" title="正在加载画面…" detail="正在核对访问权限。" />
+  </div>
+  <div v-else-if="!authenticated" class="runtime-state">
+   <form v-if="initialized" class="login" aria-labelledby="runtime-login-title" aria-describedby="runtime-login-help" :aria-busy="loginBusy" @submit.prevent="login">
+    <h1 id="runtime-login-title">画面访问验证</h1>
+    <p id="runtime-login-help" class="runtime-login-help">这是独立只读画面。免登录链接失效时，可向画面管理员获取有效链接。</p>
+    <p v-if="error" class="alert error runtime-login-error" role="alert">{{ error }}</p>
     <label>用户名<input v-model="username" autocomplete="username" required></label>
     <label>密码<input v-model="password" type="password" autocomplete="current-password" required></label>
     <button type="submit" class="primary wide" :disabled="!canLogin">{{loginBusy?'登录中…':'登录'}}</button>
    </form>
-   <p v-else>系统尚未初始化，暂时无法访问画面。</p>
-  </section>
+   <WorkbenchFeedback v-else class="runtime-status-card" :state="error ? 'error' : 'empty'" heading="h1" title="系统尚未初始化，暂时无法访问画面。" :detail="error" />
+  </div>
   <template v-else>
    <RuntimeScene v-if="scene" :scene="scene" :samples="samples" :model="sceneModel" :slug="slug" :version="version" @point-select="selectPoint" />
-   <section v-else-if="!error" class="runtime-state" role="status">正在读取画面…</section>
+   <div v-else class="runtime-state">
+    <WorkbenchFeedback v-if="!error || streamState==='connecting'" class="runtime-status-card" state="loading" title="正在读取画面…" :detail="error || '正在读取已发布的画面。'" />
+    <WorkbenchFeedback v-else class="runtime-status-card" state="error" heading="h1" title="暂时无法显示画面" :detail="error" />
+   </div>
    <div v-if="choice" class="choice-overlay"><section class="choice-dialog" role="dialog" aria-modal="true" aria-label="选择图元操作"><h2>选择图元操作</h2><p>此图元同时关联测点和画面跳转，请选择操作。</p><button type="button" @click="chooseDetail">查看测点详情</button> <button type="button" @click="navigate(choice)">跳转画面</button> <button type="button" @click="choice=null">取消</button></section></div>
    <RuntimeActionPopup v-if="popupObject" :key="`popup:${version}:${popupObject}`" :slug="slug" :version="version" :object-id="popupObject" :samples="samples" :subscribed-point-ids="allowedScenePointIDs" @close="popupObject=''" @expired="detailExpired" @invalidated="detailInvalidated" />
    <RuntimeMultiHistory v-if="historyObject" :key="`multi:${version}:${historyObject}`" :slug="slug" :version="version" :object-id="historyObject" @close="historyObject=''" @expired="detailExpired" @invalidated="detailInvalidated" />
    <RuntimePointDetail v-if="selectedPoint" :key="`${selectedPoint.version}:${selectedPoint.objectId}`" :slug="slug" :version="selectedPoint.version" :object-id="selectedPoint.objectId" :point-id="selectedPoint.pointId" :sample="samples[selectedPoint.pointId]" @close="selectedPoint=null" @expired="detailExpired" @invalidated="detailInvalidated" />
   </template>
-  <aside v-if="error||navigationError||navigationBusy||authenticated&&(streamNotice||timeZoneError||qualityNotice)" class="runtime-notices" aria-label="画面状态提示">
-   <p v-if="error" class="runtime-notice error" :data-tone="browserOffline ? 'unavailable' : 'invalid'" role="alert">{{error}}</p>
+  <aside v-if="navigationError || navigationBusy || authenticated && scene && (error || streamNotice || timeZoneError || qualityNotice)" class="runtime-notices" aria-label="画面状态提示">
+   <p v-if="authenticated && scene && error" class="runtime-notice error" :data-tone="browserOffline ? 'unavailable' : 'invalid'" role="alert">{{error}}</p>
    <p v-if="authenticated&&streamNotice" class="runtime-notice warning" :data-tone="browserOffline ? 'unavailable' : streamState === 'connecting' ? 'info' : 'warning'" role="status">{{streamNotice}}</p>
    <p v-if="authenticated&&qualityNotice" class="runtime-notice warning" data-tone="warning" role="status">{{qualityNotice}}</p>
    <p v-if="authenticated&&timeZoneError" class="runtime-notice warning" data-tone="warning" role="status">未能读取服务端时区配置，历史时间按北京时间显示（{{timeZoneError}}）</p>
@@ -511,8 +519,13 @@ onUnmounted(()=>{disposed=true;stopRenewal();stopStream();if(timer)clearTimeout(
 </template>
 <style scoped>
 .runtime{position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:var(--c-panel);color:var(--c-text)}
-.runtime-state{height:100%;display:grid;place-items:center;padding:24px}
-.login{width:min(360px,100%);padding:28px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:var(--radius-lg)}
+.runtime-state{height:100%;display:grid;align-items:safe center;justify-items:center;padding:clamp(14px,4vw,24px);overflow:auto;background:var(--c-bg)}
+.runtime-status-card,.login{width:min(420px,100%);min-inline-size:0}
+.login{padding:clamp(16px,4vw,28px);background:var(--c-panel);border:1px solid var(--c-line);border-radius:var(--radius-lg)}
+.login h1{margin:0;font-size:clamp(18px,3vw,23px);line-height:1.3}
+.runtime-login-help{margin:8px 0;color:var(--c-text-2)}
+.runtime-login-error{margin:12px 0;overflow-wrap:anywhere}
+.login :is(input,button):focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
 .login label{display:block;margin:14px 0}.login input{display:block;width:100%;padding:8px;margin-top:5px}
 .login button{min-height:40px}
 .login button:disabled{opacity:1;background:var(--c-panel-2);color:var(--c-muted);border-color:var(--c-line)}

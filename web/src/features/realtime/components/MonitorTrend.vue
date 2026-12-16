@@ -3,14 +3,15 @@ import {computed, onBeforeUnmount, ref, shallowRef, watch} from 'vue'
 import * as echarts from 'echarts/core'
 import { chartPalette } from '../../../shared/presentation/chartPalette'
 import {LineChart} from 'echarts/charts'
-import {DataZoomComponent, GridComponent, TooltipComponent} from 'echarts/components'
+import {AxisPointerComponent, DataZoomComponent, GridComponent, TooltipComponent} from 'echarts/components'
 import {CanvasRenderer} from 'echarts/renderers'
 import {request, type Point, type Sample} from '../../../shared/api/client'
 import {chartSeries, historyQueryPayload, normalizeHistoryResponse, type HistoryQuery, type HistorySample} from '../../history/historyQuery'
+import {crosshair, inspectionHTML, inspectionSeries} from '../../history/historyInspection'
 import {formatAxisInZone, formatInZone} from '../../../shared/time/time'
 import {configuredTimeZone} from '../../../shared/time/timeZone'
 
-echarts.use([LineChart, DataZoomComponent, GridComponent, TooltipComponent, CanvasRenderer])
+echarts.use([AxisPointerComponent, LineChart, DataZoomComponent, GridComponent, TooltipComponent, CanvasRenderer])
 
 const props = defineProps<{ point: Point; minutes: number; range: {start:number;end:number}; live: boolean; asTable: boolean; sample?: Sample }>()
 const emit = defineEmits<{ close: []; range: [minutes: number] }>()
@@ -110,6 +111,7 @@ function setRange(next: number) {
 }
 
 const displayTime = (ms: number) => formatInZone(ms, configuredTimeZone.value)
+const inspected = computed(() => new Map([[props.point.id, inspectionSeries(props.point.code, props.point.unit, samples.value)]]))
 function render() {
   if (boundHost !== chartHost.value) disposeChart()
   if (!chartHost.value || !bounds.value || !plotCount.value) return
@@ -134,19 +136,14 @@ function render() {
     grid: common,
     tooltip: {
       ...palette.tooltip,
-      trigger: 'axis', renderMode: 'richText',
-      formatter(raw: unknown) {
-        const data = (Array.isArray(raw) ? raw[0] : raw) as {value?: [number, number | null]} | undefined
-        if (!data?.value) return ''
-        const [time, value] = data.value
-        const quality = samples.value.find(item => item.timeMs === time)?.quality
-        return `${displayTime(time)}\n${value ?? '—'}${quality ? ' · ' + (qualityText[quality] || qualityText.unknown) : ''}`
-      },
+      trigger: 'axis', renderMode: 'html',
+      axisPointer: crosshair(palette.tooltip.textStyle.color, palette.tooltip.backgroundColor, palette.tooltip.textStyle.color),
+      formatter: (raw: unknown) => inspectionHTML(raw, inspected.value, displayTime, quality => qualityText[quality] || qualityText.unknown),
     },
     xAxis: {...palette.axis, type: 'time', min: bounds.value.start, max: bounds.value.end, axisLabel: {...palette.axis.axisLabel, formatter: (ms: number) => formatAxisInZone(ms, configuredTimeZone.value), hideOverlap: true}},
     yAxis: {...palette.axis, type: 'value', scale: true},
     dataZoom: [{type: 'inside', zoomOnMouseWheel: 'ctrl'}, {...palette.slider, type: 'slider', height: 30, bottom: 12, labelFormatter: (ms: number) => formatAxisInZone(ms, configuredTimeZone.value)}],
-    series: [{type: 'line', data, color: palette.primary, step: props.point.type === 'bool' ? 'end' : false, showSymbol, symbolSize: 5, connectNulls: false}],
+    series: [{id: props.point.id, type: 'line', data, color: palette.primary, step: props.point.type === 'bool' ? 'end' : false, showSymbol, symbolSize: 5, connectNulls: false}],
   })
 }
 function resetZoom() { chart?.dispatchAction({type: 'dataZoom', start: 0, end: 100}) }
