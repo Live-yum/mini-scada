@@ -429,3 +429,52 @@ func TestRenderThumbnailCanvasBackground(t *testing.T) {
 		})
 	}
 }
+
+func TestThumbnailRemainingBudgetBoundsLoadsAndMemo(t *testing.T) {
+	pngPayload := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0}
+	jpegPayload := []byte{0xff, 0xd8, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	pngHash := strings.Repeat("aa", 32)
+	jpegHash := strings.Repeat("bb", 32)
+	unusedHash := strings.Repeat("cc", 32)
+	calls := map[string]int{}
+	images := newThumbImages(func(hash string, maxBytes int) ([]byte, string, error) {
+		calls[hash]++
+		if maxBytes != len(pngPayload) {
+			t.Errorf("remaining byte budget = %d, want %d", maxBytes, len(pngPayload))
+		}
+		if hash == jpegHash {
+			return jpegPayload, "image/jpeg", nil
+		}
+		return pngPayload, "image/png", nil
+	})
+	images.embedded = thumbnailMaxImagePayload - len("data:image/png;base64,") - base64.StdEncoding.EncodedLen(len(pngPayload))
+	for range 2 {
+		if _, ok := images.dataURI(jpegHash); ok || images.memo[jpegHash].uri != "" {
+			t.Fatal("non-fitting JPEG was embedded or retained")
+		}
+	}
+	if calls[jpegHash] != 1 {
+		t.Fatalf("JPEG loads = %d, want one", calls[jpegHash])
+	}
+	if uri, ok := images.dataURI(pngHash); !ok || !strings.HasPrefix(uri, "data:image/png;base64,") || images.embedded != thumbnailMaxImagePayload {
+		t.Fatal("PNG that exactly fits the remaining payload was rejected")
+	}
+	if _, ok := images.dataURI(unusedHash); ok || calls[unusedHash] != 0 {
+		t.Fatal("exhausted payload budget should skip additional reads")
+	}
+}
+
+func TestLoadThumbnailAssetAtByteBoundary(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "assets")
+	raw := thumbnailTestPNG(t)
+	meta, err := assets.StoreImage(root, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, got, err := assets.LoadImageBounded(root, meta.Hash, int64(len(raw))); err != nil || got.Hash != meta.Hash || !bytes.Equal(data, raw) {
+		t.Fatalf("bounded read of valid image at exact limit: %+v %v", got, err)
+	}
+	if data, _, err := assets.LoadImageBounded(root, meta.Hash, int64(len(raw)-1)); err == nil || data != nil {
+		t.Fatal("asset one byte over limit was returned")
+	}
+}

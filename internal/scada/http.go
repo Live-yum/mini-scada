@@ -253,20 +253,23 @@ func registerAdminWithImageLoader(r *gin.RouterGroup, db *sql.DB, loadImage func
 		// bindings, then verify the bytes through the injected loader. Anything
 		// unbound, missing or invalid falls back to the placeholder box inside
 		// RenderThumbnailWithImages; it never fails the whole thumbnail.
-		thumbLoader := func(hash string) ([]byte, string, error) {
+		thumbLoader := func(hash string, maxBytes int) ([]byte, string, error) {
 			var mime string
 			var size int64
 			const query = `SELECT a.mime,a.size_bytes FROM version_assets va JOIN assets a ON a.sha256=va.asset_hash WHERE va.version_id=? AND va.asset_hash=? AND va.kind='image'`
 			if e := db.QueryRowContext(c.Request.Context(), query, versionID, hash).Scan(&mime, &size); e != nil {
 				return nil, "", e
 			}
-			data, meta, e := loadImage(s.AssetRoot, hash)
+			if size <= 0 || size > int64(maxBytes) {
+				return nil, "", errors.New("asset exceeds thumbnail budget")
+			}
+			data, meta, e := assets.LoadImageBounded(s.AssetRoot, hash, size)
 			if e != nil || meta.MIME != mime || meta.Size != size {
 				return nil, "", errors.New("asset unavailable")
 			}
 			return data, meta.MIME, nil
 		}
-		svg, e := RenderThumbnailWithImages(raw, thumbLoader)
+		svg, e := renderThumbnailWithBudget(raw, thumbLoader)
 		if e != nil {
 			failure(c, e)
 			return

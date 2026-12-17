@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	_ "modernc.org/sqlite"
@@ -126,6 +127,50 @@ func twoScreenZip(t *testing.T) []byte {
 		t.Fatal(e)
 	}
 	return b.Bytes()
+}
+
+type stageDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadlines []time.Time
+}
+
+func (r *stageDeadlineRecorder) SetReadDeadline(deadline time.Time) error {
+	r.deadlines = append(r.deadlines, deadline)
+	return nil
+}
+
+func TestStagedDirectUploadResetsScopedReadDeadline(t *testing.T) {
+	r, _, _ := stagedTestRouter(t)
+	stats := &stageDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	req := httptest.NewRequest("POST", "/api/v1/imports/stage", nil)
+	req.Header.Set("X-Auth", "yes")
+	started := time.Now()
+	r.ServeHTTP(stats, req)
+	if stats.Code != 400 || len(stats.deadlines) != 2 ||
+		stats.deadlines[0].Before(started.Add(directStageReadTimeout)) || !stats.deadlines[1].IsZero() {
+		t.Fatalf("direct request should set and reset its scoped read deadline, status=%d deadlines=%v", stats.Code, stats.deadlines)
+	}
+}
+
+func TestStagedDirectUploadAdmission(t *testing.T) {
+	r, _, _ := stagedTestRouter(t)
+	directStageUploads <- struct{}{}
+	queued := true
+	defer func() {
+		if queued {
+			<-directStageUploads
+		}
+	}()
+	archive := twoScreenZip(t)
+	busy := stageUpload(t, r, "two.zip", archive)
+	if busy.Code != 429 || !strings.Contains(busy.Body.String(), "IMPORT_BUSY") {
+		t.Fatalf("concurrent stage: %d %s", busy.Code, busy.Body)
+	}
+	<-directStageUploads
+	queued = false
+	if retry := parseStage(t, stageUpload(t, r, "two.zip", archive)); len(retry.Data.Screens) != 2 {
+		t.Fatalf("retry should stage both screens: %+v", retry)
+	}
 }
 
 func TestStagedAtomicCommitAndCancellation(t *testing.T) {

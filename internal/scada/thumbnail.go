@@ -138,7 +138,7 @@ type thumbImageAsset struct {
 
 // thumbImageLoader resolves a content-addressed draft asset. A nil loader keeps
 // the plain placeholder rendering used when only the scene JSON is available.
-type thumbImageLoader func(hash string) (data []byte, contentType string, err error)
+type thumbImageLoader func(hash string, maxBytes int) (data []byte, contentType string, err error)
 
 // thumbImages memoizes loaded assets for one render and enforces the payload
 // budget. Every failure mode (missing loader, unknown hash, loader error,
@@ -160,19 +160,31 @@ func (t *thumbImages) dataURI(hash string) (string, bool) {
 	if t == nil || t.load == nil || !thumbIsAssetHash(hash) {
 		return "", false
 	}
+	remaining := thumbnailMaxImagePayload - t.embedded
+	// PNG has the shortest supported prefix. The loader can use this
+	// conservative byte budget before reading files; check the real MIME
+	// prefix and encoded length before allocating the returned URI.
+	maxBytes := min(thumbnailMaxImageBytes, (remaining-len("data:image/png;base64,"))/4*3)
+	if maxBytes < 3 { // even the shortest accepted image signature cannot fit
+		return "", false
+	}
 	asset, cached := t.memo[hash]
 	if !cached {
-		data, _, err := t.load(hash)
-		if err == nil && len(data) > 0 && len(data) <= thumbnailMaxImageBytes {
+		data, _, err := t.load(hash, maxBytes)
+		if err == nil && len(data) > 0 && len(data) <= maxBytes {
 			if mime := thumbImageMagicMIME(data); mime != "" {
-				// Standard base64 uses only [A-Za-z0-9+/=], so it cannot break out
-				// of the quoted attribute or inject markup/script.
-				asset = thumbImageAsset{uri: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), ok: true}
+				prefix := "data:" + mime + ";base64,"
+				if len(prefix)+base64.StdEncoding.EncodedLen(len(data)) <= remaining {
+					// Standard base64 cannot break out of the attribute.
+					asset = thumbImageAsset{uri: prefix + base64.StdEncoding.EncodeToString(data), ok: true}
+				}
 			}
 		}
+		// The remaining budget only shrinks, so a rejected hash never has
+		// to be loaded or encoded again during the same thumbnail.
 		t.memo[hash] = asset
 	}
-	if !asset.ok || t.embedded+len(asset.uri) > thumbnailMaxImagePayload {
+	if !asset.ok || len(asset.uri) > remaining {
 		return "", false
 	}
 	t.embedded += len(asset.uri)
@@ -194,6 +206,13 @@ func RenderThumbnail(raw []byte) ([]byte, error) {
 // case keeps the placeholder box. The result is still approximate, never a
 // pixel-accurate render.
 func RenderThumbnailWithImages(raw []byte, load func(hash string) ([]byte, string, error)) ([]byte, error) {
+	if load == nil {
+		return renderThumbnailWithBudget(raw, nil)
+	}
+	return renderThumbnailWithBudget(raw, func(hash string, _ int) ([]byte, string, error) { return load(hash) })
+}
+
+func renderThumbnailWithBudget(raw []byte, load thumbImageLoader) ([]byte, error) {
 	if len(raw) > MaxSceneBytes {
 		return nil, errors.New("scene too large for thumbnail")
 	}

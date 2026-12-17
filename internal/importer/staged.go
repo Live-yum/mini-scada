@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"mini-scada/internal/storage/importcommit"
@@ -19,6 +20,13 @@ import (
 )
 
 var stageSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,79}$`)
+
+// The direct upload parses multipart and reads the bounded file before reaching
+// the shared conversion worker. Bound that pre-conversion stage too. Legacy
+// background tasks retain their own bounded spool/run admission.
+var directStageUploads = make(chan struct{}, 1)
+
+const directStageReadTimeout = 5 * time.Minute
 
 func stageID() (string, error) {
 	b := make([]byte, 16)
@@ -160,7 +168,22 @@ func RegisterStaged(group *gin.RouterGroup, db *sql.DB, dataDir string) {
 			"status": outcome.Status, "needsConfirmation": outcome.NeedsConfirmation,
 			"converterVersion": outcome.ConverterVersion, "engine": outcome.Engine, "isolation": outcome.Isolation}, "requestId": c.GetString("requestId")})
 	}
-	group.POST("/imports/stage", stageImportHandler)
+	group.POST("/imports/stage", func(c *gin.Context) {
+		select {
+		case directStageUploads <- struct{}{}:
+			defer func() { <-directStageUploads }()
+		default:
+			stageErr(c, http.StatusTooManyRequests, "IMPORT_BUSY", "已有图纸正在暂存，请稍后重试")
+			return
+		}
+		// Apply only to reading this direct upload, not the server's
+		// streaming endpoints or the already spooled background jobs.
+		controller := http.NewResponseController(c.Writer)
+		if controller.SetReadDeadline(time.Now().Add(directStageReadTimeout)) == nil {
+			defer func() { _ = controller.SetReadDeadline(time.Time{}) }()
+		}
+		stageImportHandler(c)
+	})
 	tasks := newImportTaskStore(defaultImportTaskBounds())
 	registerImportTaskRoutes(group, tasks)
 	registerAsyncImport(group, db, dataDir, stageImportHandler, tasks)
