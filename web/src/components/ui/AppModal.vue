@@ -6,6 +6,7 @@ const props = defineProps<{
   size?: 'small' | 'medium' | 'large'
   variant?: 'drawer'
   returnFocus?: HTMLElement | null
+  retryFocusAfterLayout?: boolean
 }>()
 const emit = defineEmits<{ dismiss: [] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -28,7 +29,19 @@ onBeforeUnmount(() => {
   // Close while the element is still connected so the top layer releases
   // inertness before we restore focus to the action that opened it.
   dialog.value?.close?.()
-  if (typeof document !== 'undefined' && !focusIfAvailable(opener)) focusIfAvailable(props.returnFocus)
+  if (typeof document === 'undefined' || focusIfAvailable(opener) || focusIfAvailable(props.returnFocus)) return
+  // A responsive inspector can still hide the original action during Escape.
+  // Retry only the same temporarily hidden element and never replace new focus.
+  const target = opener
+  if (!props.retryFocusAfterLayout || !target?.isConnected || target.getClientRects().length) return
+  let frames = 2
+  function retry() {
+    const active = document.activeElement
+    if (!document.hasFocus() || !target?.isConnected ||
+        (active !== document.body && active !== document.documentElement)) return
+    if (!focusIfAvailable(target) && --frames > 0) requestAnimationFrame(retry)
+  }
+  requestAnimationFrame(retry)
 })
 
 function dismiss(event: Event) {
