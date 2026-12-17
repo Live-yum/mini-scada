@@ -152,6 +152,15 @@ func verifyExisting(path string, meta Image) error {
 // LoadImage derives the location from a validated digest and verifies file
 // content again before any caller serves it or commits a scene reference.
 func LoadImage(root, hash string) ([]byte, Image, error) {
+	return LoadImageBounded(root, hash, MaxImageBytes)
+}
+
+// LoadImageBounded verifies the same content-addressed asset with a stricter
+// byte limit before opening it and while reading it.
+func LoadImageBounded(root, hash string, limit int64) ([]byte, Image, error) {
+	if limit <= 0 || limit > MaxImageBytes {
+		return nil, Image{}, errors.New("invalid asset read limit")
+	}
 	if !digestPattern.MatchString(hash) {
 		return nil, Image{}, errors.New("invalid asset hash")
 	}
@@ -175,7 +184,7 @@ func LoadImage(root, hash string) ([]byte, Image, error) {
 	if e != nil {
 		return nil, Image{}, e
 	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > MaxImageBytes {
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > limit {
 		return nil, Image{}, errors.New("invalid asset file")
 	}
 	file, e := os.Open(path)
@@ -183,9 +192,12 @@ func LoadImage(root, hash string) ([]byte, Image, error) {
 		return nil, Image{}, e
 	}
 	defer file.Close()
-	data, e := io.ReadAll(io.LimitReader(file, MaxImageBytes+1))
+	data, e := io.ReadAll(io.LimitReader(file, limit+1))
 	if e != nil {
 		return nil, Image{}, e
+	}
+	if int64(len(data)) > limit {
+		return nil, Image{}, errors.New("asset exceeds read limit")
 	}
 	meta, e := ValidateImage(data)
 	if e != nil {
