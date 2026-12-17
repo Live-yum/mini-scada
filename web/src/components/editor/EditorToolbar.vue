@@ -68,7 +68,6 @@ const emit = defineEmits<{
   'insert-node': []
   'find': []
   add: [type: 'rect' | 'ellipse' | 'polyline' | 'text']
-  'add-component': [kind: 'valve' | 'pump']
   'add-curve': []
   'add-arrow': []
   'toggle-pipe': [mode?:'edge'|'flow'|'path'|'orthogonal']
@@ -113,7 +112,6 @@ function editMenu(name: 'duplicate' | 'group' | 'ungroup' | 'copy' | 'paste' | '
 function chooseTool(mode: 'select' | 'pan') { if(mode==='select')emit('selection-mode','rect');emit('tool', mode) }
 function chooseSelectionMode(mode: 'rect' | 'lasso') { emit('selection-mode', mode) }
 function addBasic(type: 'rect' | 'ellipse' | 'polyline' | 'text') { emit('add', type) }
-function addComponent(kind: 'valve' | 'pump') { emit('add-component', kind) }
 function addCurve() { emit('add-curve') }
 function addArrow() { emit('add-arrow') }
 function history(direction: 'undo' | 'redo') { emit('history', direction) }
@@ -162,6 +160,11 @@ function closeToolMenus(event: MouseEvent) {
         <svg class="tool-icon" viewBox="0 0 18 18" aria-hidden="true"><path :d="path"/></svg>
       </button>
       <button type="button" :disabled="!canEdit" :aria-pressed="placing==='text'" :class="{active:placing==='text'}" @click="addBasic('text')" title="文本"><svg viewBox="0 0 18 18" class="tool-icon" aria-hidden="true"><path :d="toolPaths.text"/></svg><span class="visually-hidden">文本</span></button>
+    </div>
+    <div class="tool-group" role="group" aria-label="线条与轨迹">
+      <button type="button" :disabled="!canEdit" :aria-pressed="placing==='polyline'" :class="{active:placing==='polyline'}" @click="addBasic('polyline')" title="直线"><svg viewBox="0 0 18 18" class="tool-icon" aria-hidden="true"><path d="M2 16 16 2"/></svg><span class="visually-hidden">直线</span></button>
+      <button type="button" :disabled="!canEdit||pending" :aria-pressed="placing==='curve'" :class="{active:placing==='curve'}" @click="addCurve()" title="曲线"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M5 4h2q3 0 3 3v5q0 2 3 2M5 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 14a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span class="visually-hidden">曲线</span></button>
+      <button type="button" :disabled="!canEdit||pending" :aria-pressed="placing==='arrow'" :class="{active:placing==='arrow'}" @click="addArrow()" title="箭头"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M2 15 15 2M8 2h7v7"/></svg><span class="visually-hidden">箭头</span></button>
       <button type="button" title="节点" aria-label="节点" :disabled="!canEdit||pending" :class="{active:placing==='node'}" :aria-pressed="placing==='node'" @click="emit('insert-node')">
         <svg class="tool-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 3h14v9H2zM9 12v3m-4 0h8"/></svg>
       </button>
@@ -170,21 +173,11 @@ function closeToolMenus(event: MouseEvent) {
         :aria-pressed="!!pipeArmed&&pipeMode===mode" :class="{active:pipeArmed&&pipeMode===mode}" @click="emit('toggle-pipe',mode)">
         <svg class="tool-icon" viewBox="0 0 18 18" aria-hidden="true"><path :d="path"/></svg>
       </button>
-    </div>
-    <div class="tool-group" role="group" aria-label="泵阀组件">
-      <button type="button" :disabled="!canEdit" :aria-pressed="placing==='polyline'" :class="{active:placing==='polyline'}" @click="addBasic('polyline')" title="直线"><svg viewBox="0 0 18 18" class="tool-icon" aria-hidden="true"><path d="M2 16 16 2"/></svg><span class="visually-hidden">直线</span></button>
-
-      <button type="button" :disabled="!canEdit||pending" :aria-pressed="placing==='curve'" :class="{active:placing==='curve'}" @click="addCurve()" title="曲线"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M5 4h2q3 0 3 3v5q0 2 3 2M5 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 14a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span class="visually-hidden">曲线</span></button>
       <button type="button" :disabled="!canEdit||pending" :class="{active:pipeArmed&&pipeMode==='orthogonal'}" :aria-pressed="!!pipeArmed&&pipeMode==='orthogonal'"
               title="点击起点与终点；Alt+点击添加拐点；Shift 改弯向；Backspace 退一步；Enter 提交；Esc 退出；靠近端口时吸附（Ctrl 暂停）" @click="emit('toggle-pipe')"><svg viewBox="0 0 18 18" class="tool-icon" aria-hidden="true"><path :d="modePaths.pipe"/></svg><span class="visually-hidden">直角管线</span></button>
       <span v-if="pipeArmed&&pipeMode==='orthogonal'" class="visually-hidden" role="status">直角管线开启。Alt+点击添加拐点，Shift 改弯向。</span>
     </div>
     <div class="supplementary-tools">
-    <div class="tool-group auxiliary-tools">
-      <button type="button" :disabled="!canEdit||pending" :aria-pressed="placing==='valve'" :class="{active:placing==='valve'}" @click="addComponent('valve')" title="阀门"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M2 5l14 10V5L2 15zM9 10V3M6 3h6"/></svg><span class="visually-hidden">阀门</span></button>
-      <button type="button" :disabled="!canEdit||pending" :aria-pressed="placing==='pump'" :class="{active:placing==='pump'}" @click="addComponent('pump')" title="泵"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M9 3a6 6 0 1 0 .1 0H16v3h-2M7 6l5 3-5 3zM4 16h10"/></svg><span class="visually-hidden">泵</span></button>
-      <button type="button" :disabled="!canEdit||pending" :aria-pressed="placing==='arrow'" :class="{active:placing==='arrow'}" @click="addArrow()" title="箭头"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M2 15 15 2M8 2h7v7"/></svg><span class="visually-hidden">箭头</span></button>
-    </div>
     <details class="tool-menu" name="editor-menu">
       <summary title="对齐到画布或按选区等间距分布"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 18 18"><path d="M2 2v14M5 5h11v3H5zM5 11h7v3H5z"/></svg><span class="visually-hidden">对齐</span></summary>
       <div class="tool-menu-body" @click="closeToolMenus">
