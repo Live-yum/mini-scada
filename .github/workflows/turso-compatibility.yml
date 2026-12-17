@@ -26,10 +26,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24.24.0
           cache: npm
@@ -40,7 +40,7 @@ jobs:
           npm install --global npm@11.21.3
           npm ci
           npm run build:prod
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: 1.27.5
           cache-dependency-path: integrations/turso/go.sum
@@ -72,7 +72,7 @@ jobs:
           scratch="$(mktemp -d "$GITHUB_WORKSPACE/parameter-trials.XXXXXX")"
           TMPDIR="$scratch" python3 -B profiles.py "$RUNNER_TEMP/compare" | tee "$RUNNER_TEMP/profile-report.txt"
           test "$(grep -c '^\[engine-trial\] {' "$RUNNER_TEMP/profile-report.txt")" = 33
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: embedded-engine-comparison
           path: |

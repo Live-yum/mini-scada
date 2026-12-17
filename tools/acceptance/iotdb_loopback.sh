@@ -6,8 +6,8 @@ set -euo pipefail
 [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]] || exit 2
 unset MINISCADA_TEST_IOTDB_PORT MINISCADA_TEST_IOTDB_CONTAINER
 unset MINISCADA_IOTDB_HOST MINISCADA_IOTDB_USER MINISCADA_IOTDB_PASSWORD
-ref=apache/iotdb@sha256:5ace0f3eceff892dd349d02288224c966f3fdeb11d08c4f575b642a110b82338
-image=sha256:483b07bf270383bdd9bca864b402e65d842e20cf18892caca106adc3e31b6a42
+ref=apache/iotdb@sha256:eb4c53cc11ba7ce4c502602ee2a5f377a41be81c040ff7064e9c96bbbf9ec9fd
+image=sha256:e0dd828d307f3091ff81075c36d78750d751f62fea2a1d4705d4e2e02fd71f8f
 docker pull --platform linux/amd64 "$ref"
 [ "$(docker image inspect --format '{{.Id}}' "$ref")" = "$image" ]
 project="ms015-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(cat /proc/sys/kernel/random/uuid)"
