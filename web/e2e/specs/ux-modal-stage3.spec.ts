@@ -275,3 +275,56 @@ test('A18 仅模拟在途恢复：阻止关闭和重复提交，错误回到安�
     release()
   }
 })
+
+test('绑定弹窗关闭遇到桌面布局未更新时仍返回原按钮', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = { blockedWidth: 0 }
+    ;(window as unknown as { __resizeTurn: typeof state }).__resizeTurn = state
+    window.addEventListener('resize', event => {
+      if (window.innerWidth === state.blockedWidth) event.stopImmediatePropagation()
+    }, true)
+  })
+  const writes = draftWrites(page)
+  await page.setViewportSize(sizes[1])
+  await go(page, editorPath())
+  await page.locator('.object-row[data-object-id="box"]').click()
+  const entry = page.getByRole('complementary', { name: '检查器' })
+    .getByRole('button', { name: '绑定填充颜色', exact: true })
+  const original = await entry.elementHandle()
+  await entry.press('Enter')
+  const outer = page.locator('dialog[aria-label="数据绑定"]')
+  await nativeModal(outer)
+  await page.setViewportSize(sizes[2])
+  await expect(page.locator('#editor-panel-right')).toBeHidden()
+  expect(await original!.evaluate(node => node.isConnected && !node.getClientRects().length)).toBe(true)
+
+  // Reproduce Escape reaching the already-wide viewport one render before
+  // the editor processes the resize. Only this browser test defers the event;
+  // dialog closing, Vue rendering and focus restoration are real.
+  await outer.evaluate((dialog, wide) => {
+    const state = (window as unknown as { __resizeTurn: { blockedWidth: number } }).__resizeTurn
+    state.blockedWidth = wide
+    dialog.addEventListener('cancel', () => {
+      requestAnimationFrame(() => {
+        state.blockedWidth = 0
+        window.dispatchEvent(new Event('resize'))
+      })
+    }, { once: true, capture: true })
+  }, sizes[1].width)
+  await page.setViewportSize(sizes[1])
+  expect(await original!.evaluate(node => ({width:window.innerWidth, originalConnected:node.isConnected, visible:node.getClientRects().length>0}))).toEqual({width:sizes[1].width, originalConnected:true, visible:false})
+  await page.keyboard.press('Escape')
+  await expect(outer).toBeHidden()
+  await expect(entry).toBeVisible()
+  await expect.poll(() => original!.evaluate(node => ({
+    activeTag: document.activeElement?.tagName,
+    activeLabel: document.activeElement?.getAttribute('aria-label'),
+    originalConnected: node.isConnected,
+    originalVisible: node.getClientRects().length > 0,
+    originalFocused: document.activeElement === node,
+  })), { timeout: 3000 }).toEqual({
+    activeTag: 'BUTTON', activeLabel: '绑定填充颜色',
+    originalConnected: true, originalVisible: true, originalFocused: true,
+  })
+  expect(writes).toEqual([])
+})

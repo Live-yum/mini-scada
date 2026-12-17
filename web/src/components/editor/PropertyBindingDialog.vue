@@ -12,7 +12,7 @@ const emit=defineEmits<{apply:[bindings:unknown[]];cancel:[]}>()
 </script>
 <template>
   <Teleport to="body">
-    <AppModal label="数据绑定" size="large" @dismiss="emit('cancel')">
+    <AppModal label="数据绑定" size="large" retry-focus-after-layout @dismiss="emit('cancel')">
       <div class="modal-card property-dialog" @keydown.stop>
         <header><h2>数据绑定</h2><button type="button" class="text-button" aria-label="关闭数据绑定" autofocus @click="emit('cancel')">×</button></header>
         <div class="binding-body">
