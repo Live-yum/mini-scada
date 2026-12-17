@@ -183,6 +183,9 @@ func serveRuntimeHistoryMulti(c *gin.Context, db *sql.DB, store runtimeHistoryRe
 		fail(c, 400, "VALIDATION_ERROR", "画面版本或图元无效")
 		return
 	}
+	if !requireRuntimeViewVersion(c, version) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
 	defer cancel()
 	result, err := queryRuntimeHistoryMulti(ctx, db, store, slug, version, objectID, time.Now())

@@ -20,10 +20,22 @@ func RegisterRuntime(r *gin.RouterGroup, s *server) {
 	r.GET("/runtime/:slug/navigation", s.runtimeNavigation)
 }
 
+// Call with the same validated version consumed by the data query.
+func requireRuntimeViewVersion(c *gin.Context, version string) bool {
+	if scada.RuntimeVersionAllowed(c.Request.Context(), version) {
+		return true
+	}
+	fail(c, http.StatusConflict, "SCENE_CHANGED", "画面已取消发布或版本已变化，请重新加载")
+	return false
+}
+
 func (s *server) runtimeValues(c *gin.Context) {
 	version := c.Query("version")
 	if len(version) != 32 {
 		fail(c, http.StatusBadRequest, "VALIDATION_ERROR", "画面版本无效")
+		return
+	}
+	if !requireRuntimeViewVersion(c, version) {
 		return
 	}
 	// A single SQL statement selects the current published version and its bindings;

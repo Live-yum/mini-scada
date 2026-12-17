@@ -433,8 +433,14 @@ func (s *server) routes() *gin.Engine {
 	// B13：配置已保存但采集器应用失败后，仅重应用既有配置，不重写数据库。
 	a.POST("/system/collector/resync", s.resyncCollector)
 	a.POST("/auth/logout", func(c *gin.Context) {
-		_, _ = s.db.Exec("DELETE FROM sessions WHERE token_hash=?", hash(c.GetString("token")))
-		s.closeStreams(hash(c.GetString("token")))
+		tokenHash := hash(c.GetString("token"))
+		if _, err := s.db.ExecContext(c.Request.Context(), "DELETE FROM sessions WHERE token_hash=?", tokenHash); err != nil {
+			// Leave the browser session intact so the operator can retry.
+			// Only terminate active streams and clear the cookie after deletion.
+			fail(c, http.StatusInternalServerError, "INTERNAL_ERROR", "退出登录失败，请重试")
+			return
+		}
+		s.closeStreams(tokenHash)
 		c.SetCookie("session", "", -1, "/", "", c.Request.TLS != nil, true)
 		ok(c, gin.H{})
 	})

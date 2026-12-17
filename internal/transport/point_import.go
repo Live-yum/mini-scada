@@ -243,7 +243,7 @@ func (s *server) previewPointImport(c *gin.Context) {
 			fail(c, 400, "VALIDATION_ERROR", "CSV 表头必须与标准模板一致")
 			return
 		}
-		parsed, e = pointXLSXAsCSV(data)
+		parsed, e = pointXLSXRowsAsCSV(xrows)
 		if e != nil {
 			fail(c, 400, "VALIDATION_ERROR", xlsxParseFailureMessage)
 			return

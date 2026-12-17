@@ -13,8 +13,8 @@ import (
 
 var streamPointID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// streamSessionCheck bounds how long an expired or revoked session can keep a
-// WebSocket open. Tests shorten it; production uses 15 seconds.
+// streamSessionCheck periodically rechecks persisted session state as a
+// fallback. Tests shorten it; production uses 15 seconds.
 var streamSessionCheck = 15 * time.Second
 
 // streamWriteTimeout bounds one WebSocket write. A client that stops reading
@@ -22,6 +22,19 @@ var streamSessionCheck = 15 * time.Second
 // This is immutable: live handlers must never race with another connection or
 // a test changing a process-wide deadline policy.
 const streamWriteTimeout = 5 * time.Second
+
+// An established stream cannot keep writing beyond its verified session
+// deadline, nor wait longer than the ordinary per-write allowance.
+func adminStreamWriteDeadline(at, expiry time.Time) (time.Time, bool) {
+	if !at.Before(expiry) {
+		return time.Time{}, false
+	}
+	deadline := at.Add(streamWriteTimeout)
+	if expiry.Before(deadline) {
+		deadline = expiry
+	}
+	return deadline, true
+}
 
 type streamCommand struct {
 	Op        string   `json:"op"`
@@ -60,12 +73,17 @@ func (s *server) valueStream(c *gin.Context) {
 	}
 	defer conn.Close()
 	streamKey := random(16)
-	s.streams.Store(streamKey, activeStream{tokenHash: hash(c.GetString("token")), conn: conn})
+	tokenHash := hash(c.GetString("token"))
+	s.streams.Store(streamKey, activeStream{tokenHash: tokenHash, conn: conn})
 	defer s.streams.Delete(streamKey)
-	var valid int
-	if s.db.QueryRow("SELECT 1 FROM sessions WHERE token_hash=? AND expires_ms>?", hash(c.GetString("token")), now()).Scan(&valid) != nil {
+	var expiresMS int64
+	const activeSession = "SELECT expires_ms FROM sessions WHERE token_hash=? AND expires_ms>?"
+	if s.db.QueryRowContext(c.Request.Context(), activeSession, tokenHash, now()).Scan(&expiresMS) != nil {
 		return
 	}
+	authorizationExpiry := time.UnixMilli(expiresMS)
+	expires := time.NewTimer(time.Until(authorizationExpiry))
+	defer expires.Stop()
 	conn.SetReadLimit(65536)
 	_ = conn.SetReadDeadline(time.Now().Add(45 * time.Second))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(45 * time.Second)) })
@@ -95,9 +113,12 @@ func (s *server) valueStream(c *gin.Context) {
 	streamID := random(16)
 	var seq uint64
 	var watermark int64
+	prepareWrite := func() bool {
+		deadline, valid := adminStreamWriteDeadline(time.Now(), authorizationExpiry)
+		return valid && conn.SetWriteDeadline(deadline) == nil
+	}
 	send := func(message any) bool {
-		_ = conn.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
-		return conn.WriteJSON(message) == nil
+		return prepareWrite() && conn.WriteJSON(message) == nil
 	}
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
@@ -107,10 +128,16 @@ func (s *server) valueStream(c *gin.Context) {
 		select {
 		case <-done:
 			return
+		case <-expires.C:
+			return
 		case <-heartbeat.C:
-			var alive int
-			if s.db.QueryRow("SELECT 1 FROM sessions WHERE token_hash=? AND expires_ms>?", hash(c.GetString("token")), now()).Scan(&alive) != nil {
+			if s.db.QueryRowContext(c.Request.Context(), activeSession, tokenHash, now()).Scan(&expiresMS) != nil {
 				return
+			}
+			// A fresh connection is required to acquire a later deadline.
+			if latest := time.UnixMilli(expiresMS); latest.Before(authorizationExpiry) {
+				authorizationExpiry = latest
+				expires.Reset(time.Until(authorizationExpiry))
 			}
 			// Application-level heartbeat carries the last delivered sequence
 			// and watermark so a client can detect a gap and resync; the
@@ -118,8 +145,7 @@ func (s *server) valueStream(c *gin.Context) {
 			if !send(gin.H{"op": "heartbeat", "seq": seq, "watermark": watermark, "time": time.Now().UTC().Format(time.RFC3339Nano)}) {
 				return
 			}
-			_ = conn.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
-			if conn.WriteMessage(websocket.PingMessage, nil) != nil {
+			if !prepareWrite() || conn.WriteMessage(websocket.PingMessage, nil) != nil {
 				return
 			}
 		case cmd := <-commands:

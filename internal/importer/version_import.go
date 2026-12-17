@@ -185,6 +185,12 @@ func readVersionExport(file *multipart.FileHeader) ([]byte, error) {
 }
 
 func parseVersionExport(data []byte) (versionExportManifest, []byte, map[string][]byte, error) {
+	// Native exports store entries without compression and cap the whole
+	// archive at the same size. Compressed copies share the expanded budget.
+	return parseVersionExportWithExpandedLimit(data, versionImportLimit)
+}
+
+func parseVersionExportWithExpandedLimit(data []byte, expandedLimit uint64) (versionExportManifest, []byte, map[string][]byte, error) {
 	var manifest versionExportManifest
 	if len(data) == 0 || len(data) > versionImportLimit {
 		return manifest, nil, nil, errors.New("版本包为空或超过 64 MiB")
@@ -193,9 +199,9 @@ func parseVersionExport(data []byte) (versionExportManifest, []byte, map[string]
 	if err != nil || len(zr.File) > versionImportAssetLimit+3 {
 		return manifest, nil, nil, errors.New("版本包不是有效 ZIP 或条目过多")
 	}
-	var sceneRaw []byte
-	assetsByHash := map[string][]byte{}
-	seenManifest := false
+	// Reject excessive aggregate size before allocating any member bodies.
+	var expanded uint64
+	seen := make(map[string]bool, len(zr.File))
 	for _, entry := range zr.File {
 		if strings.Contains(entry.Name, "..") || strings.HasPrefix(entry.Name, "/") || strings.ContainsRune(entry.Name, '\\') {
 			return manifest, nil, nil, errors.New("版本包包含非法路径")
@@ -203,13 +209,28 @@ func parseVersionExport(data []byte) (versionExportManifest, []byte, map[string]
 		if entry.FileInfo().IsDir() || entry.UncompressedSize64 > versionImportLimit {
 			return manifest, nil, nil, errors.New("版本包条目无效")
 		}
+		if seen[entry.Name] {
+			return manifest, nil, nil, errors.New("版本包包含重复条目")
+		}
+		seen[entry.Name] = true
+		if entry.UncompressedSize64 > expandedLimit-expanded {
+			return manifest, nil, nil, errors.New("版本包解压总大小超限")
+		}
+		expanded += entry.UncompressedSize64
+	}
+	var sceneRaw []byte
+	assetsByHash := map[string][]byte{}
+	seenManifest := false
+	for _, entry := range zr.File {
 		rc, e := entry.Open()
 		if e != nil {
 			return manifest, nil, nil, errors.New("版本包条目无法读取")
 		}
-		content, e := io.ReadAll(io.LimitReader(rc, versionImportLimit+1))
-		_ = rc.Close()
-		if e != nil {
+		// The declared size was already budgeted; reading to EOF preserves
+		// the archive/zip checksum verification.
+		content, e := io.ReadAll(io.LimitReader(rc, int64(entry.UncompressedSize64)+1))
+		closeErr := rc.Close()
+		if e != nil || closeErr != nil || uint64(len(content)) != entry.UncompressedSize64 {
 			return manifest, nil, nil, errors.New("版本包条目读取失败")
 		}
 		switch {
@@ -247,6 +268,9 @@ func parseVersionExport(data []byte) (versionExportManifest, []byte, map[string]
 	for _, item := range manifest.Assets {
 		if len(item.Hash) != 64 || item.Path != "assets/"+item.Hash || item.Size <= 0 || item.Size > assets.MaxImageBytes {
 			return manifest, nil, nil, errors.New("版本包资源声明无效")
+		}
+		if _, exists := declared[item.Hash]; exists {
+			return manifest, nil, nil, errors.New("版本包包含重复资源声明")
 		}
 		declared[item.Hash] = struct {
 			MIME string

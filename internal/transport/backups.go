@@ -18,6 +18,13 @@ import (
 
 const backupTaskTimeout = 10 * time.Minute
 
+var (
+	errBackupTaskBusy    = errors.New("backup or restore already active")
+	errRestoreDataDir    = errors.New("live data directory unavailable")
+	errRestoreInsideData = errors.New("restore destination is in the live data directory")
+	errRestoreParent     = errors.New("restore parent must be an existing directory")
+)
+
 type backupTask struct {
 	ID          string           `json:"id"`
 	Status      string           `json:"status"`
@@ -42,9 +49,21 @@ func (s *server) registerBackups(r *gin.RouterGroup) {
 	r.POST("/backups/:id/restore", s.restoreBackup)
 }
 
-func (s *server) addBackupTask(task *backupTask) {
+// admitBackupTask reserves the one process-local slot across backups and
+// restores. Only queued/running tasks count; terminal status frees the slot.
+func (s *server) admitBackupTask(task *backupTask, prepare func() error) error {
 	s.backupMu.Lock()
 	defer s.backupMu.Unlock()
+	for _, item := range s.backups {
+		if item.Status == "queued" || item.Status == "running" {
+			return errBackupTaskBusy
+		}
+	}
+	if prepare != nil {
+		if err := prepare(); err != nil {
+			return err
+		}
+	}
 	if s.backups == nil {
 		s.backups = make(map[string]*backupTask)
 	}
@@ -57,6 +76,11 @@ func (s *server) addBackupTask(task *backupTask) {
 			}
 		}
 	}
+	return nil
+}
+
+func failBackupTaskBusy(c *gin.Context) {
+	failFields(c, http.StatusConflict, "CONFLICT", "已有备份或恢复任务正在处理，请完成后再试", [2]string{"task", "busy"})
 }
 
 // createBackup starts an online SQLite+assets archive task. SQLite is copied
@@ -92,14 +116,17 @@ func (s *server) createBackup(c *gin.Context) {
 		return
 	}
 	dir := filepath.Join(s.dataDir, "backups")
-	if e := os.MkdirAll(dir, 0700); e != nil {
-		fail(c, 500, "INTERNAL_ERROR", "备份目录不可用")
-		return
-	}
 	id := random(16)
 	path := filepath.Join(dir, "backup-"+id+".zip")
 	task := &backupTask{ID: id, Status: "queued", Kind: "full", CreatedMS: now(), path: path}
-	s.addBackupTask(task)
+	if e = s.admitBackupTask(task, func() error { return os.MkdirAll(dir, 0700) }); e != nil {
+		if errors.Is(e, errBackupTaskBusy) {
+			failBackupTaskBusy(c)
+		} else {
+			fail(c, 500, "INTERNAL_ERROR", "备份目录不可用")
+		}
+		return
+	}
 	assets := filepath.Join(s.dataDir, "assets")
 	if info, e := os.Lstat(assets); e != nil || !info.IsDir() {
 		assets = ""
@@ -120,23 +147,25 @@ func (s *server) runBackupTask(task *backupTask, db, assets, originals string) {
 	s.backupMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), backupTaskTimeout)
 	defer cancel()
-	var err error
-	if s.snapshotDB != nil {
-		var temp string
-		temp, err = os.MkdirTemp("", "mini-scada-online-backup-")
-		if err == nil {
+	manifest, err := func() (backup.Manifest, error) {
+		if s.snapshotDB != nil {
+			temp, err := os.MkdirTemp("", "mini-scada-online-backup-")
+			if err != nil {
+				return backup.Manifest{}, err
+			}
+			// Remove staging before marking the task terminal, so the next
+			// accepted operation cannot overlap this task's disk cleanup.
 			defer os.RemoveAll(temp)
 			db = filepath.Join(temp, "config.db")
-			err = s.snapshotDB(ctx, s.db, db)
+			if err := s.snapshotDB(ctx, s.db, db); err != nil {
+				return backup.Manifest{}, err
+			}
 		}
-	}
-	if err == nil {
-		err = backup.Create(ctx, backup.Options{Database: db, Assets: assets, Originals: originals, Output: task.path, ConfirmStopped: true})
-	}
-	var manifest backup.Manifest
-	if err == nil {
-		manifest, err = backup.Verify(ctx, task.path)
-	}
+		if err := backup.Create(ctx, backup.Options{Database: db, Assets: assets, Originals: originals, Output: task.path, ConfirmStopped: true}); err != nil {
+			return backup.Manifest{}, err
+		}
+		return backup.Verify(ctx, task.path)
+	}()
 	finished := now()
 	s.backupMu.Lock()
 	defer s.backupMu.Unlock()
@@ -231,38 +260,50 @@ func (s *server) restoreBackup(c *gin.Context) {
 		return
 	}
 	dst = filepath.Clean(dst)
-	dataAbs, e := filepath.Abs(s.dataDir)
-	if e != nil {
+	resolvedDst, e := resolveRestoreDestination(s.dataDir, dst)
+	switch {
+	case errors.Is(e, errRestoreDataDir):
 		fail(c, 500, "INTERNAL_ERROR", "数据目录不可用")
 		return
-	}
-	dataAbs = filepath.Clean(dataAbs)
-	// A case-only variant of the live data directory must not bypass the guard:
-	// Windows resolves "C:\Data" and "c:\data" to the same tree, so an exact
-	// string compare would let a restore unpack over running data.
-	if pathWithinDataDir(dataAbs, dst) {
+	case errors.Is(e, errRestoreInsideData):
 		fail(c, 400, "VALIDATION_ERROR", "恢复目标不能位于当前数据目录内")
 		return
+	case e != nil:
+		fail(c, 400, "VALIDATION_ERROR", "恢复目标的父目录必须存在且可访问")
+		return
 	}
-	if _, e = os.Lstat(dst); !errors.Is(e, os.ErrNotExist) {
+	if _, e = os.Lstat(resolvedDst); !errors.Is(e, os.ErrNotExist) {
 		fail(c, 409, "CONFLICT", "恢复目标已存在")
 		return
 	}
 	id := random(16)
 	restore := &backupTask{ID: id, Kind: "restore", Status: "queued", CreatedMS: now(), SourceID: task.ID, Destination: dst}
-	s.addBackupTask(restore)
-	go s.runRestoreTask(restore, task.path, dst)
+	if e = s.admitBackupTask(restore, nil); e != nil {
+		failBackupTaskBusy(c)
+		return
+	}
+	go s.runRestoreTask(restore, task.path, dst, resolvedDst)
 	c.JSON(http.StatusAccepted, gin.H{"data": gin.H{"id": id, "status": "queued", "kind": "restore"}, "requestId": c.GetString("requestId")})
 }
 
-func (s *server) runRestoreTask(task *backupTask, archive, destination string) {
+func (s *server) runRestoreTask(task *backupTask, archive, destination, acceptedDestination string) {
 	s.backupMu.Lock()
 	task.Status = "running"
 	task.StartedMS = now()
 	s.backupMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), backupTaskTimeout)
 	defer cancel()
-	manifest, err := backup.Restore(ctx, archive, destination, true)
+	var manifest backup.Manifest
+	resolved, err := resolveRestoreDestination(s.dataDir, destination)
+	if err == nil {
+		if resolved != acceptedDestination {
+			err = errors.New("restore destination parent changed after acceptance")
+		} else {
+			// Use the checked real path, not the original spelling. This still
+			// assumes trusted parent directories while the later restore runs.
+			manifest, err = backup.Restore(ctx, archive, resolved, true)
+		}
+	}
 	s.backupMu.Lock()
 	defer s.backupMu.Unlock()
 	task.FinishedMS = now()
@@ -275,6 +316,43 @@ func (s *server) runRestoreTask(task *backupTask, archive, destination string) {
 	task.Manifest = &manifest
 }
 
+// resolveRestoreDestination checks both the caller's spelling (keep the
+// existing live-tree policy) and the directory identities that already exist.
+// Do not resolve the leaf: the existing destination must never be overwritten.
+func resolveRestoreDestination(dataDir, destination string) (string, error) {
+	if dataDir == "" {
+		return "", errRestoreDataDir
+	}
+	dataAbs, err := filepath.Abs(dataDir)
+	if err != nil {
+		return "", errRestoreDataDir
+	}
+	if pathWithinDataDir(dataAbs, destination) {
+		return "", errRestoreInsideData
+	}
+	realData, err := filepath.EvalSymlinks(dataAbs)
+	if err != nil {
+		return "", errRestoreDataDir
+	}
+	dataInfo, err := os.Stat(realData)
+	if err != nil || !dataInfo.IsDir() {
+		return "", errRestoreDataDir
+	}
+	realParent, err := filepath.EvalSymlinks(filepath.Dir(destination))
+	if err != nil {
+		return "", errRestoreParent
+	}
+	parentInfo, err := os.Stat(realParent)
+	if err != nil || !parentInfo.IsDir() {
+		return "", errRestoreParent
+	}
+	dest := filepath.Join(realParent, filepath.Base(destination))
+	if pathWithinDataDir(realData, dest) || os.SameFile(dataInfo, parentInfo) {
+		return "", errRestoreInsideData
+	}
+	return dest, nil
+}
+
 // pathWithin reports whether target equals base or is a descendant of base.
 // Both paths must already be absolute; they are cleaned so "a/../b" cannot
 // dodge an element-wise prefix check.
@@ -284,7 +362,10 @@ func pathWithin(base, target string) bool {
 	if target == base {
 		return true
 	}
-	prefix := base + string(filepath.Separator)
+	prefix := base
+	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+		prefix += string(filepath.Separator)
+	}
 	return len(target) > len(prefix) && strings.HasPrefix(target, prefix)
 }
 
@@ -297,7 +378,10 @@ func pathWithinFold(base, target string) bool {
 	if strings.EqualFold(target, base) {
 		return true
 	}
-	prefix := base + string(filepath.Separator)
+	prefix := base
+	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+		prefix += string(filepath.Separator)
+	}
 	return len(target) > len(prefix) && strings.EqualFold(target[:len(prefix)], prefix)
 }
 

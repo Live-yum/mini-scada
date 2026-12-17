@@ -19,6 +19,12 @@ import (
 const maxXLSXUncompressed = 64 << 20
 const maxXLSXEntry = 16 << 20
 
+// The supported templates use at most 17 columns. Leave room for ordinary
+// trailing annotations, formatting and gaps without materializing an
+// Excel-wide logical matrix from a small XML member.
+const maxPointXLSXColumns = 256
+const maxPointXLSXSlots = 1_000_000
+
 // Inspect the complete OOXML package before Excelize reads any cell. We reject
 // macros, external relationships and all formula-bearing XML, including sheets
 // other than the one selected for import. No workbook code is ever executed.
@@ -67,30 +73,77 @@ func validateXLSX(data []byte) error {
 		if err != nil || closeErr != nil || len(content) > maxXLSXEntry || uint64(len(content)) != f.UncompressedSize64 {
 			return errors.New("XLSX 条目损坏或超限")
 		}
-		d := xml.NewDecoder(bytes.NewReader(content))
-		for {
-			tok, err := d.Token()
-			if err == io.EOF {
-				break
+		if err := inspectPointXLSXXML(content, maxPointXLSXColumns, maxPointXLSXSlots); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// inspectPointXLSXXML runs before the workbook library. Count row width from
+// both explicit coordinates and implicitly positioned cells, including gaps.
+func inspectPointXLSXXML(content []byte, maxColumns, maxSlots int) error {
+	d := xml.NewDecoder(bytes.NewReader(content))
+	depth := 0
+	worksheet, inRow := false, false
+	column, width, remaining := 0, 0, maxSlots
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return errors.New("XLSX XML 无效")
+		}
+		if end, ok := tok.(xml.EndElement); ok {
+			depth--
+			if worksheet && strings.EqualFold(end.Name.Local, "row") {
+				inRow = false
+				remaining -= width
 			}
-			if err != nil {
-				return errors.New("XLSX XML 无效")
+		}
+		if start, ok := tok.(xml.StartElement); ok {
+			tag := strings.ToLower(start.Name.Local)
+			if depth == 0 {
+				worksheet = tag == "worksheet"
 			}
-			if start, ok := tok.(xml.StartElement); ok {
-				tag := strings.ToLower(start.Name.Local)
-				if tag == "f" || tag == "formula" || tag == "formula1" || tag == "formula2" || tag == "definedname" || tag == "oleobject" || tag == "externalreference" {
-					return errors.New("XLSX 不允许公式、外部引用或嵌入对象")
-				}
-				for _, a := range start.Attr {
-					v := strings.ToLower(a.Value)
-					if (strings.EqualFold(a.Name.Local, "TargetMode") && v == "external") || (strings.EqualFold(a.Name.Local, "Target") && (strings.Contains(v, "://") || strings.HasPrefix(v, "//"))) || strings.Contains(v, "macroenabled") || strings.Contains(v, "vbaproject") || strings.Contains(v, "externallink") || strings.Contains(v, "oleobject") {
-						return errors.New("XLSX 不允许宏或外部链接")
+			depth++
+			if worksheet {
+				switch tag {
+				case "row":
+					if inRow {
+						return errors.New("XLSX 工作表行结构无效")
 					}
+					inRow, column, width = true, 0, 0
+				case "c":
+					if inRow {
+						column++
+						for _, attr := range start.Attr {
+							if attr.Name.Local == "r" && attr.Value != "" {
+								column, _, err = excelize.CellNameToCoordinates(attr.Value)
+								if err != nil {
+									return errors.New("XLSX 单元格坐标无效")
+								}
+							}
+						}
+						width = max(width, column)
+						if width > maxColumns || width > remaining {
+							return errors.New("XLSX 工作表列宽或单元格总数超限")
+						}
+					}
+				}
+			}
+			if tag == "f" || tag == "formula" || tag == "formula1" || tag == "formula2" || tag == "definedname" || tag == "oleobject" || tag == "externalreference" {
+				return errors.New("XLSX 不允许公式、外部引用或嵌入对象")
+			}
+			for _, a := range start.Attr {
+				v := strings.ToLower(a.Value)
+				if (strings.EqualFold(a.Name.Local, "TargetMode") && v == "external") || (strings.EqualFold(a.Name.Local, "Target") && (strings.Contains(v, "://") || strings.HasPrefix(v, "//"))) || strings.Contains(v, "macroenabled") || strings.Contains(v, "vbaproject") || strings.Contains(v, "externallink") || strings.Contains(v, "oleobject") {
+					return errors.New("XLSX 不允许宏或外部链接")
 				}
 			}
 		}
 	}
-	return nil
 }
 
 func pointXLSXAsCSV(data []byte) ([]byte, error) {
@@ -98,6 +151,10 @@ func pointXLSXAsCSV(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return pointXLSXRowsAsCSV(rows)
+}
+
+func pointXLSXRowsAsCSV(rows [][]string) ([]byte, error) {
 	var out bytes.Buffer
 	w := csv.NewWriter(&out)
 	for _, cells := range rows {
@@ -120,8 +177,11 @@ func pointXLSXAsCSV(data []byte) ([]byte, error) {
 		}
 	}
 	w.Flush()
-	if err = w.Error(); err != nil {
+	if err := w.Error(); err != nil {
 		return nil, err
+	}
+	if out.Len() > maxPointCSV {
+		return nil, errors.New("解析后的表格过大")
 	}
 	return out.Bytes(), nil
 }
@@ -149,6 +209,7 @@ func pointXLSXRows(data []byte) ([][]string, error) {
 	}
 	defer sheetRows.Close()
 	var out [][]string
+	remainingSlots, remainingText := maxPointXLSXSlots, maxXLSXUncompressed
 	for sheetRows.Next() {
 		if len(out) >= 10001 {
 			return nil, errors.New("最多导入 10000 行")
@@ -157,7 +218,15 @@ func pointXLSXRows(data []byte) ([][]string, error) {
 		if e != nil {
 			return nil, e
 		}
+		if len(cells) > maxPointXLSXColumns || len(cells) > remainingSlots {
+			return nil, errors.New("XLSX 工作表列宽或单元格总数超限")
+		}
+		remainingSlots -= len(cells)
 		for _, cell := range cells {
+			if len(cell) > remainingText {
+				return nil, errors.New("XLSX 展开后的单元格内容过大")
+			}
+			remainingText -= len(cell)
 			if len(cell) > 65536 {
 				return nil, errors.New("XLSX 单元格内容过长")
 			}

@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 
+	"mini-scada/internal/scada"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -107,6 +109,7 @@ func (s *server) viewCookieAuth(c *gin.Context) {
 	c.Set("viewTokenID", viewTokenID)
 	c.Set("viewTokenExpiry", tokenExpires)
 	c.Set("viewScreenID", screenID)
+	c.Request = c.Request.WithContext(scada.WithRuntimeViewVersion(c.Request.Context(), tokenVersion))
 	s.setViewTimezoneHeader(c)
 	c.Next()
 }

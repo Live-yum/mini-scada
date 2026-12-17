@@ -1,6 +1,7 @@
 package scada
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,22 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// runtimeViewVersionKey is set only after validating a scoped view cookie.
+type runtimeViewVersionKey struct{}
+
+// WithRuntimeViewVersion carries the exact publication authorized for a scoped
+// request across the transport and the published-scene handlers.
+func WithRuntimeViewVersion(ctx context.Context, version string) context.Context {
+	return context.WithValue(ctx, runtimeViewVersionKey{}, version)
+}
+
+// RuntimeVersionAllowed leaves administrator requests unchanged; scoped
+// requests may read only their authenticated publication.
+func RuntimeVersionAllowed(ctx context.Context, version string) bool {
+	authorized, scoped := ctx.Value(runtimeViewVersionKey{}).(string)
+	return !scoped || (authorized != "" && authorized == version)
+}
 
 // RegisterRuntimePublic registers the published-screen read routes. It must be
 // mounted on a group that authorizes admins and scoped view sessions; it must
@@ -49,7 +66,8 @@ func registerRuntimePublicWithLoader(r *gin.RouterGroup, db *sql.DB, loadImage f
 		var mime, authorizedVersion string
 		var size int64
 		var revision int64
-		if e := db.QueryRowContext(c.Request.Context(), query, c.Param("slug"), hash).Scan(&mime, &size, &authorizedVersion, &revision); e != nil || supplied && versions[0] != authorizedVersion {
+		if e := db.QueryRowContext(c.Request.Context(), query, c.Param("slug"), hash).Scan(&mime, &size, &authorizedVersion, &revision); e != nil || supplied && versions[0] != authorizedVersion ||
+			!RuntimeVersionAllowed(c.Request.Context(), authorizedVersion) {
 			failure(c, sql.ErrNoRows)
 			return
 		}
@@ -68,10 +86,11 @@ func registerRuntimePublicWithLoader(r *gin.RouterGroup, db *sql.DB, loadImage f
 		c.Data(200, mime, data)
 	})
 	r.GET("/runtime/:slug/preview", func(c *gin.Context) {
-		const query = `SELECT a.sha256,a.mime,a.size_bytes FROM screens s JOIN version_assets va ON va.version_id=s.published_version_id JOIN assets a ON a.sha256=va.asset_hash WHERE s.slug=? AND va.kind='preview'`
-		var hash, mime string
+		const query = `SELECT a.sha256,a.mime,a.size_bytes,s.published_version_id FROM screens s JOIN version_assets va ON va.version_id=s.published_version_id JOIN assets a ON a.sha256=va.asset_hash WHERE s.slug=? AND va.kind='preview'`
+		var hash, mime, version string
 		var size int64
-		if e := db.QueryRow(query, c.Param("slug")).Scan(&hash, &mime, &size); e != nil {
+		if e := db.QueryRowContext(c.Request.Context(), query, c.Param("slug")).Scan(&hash, &mime, &size, &version); e != nil ||
+			!RuntimeVersionAllowed(c.Request.Context(), version) {
 			failure(c, sql.ErrNoRows)
 			return
 		}
@@ -93,6 +112,10 @@ func registerRuntimePublicWithLoader(r *gin.RouterGroup, db *sql.DB, loadImage f
 				return
 			}
 			failure(c, e)
+			return
+		}
+		if !RuntimeVersionAllowed(c.Request.Context(), version) {
+			failure(c, sql.ErrNoRows)
 			return
 		}
 		c.Header("X-Scene-Version", version)
