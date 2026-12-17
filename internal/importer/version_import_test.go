@@ -63,10 +63,15 @@ func newVersionImportFixture(t *testing.T) versionImportFixture {
 
 func buildVersionZip(t *testing.T, sceneRaw []byte, manifest map[string]any, asset map[string][]byte) []byte {
 	t.Helper()
+	return buildVersionZipMethod(t, sceneRaw, manifest, asset, zip.Store)
+}
+
+func buildVersionZipMethod(t *testing.T, sceneRaw []byte, manifest map[string]any, asset map[string][]byte, method uint16) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	add := func(name string, content []byte) {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: method})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -281,5 +286,34 @@ func TestVersionImportStorageQuotaRejectsWithoutBatch(t *testing.T) {
 	var batches int
 	if err := f.db.QueryRow("SELECT count(*) FROM import_batches").Scan(&batches); err != nil || batches != 0 {
 		t.Fatalf("quota failure left a staged batch: %d %v", batches, err)
+	}
+}
+
+func TestVersionExportAggregateExpandedBudget(t *testing.T) {
+	png := fixturePNG(t)
+	imageHash := sha256.Sum256(png)
+	hash := hex.EncodeToString(imageHash[:])
+	assetName := "assets/" + hash
+	scene := []byte(`{"schemaVersion":1,"canvas":{"width":100,"height":100},"mode":"editable","layers":[{"id":"main"}],"assets":[{"hash":"` + hash + `","mime":"image/png","kind":"image"}],"objects":[{"id":"img","type":"image","layerId":"main","transform":[1,0,0,1,0,0],"geometry":{"assetHash":"` + hash + `","width":2,"height":2},"style":{},"bindings":[],"actions":[]}]}`)
+	sceneHash := sha256.Sum256(scene)
+	m := map[string]any{
+		"format": "mini-scada-screen-version-v1", "sceneSha256": hex.EncodeToString(sceneHash[:]),
+		"assets": []map[string]any{{"sha256": hash, "mime": "image/png", "size": len(png), "path": assetName}},
+	}
+	manifest, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutAsset := uint64(len(scene) + len(manifest))
+	exact := withoutAsset + uint64(len(png))
+	for _, method := range []uint16{zip.Store, zip.Deflate} {
+		data := buildVersionZipMethod(t, scene, m, map[string][]byte{assetName: png}, method)
+		if _, _, _, err = parseVersionExportWithExpandedLimit(data, exact); err != nil {
+			t.Fatalf("normal archive at exact expanded budget (method %d): %v", method, err)
+		}
+		if _, _, _, err = parseVersionExportWithExpandedLimit(data, withoutAsset); err == nil ||
+			!strings.Contains(err.Error(), "解压总大小") {
+			t.Fatalf("normal extra PNG member should exceed combined expanded budget (method %d): %v", method, err)
+		}
 	}
 }

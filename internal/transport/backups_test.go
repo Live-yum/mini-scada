@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -330,4 +332,141 @@ func TestRestoreRejectsBadBodyAndDataDirPaths(t *testing.T) {
 		}
 	}
 	t.Fatal("restore did not complete in time")
+}
+
+// Normal overlapping maintenance requests share one slot regardless of kind,
+// and work can be admitted after a terminal task or a preparation error.
+func TestBackupTaskAdmission(t *testing.T) {
+	s := &server{}
+	maintenance := []*backupTask{
+		{ID: "backup", Kind: "full", Status: "queued"},
+		{ID: "restore", Kind: "restore", Status: "queued"},
+	}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	results := make([]error, len(maintenance))
+	prepared := 0
+	for i, task := range maintenance {
+		wg.Go(func() {
+			<-start
+			results[i] = s.admitBackupTask(task, func() error { prepared++; return nil })
+		})
+	}
+	close(start)
+	wg.Wait()
+	if prepared != 1 || len(s.backups) != 1 {
+		t.Fatalf("prepare calls = %d, listed tasks = %d", prepared, len(s.backups))
+	}
+	for i, result := range results {
+		switch {
+		case result == nil:
+			maintenance[i].Status = "running"
+		case errors.Is(result, errBackupTaskBusy):
+			if s.backups[maintenance[i].ID] != nil {
+				t.Fatalf("busy task was unexpectedly recorded: %s", maintenance[i].Kind)
+			}
+		default:
+			t.Fatal(result)
+		}
+	}
+	if err := s.admitBackupTask(&backupTask{ID: "next", Status: "queued"}, nil); !errors.Is(err, errBackupTaskBusy) {
+		t.Fatalf("running maintenance must still hold the slot: %v", err)
+	}
+	for _, task := range s.backups {
+		task.Status = "failed"
+	}
+	setupErr := errors.New("directory unavailable")
+	if err := s.admitBackupTask(&backupTask{ID: "not-prepared", Status: "queued"}, func() error { return setupErr }); !errors.Is(err, setupErr) {
+		t.Fatalf("prepare error: %v", err)
+	}
+	if err := s.admitBackupTask(&backupTask{ID: "next", Status: "queued"}, nil); err != nil {
+		t.Fatalf("next maintenance should be accepted: %v", err)
+	}
+	if len(s.backups) != 2 {
+		t.Fatalf("expected retained terminal task and the new task, got %d", len(s.backups))
+	}
+}
+
+func TestBackupTasksBusyResponse(t *testing.T) {
+	dir := t.TempDir()
+	db, err := openTestDB(filepath.Join(dir, "config.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := &server{db: db, dataDir: dir, backups: map[string]*backupTask{
+		"completed": {ID: "completed", Kind: "full", Status: "completed", path: filepath.Join(dir, "fixture.zip")},
+		"active":    {ID: "active", Kind: "restore", Status: "running"},
+	}}
+	r := gin.New()
+	group := r.Group("/api/v1")
+	group.Use(s.auth)
+	RegisterManagement(group, s)
+	outside := filepath.Join(t.TempDir(), "new-restore")
+	restoreBody, err := json.Marshal(map[string]any{"destination": outside, "confirmStopped": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range [][2]string{{"/backups", ""}, {"/backups/completed/restore", string(restoreBody)}} {
+		w := backupCallRaw(r, "POST", req[0], req[1])
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"reason":"busy"`) {
+			t.Fatalf("normal overlapping maintenance %s: %d %s", req[0], w.Code, w.Body)
+		}
+	}
+	if len(s.backups) != 2 {
+		t.Fatalf("busy requests changed task list: %d", len(s.backups))
+	}
+	for _, name := range []string{filepath.Join(dir, "backups"), outside} {
+		if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("busy request should not prepare destination %s: %v", name, err)
+		}
+	}
+}
+
+func TestResolveRestoreDestinationNormalPaths(t *testing.T) {
+	live := t.TempDir()
+	outside := t.TempDir()
+	canonicalOutside, err := filepath.EvalSymlinks(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(canonicalOutside, "restored")
+	t.Run("existing external parent", func(t *testing.T) {
+		got, err := resolveRestoreDestination(live, filepath.Join(outside, "restored"))
+		if err != nil || got != want {
+			t.Fatalf("external destination: got %q, want %q, err %v", got, want, err)
+		}
+	})
+	t.Run("legitimate external alias", func(t *testing.T) {
+		alias := filepath.Join(t.TempDir(), "maintenance")
+		if err := os.Symlink(outside, alias); err != nil {
+			t.Skipf("directory aliases unavailable for account: %v", err)
+		}
+		got, err := resolveRestoreDestination(live, filepath.Join(alias, "restored"))
+		if err != nil || got != want {
+			t.Fatalf("external alias: got %q, want %q, err %v", got, want, err)
+		}
+	})
+	t.Run("missing directory is not created during validation", func(t *testing.T) {
+		parent := filepath.Join(outside, "missing")
+		if _, err := resolveRestoreDestination(live, filepath.Join(parent, "restored")); !errors.Is(err, errRestoreParent) {
+			t.Fatalf("missing parent classification: %v", err)
+		}
+		if _, err := os.Stat(parent); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("validation should not create a directory: %v", err)
+		}
+	})
+	t.Run("live directory forbidden without writing", func(t *testing.T) {
+		if _, err := resolveRestoreDestination(live, filepath.Join(live, "restored")); !errors.Is(err, errRestoreInsideData) {
+			t.Fatalf("live directory classification: %v", err)
+		}
+	})
+	t.Run("unavailable live directory not assumed valid", func(t *testing.T) {
+		if _, err := resolveRestoreDestination(filepath.Join(live, "missing"), want); !errors.Is(err, errRestoreDataDir) {
+			t.Fatalf("missing live directory classification: %v", err)
+		}
+	})
+	if _, err := os.Stat(want); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("validation should not create a restore target: %v", err)
+	}
 }

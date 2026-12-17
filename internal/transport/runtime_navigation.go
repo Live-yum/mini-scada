@@ -382,6 +382,9 @@ func (s *server) runtimeNavigation(c *gin.Context) {
 		fail(c, 400, "VALIDATION_ERROR", "画面版本或图元无效")
 		return
 	}
+	if !requireRuntimeViewVersion(c, version) {
+		return
+	}
 	result, err := resolveRuntimeNavigation(c.Request.Context(), s.db, slug, version, objectID, trigger, nil, s.runtimeDetailSample)
 	switch {
 	case errors.Is(err, errRuntimeSceneChanged):

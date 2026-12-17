@@ -99,6 +99,9 @@ func (s *server) runtimeObjectAlarms(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "VALIDATION_ERROR", "画面版本或图元无效")
 		return
 	}
+	if !requireRuntimeViewVersion(c, version) {
+		return
+	}
 	result, err := queryRuntimeObjectAlarms(c.Request.Context(), s.db, slug, version, objectID)
 	switch {
 	case errors.Is(err, errRuntimeSceneChanged):

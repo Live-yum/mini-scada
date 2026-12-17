@@ -177,6 +177,9 @@ func (s *server) runtimePointDetail(c *gin.Context) {
 		fail(c, 400, "VALIDATION_ERROR", "画面版本或图元无效")
 		return
 	}
+	if !requireRuntimeViewVersion(c, version) {
+		return
+	}
 	property := ""
 	if action != "" {
 		property = "action:" + action

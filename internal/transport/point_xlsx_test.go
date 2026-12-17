@@ -248,3 +248,20 @@ func TestPointImportXLSXParseFailureUsesFixedMessage(t *testing.T) {
 		})
 	}
 }
+
+func TestPointXLSXLogicalWorksheetBudget(t *testing.T) {
+	// Ordinary worksheet with an annotation column, leaving B through D
+	// blank. Use small injected budgets rather than a large file.
+	sheet := []byte(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+	  <row r="1"><c r="A1" t="inlineStr"><is><t>名称</t></is></c><c r="E1" t="inlineStr"><is><t>备注</t></is></c></row>
+	  <row r="2"><c r="A2" t="inlineStr"><is><t>点位</t></is></c><c r="E2" t="inlineStr"><is><t>示例</t></is></c></row>
+	</sheetData></worksheet>`)
+	if e := inspectPointXLSXXML(sheet, 5, 10); e != nil {
+		t.Fatalf("normal worksheet at both exact limits: %v", e)
+	}
+	for _, tc := range []struct{ columns, slots int }{{4, 10}, {5, 9}} {
+		if e := inspectPointXLSXXML(sheet, tc.columns, tc.slots); e == nil || !strings.Contains(e.Error(), "列宽或单元格总数") {
+			t.Fatalf("ordinary worksheet should exceed the smaller allowance (%+v): %v", tc, e)
+		}
+	}
+}
