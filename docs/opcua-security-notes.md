@@ -2,7 +2,7 @@
 
 Mini SCADA 现支持两种 OPC UA 连接：① 显式允许的匿名无安全策略（SecurityPolicy None），仅用于隔离测试网络；② 证书化安全通道（Basic256Sha256 + Sign/SignAndEncrypt）；用户名密码**只允许 SignAndEncrypt**，并须通过端点用户名令牌策略检查（令牌策略不能为 None，且必须匹配 Basic256Sha256），仅支持匿名的端点会拒绝用户名会话而非降级；连接编辑页提供用户名/密码/客户端私钥 PEM 凭据表单，后端保存凭据前再次校验安全模式。服务端证书以 SHA-256 指纹固定信任；用户名密码仅在证书固定和安全通道建立后才发送。不要把匿名 None 模式用于真实凭据或生产安全。
 
-当前依赖 `github.com/gopcua/opcua v0.9.4`。该版本修复了上游公开的畸形报文导致客户端崩溃及拒绝服务问题，详见 [GHSA-7m4c-fvxf-qg64](https://github.com/gopcua/opcua/security/advisories/GHSA-7m4c-fvxf-qg64)、[GHSA-9gf7-v5cx-7gvf](https://github.com/gopcua/opcua/security/advisories/GHSA-9gf7-v5cx-7gvf) 和 [发行说明](https://github.com/gopcua/opcua/releases/tag/v0.9.4)。升级只针对这些已披露问题，不意味着已完成安全模式验收。
+当前依赖 `github.com/gopcua/opcua v0.9.5`（[上游发行说明](https://github.com/gopcua/opcua/releases/tag/v0.9.5)）。Mini SCADA 使用该库作为 OPC UA 客户端；上游同版本公告区分客户端（[GHSA-j7fm-9qq8-2q35](https://github.com/gopcua/opcua/security/advisories/GHSA-j7fm-9qq8-2q35)、[GHSA-4p79-qhmm-w2hf](https://github.com/gopcua/opcua/security/advisories/GHSA-4p79-qhmm-w2hf)）和库内服务端（[GHSA-28g2-pxrf-9r9x](https://github.com/gopcua/opcua/security/advisories/GHSA-28g2-pxrf-9r9x)、[GHSA-mjc9-gr9x-69f3](https://github.com/gopcua/opcua/security/advisories/GHSA-mjc9-gr9x-69f3)）的修复。本次升级不代表已完成现场安全验收或验证会话与发现证书逐字节一致。
 
 上游 gopcua 的证书验证是**持有证明**（服务端用对应私钥对 nonce 签名）而非**信任校验**：`CreateSession` 使用响应里的 `ServerCertificate` 验签，并未先与已固定的发现证书比较。因此 Mini SCADA 在 `drivers/opcua/secure.go` 的 `newSecureClient` 中，于**发现阶段**把 `GetEndpoints` 返回的 `ServerCertificate` 的 SHA-256 与配置指纹比对，不匹配即失败，再以该已固定证书建立通道、加密 OPN 与用户名密码；配置 `signAndEncrypt` 后若服务器未广告对应策略/模式，`SelectEndpoint` 找不到匹配即拒绝，绝不降级到 None。
 
