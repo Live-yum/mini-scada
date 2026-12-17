@@ -180,6 +180,9 @@ func TestCachedTransportSecurityConfig(t *testing.T) {
 	if transport.MaxResponseHeaderBytes != 32768 {
 		t.Fatalf("MaxResponseHeaderBytes = %d, want 32768", transport.MaxResponseHeaderBytes)
 	}
+	if transport.MaxIdleConns != 100 {
+		t.Fatalf("MaxIdleConns = %d, want 100 across all hosts", transport.MaxIdleConns)
+	}
 	if transport.DialContext == nil {
 		t.Fatal("DialContext must exist to enforce DNS/CIDR checks per connection")
 	}
