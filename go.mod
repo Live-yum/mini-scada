@@ -6,7 +6,7 @@ require (
 	github.com/apache/iotdb-client-go/v2 v2.0.8
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/gin-gonic/gin v1.10.0
-	github.com/gopcua/opcua v0.9.4
+	github.com/gopcua/opcua v0.9.5
 	github.com/gorilla/websocket v1.5.3
 	github.com/simonvetter/modbus v1.6.4
 	github.com/xuri/excelize/v2 v2.11.1
