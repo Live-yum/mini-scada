@@ -42,9 +42,12 @@ const (
 	clientCacheMaxEntries = 16
 	// transportKeyVersion 混入每个缓存 key。修改 Transport 字段或拨号行为时
 	// 必须递增，避免旧 client 在新语义下被复用。
-	transportKeyVersion = "mini-scada/httpjson/transport/v1"
+	transportKeyVersion = "mini-scada/httpjson/transport/v2"
 	// maxResponseHeaderBytes 是响应头大小上限（与改造前一致）。
 	maxResponseHeaderBytes = 32768
+	// maxIdleConns 按 Go 默认 Transport 的容量限制单个缓存条目下跨主机的空闲连接。
+	// 自建 Transport 留零会取消总上限；逐主机的默认上限则保持不变。
+	maxIdleConns = 100
 	// idleConnTimeout 限制空闲连接的最长存活时间，只影响下一次何时重新握手，
 	// 不改变逐连接 DNS/CIDR 校验。
 	idleConnTimeout = 90 * time.Second
@@ -165,6 +168,7 @@ func newTransport(prefixes []netip.Prefix, caPEM string) (*http.Transport, error
 		DisableKeepAlives:      false,
 		DisableCompression:     true,
 		MaxResponseHeaderBytes: maxResponseHeaderBytes,
+		MaxIdleConns:           maxIdleConns,
 		IdleConnTimeout:        idleConnTimeout,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
