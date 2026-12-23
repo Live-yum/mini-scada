@@ -36,9 +36,32 @@ test('独立平移工具拖过可编辑图元时不拖动该图元',async({page}
  const before=await scroll.evaluate(el=>el.scrollLeft)
  await page.mouse.move(q.x,q.y)
  await page.mouse.down()
+ // A second touch must not move or release the mouse-owned pan.
+ for(const type of ['pointermove','pointerup','pointercancel']){
+  await scroll.dispatchEvent(type,{pointerId:77,pointerType:'touch',clientX:q.x-90,clientY:q.y-40,buttons:1})
+  expect(await scroll.evaluate(el=>el.scrollLeft)).toBe(before)
+ }
  await page.mouse.move(q.x-54,q.y-25,{steps:8})
  await page.mouse.up()
  await expect.poll(()=>scroll.evaluate(el=>el.scrollLeft)).toBeGreaterThan(before+10)
+ for(const reason of ['lostpointercapture','pointercancel','blur']){
+  q=await pt()
+  await page.mouse.move(q.x,q.y)
+  await scroll.evaluate(el=>el.addEventListener('pointerdown',event=>{
+   el.setAttribute('data-pan-id',String((event as PointerEvent).pointerId))
+  },{capture:true,once:true}))
+  await page.mouse.down()
+  const pointerId=Number(await scroll.getAttribute('data-pan-id'))
+  expect(pointerId).toBeGreaterThan(0)
+  await page.mouse.move(q.x-3,q.y)
+  const atInterruption=await scroll.evaluate(el=>el.scrollLeft)
+  if(reason==='blur')await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
+  else if(reason==='pointercancel')await scroll.dispatchEvent(reason,{pointerId})
+  else await scroll.evaluate((el,id)=>el.releasePointerCapture(id),pointerId)
+  await page.mouse.move(q.x-40,q.y)
+  await page.mouse.up()
+  expect(await scroll.evaluate(el=>el.scrollLeft)).toBe(atInterruption)
+ }
  await page.getByRole('button',{name:'选择',exact:true}).click()
  q=await pt()
  await page.mouse.click(q.x-5,q.y-4)

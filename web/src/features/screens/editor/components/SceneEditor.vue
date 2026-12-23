@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { resolveObjectRenames } from '../editorObjectNames'
+import {Run} from 'leafer-ui'
+import {releaseFinishedTimings} from '../../../../shared/scene/renderer/leaferTiming'
 import {inject,type ShallowRef,computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,toRaw,watch,type CSSProperties} from 'vue'
 import {pipeStrokes} from '../../../../shared/scene/model/polylineStyle'
 import {Leafer,Group,Rect,Ellipse,Text,Line as LeaferLine,Image as LeaferImage,PointerEvent as LeaferPointerEvent,DragEvent as LeaferDragEvent} from 'leafer-ui'
@@ -13,7 +15,8 @@ import { SCENE_OBJECT_LIMIT } from '../../../../shared/scene/model/sceneLimits'
 import {planObjectDepthMove} from '../editorDepthOrdering'
 import {gridSnapDelta} from '../editorGridSnap'
 import {createWheelZoom} from '../../../../shared/scene/renderer/wheelZoom'
-import {rasterWindow,canvasPixelRatio,clampZoom,dragScroll,zoomStep} from '../../../../shared/scene/model/sceneViewport'
+import { useCanvasPointer } from '../useCanvasPointer'
+import {rasterWindow,canvasPixelRatio,clampZoom,zoomStep} from '../../../../shared/scene/model/sceneViewport'
 import {createEditorSelection} from '../editorSelection'
 import {planEditorStructuralCommand} from '../editorStructuralCommand'
 import {createEditorCanvasRegistry,reconcileEditorCanvas} from '../editorRetainedCanvas'
@@ -58,6 +61,7 @@ import {CANVAS_MAX_SIZE,applyCanvasSettings as applySceneCanvasSettings,canvasBa
 import {expandedSide,anchorFromViewport,centerScroll as centerScrollTarget,fitZoom,minimapView as computeMinimapView} from '../editorViewport'
 import type { EditorBlueprint, Folder } from '../../types'
 
+releaseFinishedTimings(Run)
 const props=withDefaults(defineProps<{notice?:string;scene:unknown;pendingKeys:string[];screenId?:string;screens?:Array<Pick<EditorBlueprint,'id'|'name'>&Partial<EditorBlueprint>>;folders?:Folder[];screenName?:string;screenVersion?:number;bindingDisabled?:boolean;auditDirty?:boolean}>(),{screens:()=>[],screenName:'',screenVersion:0,bindingDisabled:false})
 const emit=defineEmits<{change:[scene:unknown, appliedInput:string]; 'selection-change':[ids:string[]]; 'open-advanced':[kind:'binding'|'navigation']; 'open-screen':[id:string]; 'import-file':[file:File]; 'binding-saved':[value:{screenId:string;versionId:string;screenVersion:number}]; 'binding-uncertain':[id:string]; 'binding-busy':[value:boolean]; 'save-shortcut':[]}>()
 type Obj=Record<string,any>
@@ -1296,7 +1300,7 @@ function togglePipeTool(mode:typeof pipeMode.value='orthogonal'){
  cancelPlacement()
  pipeArmed.value=canEdit.value&&!props.pendingKeys.length&&(!pipeArmed.value||mode!==pipeMode.value)
  pipeMode.value=mode
- if(pipeArmed.value){inlineText.value=null;cancelMarquee();cancelLasso();panState.value=null}
+ if(pipeArmed.value){inlineText.value=null;cancelMarquee();cancelLasso();panUp()}
 }
 // Pipe snapping reads committed geometry, not a reactive proxy for all vertices.
 const activePipePorts=computed(()=>pipeArmed.value?buildPipePortIndex(panelScene.value):undefined)
@@ -1328,7 +1332,7 @@ const inspectorTab=ref<InspectorTab>('style')
 const bindingShortcut=shallowRef<BindingShortcut&{objectId:string}>()
 const bottomTab=ref<BottomTab>('list')
 const inspectorTabs:Array<{key:InspectorTab;label:string}>=[{key:'style',label:'样式'},{key:'animation',label:'动画'},{key:'interaction',label:'交互'},{key:'binding',label:'绑定概览'}]
-const sceneStats=computed(()=>{const s=rowScene.value;const objs=Array.isArray(s?.objects)?s!.objects as Record<string,any>[]:[];let bound=0,unbound=0,warn=0;for(const o of objs){if(!o||typeof o!=='object')continue;const type=String(o.type||'');if(Array.isArray(o.bindings)&&o.bindings.length)bound++;else if(['rect','ellipse','text','polyline','image','group'].includes(type))unbound++;if(type==='placeholder')warn++;}return{objects:objs.length,bound,unbound,warn}})
+const sceneStats=computed(()=>{const s=rowScene.value;const objs=Array.isArray(s?.objects)?s!.objects as Record<string,any>[]:[];let bound=0,unbound=0,warn=0,actions=0;for(const o of objs){if(!o||typeof o!=='object')continue;const type=String(o.type||'');if(Array.isArray(o.bindings)&&o.bindings.length)bound++;else if(['rect','ellipse','text','polyline','image','group'].includes(type))unbound++;if(type==='placeholder')warn++;if(Array.isArray(o.actions)&&o.actions.length)actions++;}return{objects:objs.length,bound,unbound,warn,actions}})
 function openDiagnostics(){
  bottomTab.value='diagnostics'
  if(narrowPanels.value)openInspector()
@@ -1338,8 +1342,8 @@ const viewportEl=ref<HTMLElement|null>(null)
 const scrollLeft=ref(0), scrollTop=ref(0), viewportWidth=ref(0), viewportHeight=ref(0)
 const zoom=ref(1)
 
-const pointer=ref<{x:number;y:number}|null>(null)
-const panState=ref<{left:number;top:number;x:number;y:number}|null>(null)
+const { pointer, panState, spacePan, finishSpacePan, interruptPan, onCanvasMove, clearPointer, panDown, panMove, panUp } =
+ useCanvasPointer(viewportEl, scenePointFromClient, syncScroll)
 // World coordinates are independent of the scrollable DOM rectangle.
 const world=ref({x:0,y:0,right:0,bottom:0})
 const startX=computed(()=>world.value.x)
@@ -1404,7 +1408,7 @@ const hasTabHost=canvasTabs!==null
 function setTabHost(el:unknown){if(canvasTabs)canvasTabs.value=el as HTMLElement|null}
 const activeScreenName=computed(()=>typeof props.screenName==='string'&&props.screenName.trim()?props.screenName.trim():'当前画面')
 const screenList=computed(()=>Array.isArray(props.screens)?props.screens.filter(item=>!!item&&typeof item.id==='string'&&typeof item.name==='string'):[])
-function setToolMode(mode:'select'|'pan'){cancelPlacement();pipeArmed.value=false;toolMode.value=mode;panState.value=null}
+function setToolMode(mode:'select'|'pan'){cancelPlacement();pipeArmed.value=false;toolMode.value=mode;panUp()}
 function toggleGrid(){gridOn.value=!gridOn.value;if(!gridOn.value)gridSnapOn.value=false}
 function toggleGridSnap(){
  gridSnapOn.value=!gridSnapOn.value
@@ -1484,32 +1488,7 @@ function zoomAtPointer(next:number,px:number,py:number,newAnchor:boolean){
 }
 // Pointer coordinates are informational. Sample at screen refresh rate rather
 // than triggering a layout read and Vue update for every raw mousemove.
-let pointerFrame=0, pendingPointer:{x:number;y:number}|null=null
-function showPointer(){
- pointerFrame=0
- const position=pendingPointer;pendingPointer=null
- if(!position)return
- const point=scenePointFromClient(position.x,position.y)
- if(!point){pointer.value=null;return}
- const x=Math.round(point.x),y=Math.round(point.y)
- if(pointer.value?.x!==x||pointer.value.y!==y)pointer.value={x,y}
-}
-function onCanvasMove(event:MouseEvent){
- pendingPointer={x:event.clientX,y:event.clientY}
- if(pointerFrame)return
- if(typeof requestAnimationFrame==='function')pointerFrame=requestAnimationFrame(showPointer)
- else showPointer()
-}
-function onCanvasLeave(){
- selectionPress=null
- if(pointerFrame)cancelAnimationFrame(pointerFrame)
- pointerFrame=0;pendingPointer=null;pointer.value=null
-}
-const spacePan=ref(false)
-function finishSpacePan(){spacePan.value=false}
-function panDown(event:PointerEvent){if(event.button!==0)return;const el=viewportEl.value;if(!el)return;event.preventDefault();panState.value={left:scrollLeft.value,top:scrollTop.value,x:event.clientX,y:event.clientY};const target=event.currentTarget as HTMLElement|null;if(target&&typeof target.setPointerCapture==='function')target.setPointerCapture(event.pointerId)}
-function panMove(event:PointerEvent){const state=panState.value;if(!state)return;const el=viewportEl.value;if(!el)return;const next=dragScroll(state.left,state.top,state.x,state.y,event.clientX,event.clientY);if(!next)return;if(typeof el.scrollLeft==='number'){el.scrollLeft=next.left;el.scrollTop=next.top}syncScroll()}
-function panUp(){panState.value=null}
+function onCanvasLeave(){selectionPress=null;clearPointer()}
 function locateViewport(point:{x:number;y:number}){const el=viewportEl.value;if(!el)return;const left=Math.max(0,insetX.value+point.x*zoom.value-viewportWidth.value/2),top=Math.max(0,insetY.value+point.y*zoom.value-viewportHeight.value/2);if(typeof el.scrollLeft==='number'){el.scrollLeft=left;el.scrollTop=top}syncScroll()}
 // Preserve the actual scroll origin even where the viewport overlaps the canvas margin.
 // SceneMinimap clips the drawn rectangle but drags relative to this unclipped center.
@@ -1598,6 +1577,7 @@ function paintSelectionTool(){
 }
 watch([zoom,toolPalette],()=>{if(marqueeState||lassoState)paintSelectionTool()})
 function onTemporaryPanDown(event:PointerEvent){
+ if(panState.value){event.stopPropagation();return}
  hitRetainedNode=false
  selectionPress=event.button===0&&usable.value&&!spacePan.value&&toolMode.value==='select'&&selectedIds.value.length>1
   &&!event.shiftKey&&!event.ctrlKey&&!event.metaKey
@@ -1657,7 +1637,8 @@ function onCanvasPointerMove(event:PointerEvent){
  marquee.value=width>=MARQUEE_THRESHOLD||height>=MARQUEE_THRESHOLD?{x,y,width,height}:null
  paintSelectionTool()
 }
-function onCanvasPointerCancel(){
+function onCanvasPointerCancel(event?:PointerEvent){
+ if(event&&panState.value&&panState.value.pointerId!==event.pointerId)return
  selectionPress=null
  cancelGroupDrag()
  if(overlayDrag){
@@ -1669,6 +1650,7 @@ function onCanvasPointerCancel(){
  overlayPointerActive=false;cancelMarquee();cancelLasso();panUp()
 }
 function onCanvasPointerUp(event:PointerEvent){
+ if(panState.value){panUp(event);return}
  selectionPress=null
  // A group click can arm a drag without ever moving a node or emitting END.
  if(groupDrag?.items.every(item=>item.shape.x===item.x&&item.shape.y===item.y)){
@@ -1677,7 +1659,6 @@ function onCanvasPointerUp(event:PointerEvent){
   if(click)applySelection([click])
  }
  overlayPointerActive=false
- if(panState.value){panUp();return}
  if(lassoState){
   const state=lassoState,path=state.points
   cancelLasso()
@@ -2024,14 +2005,14 @@ onMounted(()=>{
  })
  load(props.scene)
  if(typeof document!=='undefined')document.addEventListener?.('keydown',onKeydown)
- if(typeof window!=='undefined'){window.addEventListener?.('resize',onWindowResize);window.addEventListener?.('blur',finishSpacePan);window.addEventListener?.('pagehide',onEditorPageHide)}
+ if(typeof window!=='undefined'){window.addEventListener?.('resize',onWindowResize);window.addEventListener?.('blur',interruptPan);window.addEventListener?.('pagehide',onEditorPageHide)}
  void nextTick(measureViewport)
 })
 onBeforeUnmount(()=>{
  wheel.cancel()
  stopWatchingFonts?.()
  if(typeof document!=='undefined')document.removeEventListener?.('keydown',onKeydown)
- if(typeof window!=='undefined'){window.removeEventListener?.('resize',onWindowResize);window.removeEventListener?.('blur',finishSpacePan);window.removeEventListener?.('pagehide',onEditorPageHide)}
+ if(typeof window!=='undefined'){window.removeEventListener?.('resize',onWindowResize);window.removeEventListener?.('blur',interruptPan);window.removeEventListener?.('pagehide',onEditorPageHide)}
  panelResize.stop()
  cancelMarquee()
  onCanvasLeave()
@@ -2071,7 +2052,7 @@ onBeforeUnmount(()=>{
      <div class="ruler-corner" aria-hidden="true"></div>
      <EditorRuler class="ruler-h" :start="startX" :length="canvasWidth" :zoom="zoom" :scroll="scrollLeft" :pad="insetX" :viewport="viewportWidth"/>
      <EditorRuler class="ruler-v" :start="startY" :length="canvasHeight" :zoom="zoom" :scroll="scrollTop" :pad="insetY" :viewport="viewportHeight" vertical/>
-     <div ref="viewportEl" class="canvas-scroll" @contextmenu="showCanvasMenu" role="region" aria-label="组态画布" :tabindex="usable ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Control+A Meta+A Control+G Meta+G Control+S Meta+S F" title="方向键微移 1，Shift + 方向键微移 10" @keydown="onCanvasKeydown" @keyup.space="finishSpacePan" @blur="finishSpacePan" :class="{'pan-cursor':toolMode==='pan'||spacePan}" @scroll="syncScroll" @mousemove="onCanvasMove" @mouseleave="onCanvasLeave" @wheel="onCanvasWheel" @pointerdown.capture="onTemporaryPanDown" @pointerdown="onCanvasPointerDown" @pointermove="onCanvasPointerMove" @pointerup="onCanvasPointerUp" @pointercancel.capture="onCanvasPointerCancel">
+     <div ref="viewportEl" class="canvas-scroll" @contextmenu="showCanvasMenu" role="region" aria-label="组态画布" :tabindex="usable ? 0 : -1" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Control+A Meta+A Control+G Meta+G Control+S Meta+S F" title="方向键微移 1，Shift + 方向键微移 10" @keydown="onCanvasKeydown" @keyup.space="finishSpacePan" @blur="finishSpacePan" :class="{'pan-cursor':toolMode==='pan'||spacePan}" @scroll="syncScroll" @mousemove="onCanvasMove" @mouseleave="onCanvasLeave" @wheel="onCanvasWheel" @pointerdown.capture="onTemporaryPanDown" @pointerdown="onCanvasPointerDown" @pointermove="onCanvasPointerMove" @pointerup="onCanvasPointerUp" @pointercancel.capture="onCanvasPointerCancel" @lostpointercapture.self="panUp">
       <div class="canvas-stage" :style="{paddingTop:paddingY+'px',paddingLeft:paddingX+'px',paddingRight:(2*marginX-paddingX)+'px',paddingBottom:(2*marginY-paddingY)+'px'}">
        <div class="canvas-sizer" :class="{'canvas-transparent':pageFill==='transparent'}" :style="{width:canvasWidth*zoom+'px',height:canvasHeight*zoom+'px',backgroundColor:pageFill}">
         <div ref="host" @dblclick.capture="selectGroupLeaf" class="canvas" :style="{left:(windowBox.x-paddingX)+'px',top:(windowBox.y-paddingY)+'px',width:windowBox.width+'px',height:windowBox.height+'px'}"></div>
@@ -2088,7 +2069,7 @@ onBeforeUnmount(()=>{
       <div v-if="!usable" class="canvas-blocked" aria-hidden="true"></div>
      </div>
     </div>
-    <EditorStatusBar :placing="!!placement||pipeArmed" :tool-mode="toolMode" :selection-mode="selectionMode" :pointer="pointer" :selected-count="selectedIds.length" :selected-readonly="selectedReadonly" :selected-readonly-text="selectedReadonlyText" :grid-on="gridOn" :error="error" :status-message="statusMessage" :object-count="sceneStats.objects" :binding-count="sceneStats.bound" :unbound-count="sceneStats.unbound" :warning-count="sceneStats.warn" @open-diagnostics="openDiagnostics"/>
+    <EditorStatusBar :placing="!!placement||pipeArmed" :tool-mode="toolMode" :selection-mode="selectionMode" :pointer="pointer" :selected-count="selectedIds.length" :selected-readonly="selectedReadonly" :selected-readonly-text="selectedReadonlyText" :grid-on="gridOn" :error="error" :status-message="statusMessage" :object-count="sceneStats.objects" :binding-count="sceneStats.bound" :action-count="sceneStats.actions" :unbound-count="sceneStats.unbound" :warning-count="sceneStats.warn" @open-diagnostics="openDiagnostics"/>
    </section>
 
    <div v-if="!narrowPanels&&!rightHidden" class="panel-resizer panel-resizer-v" role="separator" aria-orientation="vertical" aria-label="调整右栏宽度" title="拖动调整右栏宽度，双击复位；布局保存到本机" @pointerdown="startPanelResize('right',$event)" @dblclick="resetPanelSize('right')"></div>

@@ -4,6 +4,7 @@
 @import './mini-scada-cjk.css';
 @import './scene-readout.css';
 @import './semantic-status.css';
+@import './workbench.css';
 :root {
   --font: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', Arial, 'Mini SCADA CJK', sans-serif;
   --fs: 14px;

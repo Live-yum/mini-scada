@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {createSceneAnimations} from './sceneAnimations'
+import {releaseFinishedTimings} from './leaferTiming'
 import {createSceneMotionPolicy} from './sceneMotionPolicy'
 import {createSceneSpin} from './sceneSpin'
 import {applyRuntimeObjectPatch,applySceneModel,createSceneState} from './sceneCanvas'
@@ -279,7 +280,15 @@ onMounted(async()=>{
  stopWatchingFonts=watchSceneFonts(()=>{
   for(const node of state.nodes.values())if(node.type==='text')node.shape.forceUpdate?.('fontFamily')
  }, true)
- try{resetImages();engine=await import('leafer-ui');if(disposed)return;render();if(host.value?.parentElement&&typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(schedule);observer.observe(host.value.parentElement)}window.addEventListener('resize',schedule)}
+ try{
+  resetImages()
+  engine=await import('leafer-ui')
+  if(disposed)return
+  releaseFinishedTimings(engine.Run)
+  render()
+  if(host.value?.parentElement&&typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(schedule);observer.observe(host.value.parentElement)}
+  window.addEventListener('resize',schedule)
+ }
  catch{error.value='Leafer 图形引擎加载失败。'}
 })
 onBeforeUnmount(()=>{disposed=true;stopWatchingFonts?.();animations.stop();spin.stop();assets.clear();if(raf)cancelAnimationFrame(raf);observer?.disconnect();patchQueue.reset();window.removeEventListener('resize',schedule);cancelInteractions();leafer?.destroy()})

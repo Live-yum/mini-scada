@@ -98,7 +98,7 @@ async function loadPoints(page:number,query:string){
 async function update(action:'confirm'|'revoke'){
  if(blocked.value||!editable.value||!selectedCandidate.value||!Number.isSafeInteger(props.version)||!Number.isSafeInteger(props.version+1))return
  const candidate=selectedCandidate.value,expected=props.version,batch=props.batchId
- if(action==='confirm'&&(!property.value||!compatibleObjects.value.some(o=>o.id===objectId.value)||!compatiblePoints.value.some(p=>p.id===pointId.value))){error.value='请明确选择属性、兼容的图元和测点';return}
+ if(action==='confirm'&&(!property.value||!shownObjects.value.some(o=>o.id===objectId.value)||!compatiblePoints.value.some(p=>p.id===pointId.value))){error.value='请明确选择属性、兼容的图元和测点';return}
  if(action==='revoke'&&!candidate.mapping)return
  const body=action==='confirm'?{expectedVersion:expected,candidateId:candidate.id,action,objectId:objectId.value,property:property.value,pointId:pointId.value}:{expectedVersion:expected,candidateId:candidate.id,action}
  mutating.value=true;emit('busy-change',true);error.value='';notice.value='';const controller=new AbortController();writer=controller
@@ -161,7 +161,7 @@ async function batchConfirm(){
  if(blocked.value||!editable.value)return
  const targets=checkedPending.value
  if(!targets.length){error.value='请先勾选待确认候选';return}
- if(!property.value||!compatibleObjects.value.some(o=>o.id===objectId.value)||!compatiblePoints.value.some(p=>p.id===pointId.value)){error.value='请先明确选择属性、兼容的图元和测点';return}
+ if(!property.value||!shownObjects.value.some(o=>o.id===objectId.value)||!compatiblePoints.value.some(p=>p.id===pointId.value)){error.value='请先明确选择属性、兼容的图元和测点';return}
  if(targets.length>100){error.value='单次最多批量确认 100 条';return}
  if(!Number.isSafeInteger(props.version))return
  const mapping={objectId:objectId.value,property:property.value as 'visible'|'text',pointId:pointId.value}
@@ -184,6 +184,7 @@ async function batchConfirm(){
 function toggle(event:Event){opened=(event.currentTarget as HTMLDetailsElement).open;if(opened&&!loaded.value)void load(0)}
 watch(()=>props.version,value=>{if(value!==lastAppliedVersion){lastAppliedVersion=value;loaded.value=false;invalidate();candidates.value=[];if(opened&&!props.disabled&&!uncertain.value)void load(offset.value)}})
 watch(()=>props.disabled,value=>{if(!value&&opened&&!loaded.value&&!uncertain.value&&!busy.value)void load(offset.value)})
+watch(shownObjects,items=>{if(objectId.value&&!items.some(o=>o.id===objectId.value))objectId.value=''})
 watch(property,()=>{objectId.value='';pointId.value=''})
 onBeforeUnmount(()=>{active=false;sequence++;reader?.abort();if(writer){writer.abort();emit('uncertain',props.batchId)}})
 </script>

@@ -173,7 +173,7 @@ function pageItems(): PageItem[] {
     {
       id: 'realtime', group: '监测', name: '实时数据', path: '/#/realtime',
       ready_sel: '.app-shell', title_sel: '.page-head h1', title_expect: '实时数据',
-      expect_texts: ['质量', '更新时间', '最后有效时间'], expect_buttons: ['刷新'],
+      expect_texts: ['质量', '样本接收时间', '最后有效时间'], expect_buttons: ['刷新'],
       settle_ms: 900,
     },
     {
@@ -231,7 +231,7 @@ function pageItems(): PageItem[] {
     },
   ]
   const settings: Array<[string, string, string, string[]]> = [
-    ['general', '基础设置', '刷新', ['北京时间', '常用设置']],
+    ['general', '基础设置', '刷新', ['北京时间', '系统概览', '历史保留天数']],
     ['historian', '历史数据库', '刷新状态', ['当前连接与健康状态', '历史保留策略']],
     ['limits', '采集与导入限制', '保存导入限制', ['导入上限', '当前限制', '采集限制']],
     ['status', '运行状态', '刷新状态', ['系统运行状态', '连接状态事件']],

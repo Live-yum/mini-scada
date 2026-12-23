@@ -1,0 +1,44 @@
+/* 管理端的布局和交互层继承当前外观，画布和公共运行页不引入工作台类。 */
+.app-shell {
+  --workbench-gutter: var(--ui-space-4);
+  --workbench-gap: var(--ui-space-2);
+  --workbench-selection: var(--c-primary-soft);
+}
+.app-shell .app-crumb { padding-inline: var(--workbench-gutter); gap: var(--workbench-gap); }
+.app-crumb [aria-current="page"] { font-weight: 600; color: var(--c-text); }
+.app-crumb .crumb-sep { color: var(--c-muted); }
+.app-shell .nav-secondary-item.active { font-weight: 600; }
+@media (min-width:901px) {
+  .app-shell .nav-secondary-item.active { box-shadow: inset 3px 0 var(--c-accent); }
+}
+.app-shell .nav-secondary :is(a,button):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -3px; }
+
+.app-main .workbench-header {
+  gap: var(--workbench-gap) var(--workbench-gutter);
+  align-items: center;
+}
+.workbench-header > div { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+.workbench-header .page-head-actions { gap: var(--workbench-gap); }
+.workbench-header .page-head-actions > * { max-inline-size: 100%; }
+.workbench-header .sub, .workbench-pager { font-variant-numeric: tabular-nums; }
+.app-main .workbench-pager {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: var(--workbench-gap);
+  color: var(--c-text-2);
+}
+.workbench-pager [role=status] { overflow-wrap: anywhere; }
+.workbench-pager button { flex: none; }
+.workbench-pager.pager-start { justify-content: flex-start; }
+.workbench-pager.pager-bordered {
+  padding: var(--workbench-gap) var(--workbench-gutter);
+  border-top: 1px solid var(--c-line);
+}
+.app-main .table-wrap:focus-within tbody tr:focus-within { background-color: var(--workbench-selection); }
+.app-main .table-wrap :is(button,a,input,select) { scroll-margin-block: 48px 8px; }
+@media (max-width: 560px) {
+  .app-shell { --workbench-gutter: 10px; }
+  .workbench-header .page-head-actions { margin-inline-start: 0; flex-basis: 100%; }
+  .workbench-pager [role=status] { flex-basis: 100%; }
+  .app-main :is(.workbench-pager,.workbench-header) :is(button,.link-button) { min-block-size: 40px; }
+}

@@ -5,7 +5,8 @@ import { createRuntimeStreamClient } from './runtimeStreamClient'
 import { createRuntimeSampleFrames, scheduleRuntimeSampleFrame } from './runtimeSampleFrames'
 import type { RuntimeStreamDetail, RuntimeStreamSamplesMeta } from './runtimeStreamClient'
 import { createRealtimeSampleNormalizer, markRealtimeUnavailable, type RuntimeSampleEncoding } from '../../shared/realtime/realtimeQuality'
-import { PUBLISHED_SCENE_POINT_LIMIT, SCENE_OBJECT_LIMIT } from '../../shared/scene/model/sceneLimits'
+import { scenePointIDs } from './runtimeSceneScope'
+import { PUBLISHED_SCENE_POINT_LIMIT } from '../../shared/scene/model/sceneLimits'
 import { lockPublishedObjectList } from '../../shared/scene/model/compileScene'
 import { buildSceneModel, COMPARE_RUNTIME_SAMPLES } from '../../shared/scene/model/sceneModel'
 import type { SceneModel } from '../../shared/scene/model/sceneModel'
@@ -57,32 +58,6 @@ async function timelyJSON(url:string, options:RequestInit, signal:AbortSignal){
  const started=Date.now(), result=await boundedRuntimeJSON(fetch,url,options,signal)
  if(Date.now()-started>10000)throw Error('运行画面请求超时')
  return result
-}
-// Only points named by the loaded, immutable scene are admissible. A broken or
-// partial response must never leave a previous value marked good.
-const scenePointScopes=new WeakMap<object,readonly string[]>()
-function scenePointIDs(value:unknown):readonly string[] {
- if(!value||typeof value!=='object'||Array.isArray(value))throw Error('画面格式无效')
- const prior=scenePointScopes.get(value)
- if(prior)return prior
- const objects=(value as Record<string,unknown>).objects
- if(!Array.isArray(objects)||objects.length>SCENE_OBJECT_LIMIT)throw Error('画面对象无效')
- const ids=new Set<string>()
- for(const object of objects){
-  if(!object||typeof object!=='object'||Array.isArray(object))throw Error('画面对象无效')
-  const bindings=(object as Record<string,unknown>).bindings
-  if(bindings===undefined||bindings===null)continue
-  if(!Array.isArray(bindings))throw Error('画面绑定无效')
-  for(const binding of bindings){
-   if(!binding||typeof binding!=='object'||Array.isArray(binding))throw Error('画面绑定无效')
-   const points=(binding as Record<string,unknown>).pointIds
-   if(!Array.isArray(points)||!points.length)throw Error('画面绑定测点无效')
-   for(const point of points){if(typeof point!=='string'||!/^[0-9a-f]{32}$/.test(point))throw Error('画面绑定测点无效');ids.add(point);if(ids.size>PUBLISHED_SCENE_POINT_LIMIT)throw Error('画面绑定测点过多')}
-  }
- }
- const scope=Object.freeze([...ids])
- scenePointScopes.set(value,scope)
- return scope
 }
 // Published scenes and validated sample maps are immutable snapshots. Recompute the
 // allowed points when a different scene loads, not for every stream/poll frame.

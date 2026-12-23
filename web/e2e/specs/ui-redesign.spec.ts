@@ -134,7 +134,7 @@ async function openAccEditorDirty(page: Page) {
   await page.getByRole('checkbox',{name:'自动保存草稿'}).uncheck()
   await page.locator('.editor-tools').getByRole('button',{name:'矩形',exact:true}).click()
   await page.locator('.placement-overlay').click()
-  await expect(page.locator('.toolbar .editor-state')).toHaveText('未保存 · 已发布')
+  await expect(page.locator('.toolbar .editor-state')).toHaveText('未保存 · 有已发布快照')
 }
 
 /** 发布画面（draft → publish），与两个源脚本的 seed 内联流程一致。 */

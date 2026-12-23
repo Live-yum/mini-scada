@@ -49,6 +49,18 @@ const showContextNav = computed(() => contextItems.value.length > 1 || current.v
 const contextGroups = computed(() => Array.from(new Set(contextItems.value.map(item => item.group || ''))))
 const expandedGroup = ref('')
 const contextHidden = ref(false)
+const contextNav = ref<HTMLElement | null>(null)
+// 深链或收起后重新展开时，只滚动二级导航，保持工作区位置和输入焦点。
+watch([contextNav, () => current.value.item.key, contextHidden], () => {
+  const nav = contextNav.value
+  if (!nav || contextHidden.value || nav.scrollWidth <= nav.clientWidth) return
+  const active = nav.querySelector('.nav-secondary-item.active')
+  if (!active) return
+  const bounds = nav.getBoundingClientRect()
+  const item = active.getBoundingClientRect()
+  if (item.right > bounds.right) nav.scrollLeft += item.right - bounds.right
+  else if (item.left < bounds.left) nav.scrollLeft -= bounds.left - item.left
+}, { flush: 'post' })
 watch(() => route.path, () => {
   expandedGroup.value = current.value.item.group || ''
   contextHidden.value = false
@@ -246,7 +258,7 @@ onUnmounted(() => {
         </div>
         <PrimaryNavLinks id="rail-primary-nav" :path="route.path" :active-section="current.section.key" />
       </aside>
-      <aside v-if="showContextNav" v-show="!contextHidden" id="context-nav" class="nav-secondary" aria-label="二级导航">
+      <aside v-if="showContextNav" v-show="!contextHidden" ref="contextNav" id="context-nav" class="nav-secondary" aria-label="二级导航">
         <h2 class="nav-secondary-title">{{ current.section.label }}</h2>
         <nav :aria-label="current.section.label+'二级导航'">
           <template v-for="(group, index) in contextGroups" :key="group">

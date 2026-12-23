@@ -9,6 +9,8 @@
     "build:prod": "vue-tsc --noEmit && node scripts/build-prod.mjs",
     "boundaries": "node scripts/check_frontend_boundaries.mjs",
     "test": "vitest run",
+    "verify:workbench": "npm run boundaries && npm test && npm run e2e -- --project=chromium workbench-layout.spec.ts workbench-points-workspace.spec.ts workbench-channel-create.spec.ts workbench-channel-realtime.spec.ts connection-device-read-scopes.spec.ts connections-narrow-focus.spec.ts workbench-settings.spec.ts appearance.spec.ts shell-navigation-layout.spec.ts interaction-consistency.spec.ts editor-pan-isolation.spec.ts editor-concurrent-publish.spec.ts editor-property-link.spec.ts runtime-clean.spec.ts",
+    "verify:connections": "npm run boundaries && vitest run tests/connectionsViewUI.test.mjs tests/connectionsView.test.mjs tests/connectionWorkspace.test.mjs tests/connectionStateLabels.test.mjs && npm run e2e -- --project=chromium workbench-channel-realtime.spec.ts connections-narrow-focus.spec.ts",
     "typecheck": "vue-tsc --noEmit",
     "test:watch": "vitest",
     "e2e": "playwright test -c e2e/playwright.config.ts",

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import WorkbenchHeader from '../../../components/ui/WorkbenchHeader.vue'
+import WorkbenchPager from '../../../components/ui/WorkbenchPager.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ApiError, request, type Connection, type DeviceLabel, type Page, type Point } from '../../../shared/api/client'
 import {channelQuery,channelReturnLink,workspaceID,type ChannelReturn} from '../../connections/connectionWorkspace'
@@ -305,28 +307,26 @@ onUnmounted(() => { if(typeof window!=='undefined')window.removeEventListener('b
 
 <template>
   <div class="page">
-    <div class="page-head">
-      <div>
-        <h1 ref="title" tabindex="-1">测点管理</h1>
-        <p class="sub">范围：{{ filterConnection ? connName(filterConnection) : '全部连接' }}<template v-if="filterDevice"> · {{ filterDevice === UNSET_DEVICE ? '未设置设备' : filterDevice }}</template></p>
-        <router-link v-if="channelContext?.id" class="text-button" :to="returnToChannel">返回通道点位</router-link>
-      </div>
-      <div class="page-head-actions">
+    <WorkbenchHeader>
+      <h1 ref="title" tabindex="-1">测点管理</h1>
+      <p class="sub">范围：{{ filterConnection ? connName(filterConnection) : '全部连接' }}<template v-if="filterDevice"> · {{ filterDevice === UNSET_DEVICE ? '未设置设备' : filterDevice }}</template></p>
+      <router-link v-if="channelContext?.id" class="text-button" :to="returnToChannel">返回通道点位</router-link>
+      <template #actions>
         <router-link class="outline link-button" :to="importLink">点表导入</router-link>
         <a class="outline link-button" href="/api/v1/points/export.xlsx">导出</a>
         <button class="primary" :disabled="busy" @click="openCreate">新增测点</button>
-      </div>
-    </div>
+      </template>
+    </WorkbenchHeader>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
     <div v-if="applyWarning" class="alert warning" role="alert">{{ applyWarning }}<button type="button" class="text-button" @click="applyWarning=''">关闭提示</button></div>
     <p v-if="actionNotice" class="sub" role="status">{{ actionNotice }}</p>
     <section class="panel flush point-list" aria-label="测点查询与结果">
       <div class="filters point-controls">
-        <form style="display: contents" @submit.prevent="applySearch">
+        <form class="point-search" @submit.prevent="applySearch">
           <input v-model="searchInput" class="search" maxlength="120" :disabled="busy || searchBusy" aria-label="搜索测点代码、名称或别名" placeholder="搜索代码、名称或别名">
           <button type="submit" class="outline" :disabled="busy || searchBusy">搜索</button>
         </form>
-        <select v-model="filterConnection" :disabled="busy" aria-label="按连接筛选">
+        <select class="point-connection" v-model="filterConnection" :disabled="busy" aria-label="按连接筛选">
           <option value="">全部连接</option>
           <option v-for="c in connections" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
@@ -349,19 +349,21 @@ onUnmounted(() => { if(typeof window!=='undefined')window.removeEventListener('b
       </div>
       <div class="toolbar point-controls" role="group" aria-label="本页测点批量维护">
         <label style="display: flex; align-items: center; gap: 6px"><input type="checkbox" :checked="allOnPageSelected" :disabled="loading || failed || busy || !points.length" @change="toggleAll"> 本页全选</label>
-        <span class="sub">已选 {{ selected.length }} 个（当前页；提交前会显示名单）</span>
+        <span class="sub" aria-live="polite">已选 {{ selected.length }} 个（当前页；提交前会显示名单）</span>
         <span v-if="selectionHint" class="sub" role="status">{{ selectionHint }}</span>
-        <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ enabled: true })">批量启用</button>
-        <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ enabled: false })">批量停用</button>
-        <label style="display: flex; align-items: center; gap: 5px">历史策略
-          <select v-model="batchHistoryMode"><option v-for="(label, key) in historyLabels" :key="key" :value="key">{{ label }}</option></select>
-        </label>
-        <label style="display: flex; align-items: center; gap: 5px">间隔（毫秒）<input v-model.number="batchHistoryMS" type="number" min="100" max="86400000" style="width: 110px"></label>
-        <button class="outline" :disabled="busy || loading || failed || !selected.length || !Number.isInteger(batchHistoryMS) || batchHistoryMS < 100 || batchHistoryMS > 86400000" @click="batchPoints({ historyMode: batchHistoryMode, historyMs: batchHistoryMS })">应用历史设置</button>
-        <label style="display: flex; align-items: center; gap: 5px">设备标签
-          <input v-model="batchDeviceLabel" maxlength="120" style="width: 150px" aria-label="批量设备标签" placeholder="留空=清除标签">
-        </label>
-        <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ deviceLabel: batchDeviceLabel.trim() })">设置设备标签</button>
+        <div class="batch-actions" :class="{ 'no-selection': !selected.length }">
+          <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ enabled: true })">批量启用</button>
+          <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ enabled: false })">批量停用</button>
+          <label style="display: flex; align-items: center; gap: 5px">历史策略
+            <select v-model="batchHistoryMode"><option v-for="(label, key) in historyLabels" :key="key" :value="key">{{ label }}</option></select>
+          </label>
+          <label style="display: flex; align-items: center; gap: 5px">间隔（毫秒）<input v-model.number="batchHistoryMS" type="number" min="100" max="86400000" style="width: 110px"></label>
+          <button class="outline" :disabled="busy || loading || failed || !selected.length || !Number.isInteger(batchHistoryMS) || batchHistoryMS < 100 || batchHistoryMS > 86400000" @click="batchPoints({ historyMode: batchHistoryMode, historyMs: batchHistoryMS })">应用历史设置</button>
+          <label style="display: flex; align-items: center; gap: 5px">设备标签
+            <input v-model="batchDeviceLabel" maxlength="120" style="width: 150px" aria-label="批量设备标签" placeholder="留空=清除标签">
+          </label>
+          <button class="outline" :disabled="busy || loading || failed || !selected.length" @click="batchPoints({ deviceLabel: batchDeviceLabel.trim() })">设置设备标签</button>
+        </div>
       </div>
       <div class="table-wrap points-table" role="region" aria-label="测点列表滚动区" tabindex="0">
         <table aria-label="测点列表">
@@ -388,11 +390,10 @@ onUnmounted(() => { if(typeof window!=='undefined')window.removeEventListener('b
           </tbody>
         </table>
       </div>
-      <div class="pager point-pager" role="group" aria-label="测点列表分页">
+      <WorkbenchPager class="point-pager" label="测点列表分页" :disabled="busy || loading || failed"
+        :has-prev="page > 1" :has-next="page < totalPages" @change="changePage">
         <span ref="pagerStatus" role="status" tabindex="-1">{{ failed ? `第 ${page} 页读取失败` : !verifiedList ? `正在核对第 ${page} 页…` : `第 ${page} / ${totalPages} 页 · 共 ${total} 条` }}</span>
-        <button class="outline" :disabled="busy || loading || failed || page <= 1" @click="changePage(-1)">上一页</button>
-        <button class="outline" :disabled="busy || loading || failed || page >= totalPages" @click="changePage(1)">下一页</button>
-      </div>
+      </WorkbenchPager>
     </section>
 
     <SimulatedPoints v-if="simOpen&&selectedConnection" :connection-id="selectedConnection.id" :connection-name="selectedConnection.name" :enabled="selectedConnection.enabled" @close="simOpen=false" @created="simulatedCreated"/>
@@ -468,6 +469,7 @@ onUnmounted(() => { if(typeof window!=='undefined')window.removeEventListener('b
 .point-list { flex:1; min-height:0; min-inline-size:0; display:flex; flex-direction:column; }
 .point-controls { border:0; border-bottom:1px solid var(--c-line); border-radius:0; flex-wrap:wrap; }
 .point-controls > * { max-inline-size:100%; min-inline-size:0; overflow-wrap:anywhere; }
+.point-search,.batch-actions { display:contents; }
 .points-table { border:0; border-radius:0; flex:1; min-height:0; min-inline-size:0; }
 .point-pager { padding:8px 12px; border-top:1px solid var(--c-line); flex-wrap:wrap; }
 .point-edit-popup { min-inline-size:0; width:100%; overflow:auto; }
@@ -477,6 +479,13 @@ onUnmounted(() => { if(typeof window!=='undefined')window.removeEventListener('b
 .create-fields { border:0; margin:0; padding:0; min-width:0; }
 .create-fields > label { min-width:0; }
 @media(max-width:560px){
+ .batch-actions.no-selection { display:none; }
+ .point-search { display:flex; gap:var(--ui-space-2); flex-basis:100%; }
+ .point-search .search { min-inline-size:0; flex:1; }
+ .point-controls > select { flex:1 1 40%; width:0; }
+ .point-controls > .point-connection { flex-basis:100%; }
+ .point-controls :is(input:not([type=checkbox]),button,select) { min-height:36px; }
+ .points-table table { min-inline-size:720px; }
  .create-fields { grid-template-columns:minmax(0,1fr); }
  .create-fields .span-2 { grid-column:1/-1; }
 }

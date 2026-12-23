@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkbenchHeader from '../../../components/ui/WorkbenchHeader.vue'
 import { computed } from 'vue'
 import SystemSettings from './SystemSettings.vue'
 import { SETTINGS_SECTIONS, type SettingsSection } from '../systemSettingsState'
@@ -37,11 +38,9 @@ const current = computed(() => meta[section.value])
 
 <template>
   <div class="page settings-page" :class="[{ 'page-fixed': section === 'logs' }, 'settings-' + section]">
-    <div class="page-head">
-      <div>
-        <h1>{{ current.title }}</h1>
-      </div>
-    </div>
+    <WorkbenchHeader>
+      <h1>{{ current.title }}</h1>
+    </WorkbenchHeader>
     <SystemSettings :section="section" />
   </div>
 </template>

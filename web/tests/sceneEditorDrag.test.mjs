@@ -16,7 +16,7 @@ import {createRenderer, nextTick} from 'vue'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const virtual = {
   'leafer-ui': `
-    export class Leafer { constructor(){this.shapes=[];globalThis.__editorTestDraw=this} add(s){this.shapes.push(s)} remove(s){const i=this.shapes.indexOf(s);if(i>=0)this.shapes.splice(i,1)} destroy(){} }
+    export const Run = undefined; export class Leafer { constructor(){this.shapes=[];globalThis.__editorTestDraw=this} add(s){this.shapes.push(s)} remove(s){const i=this.shapes.indexOf(s);if(i>=0)this.shapes.splice(i,1)} destroy(){} }
     class Shape { constructor(p){Object.assign(this,p);this.handlers={}} on(k,f){this.handlers[k]=f} }
     export class Rect extends Shape {} export class Ellipse extends Shape {} export class Text extends Shape {} export class Image extends Shape {} export class Line extends Shape {} export class Group extends Shape { children=[];add(child){this.children.push(child)} }
     export const PointerEvent={DOWN:'down'}, DragEvent={DRAG:'drag',END:'end'}

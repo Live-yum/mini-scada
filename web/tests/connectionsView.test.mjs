@@ -1,11 +1,31 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { useConnectionOptions } from '../src/features/connections/composables/useConnectionOptions'
 import {
   CONNECTIONS_PAGE_SIZE, POINTS_PAGE_SIZE,
   routeParam, parseRoutePage, validateSearchTerm,
   connectionsQuery, connectionPointsQuery, pageInfo,
   createRequestGate, isAbortError, ownedSamples, markSamplesStale, samePointIds,
 } from '../src/features/connections/connectionsView'
+
+test('protocol switches discard protocol fields, while closing also resets identity', () => {
+  const form = useConnectionOptions()
+  form.connection.name = '循环水'
+  form.connection.protocol = 'http'
+  form.httpOptions.url = 'https://example.invalid'
+  form.httpHeaders.value = '[{"name":"X-Project","value":"unit"}]'
+  assert.equal(form.connectionOptions().headers.length, 1)
+  form.connection.protocol = 'simulator'
+  assert.deepEqual(form.connectionOptions(), {})
+  form.connection.protocol = 'http'
+  assert.equal(form.connection.name, '循环水')
+  assert.equal(form.httpOptions.url, 'https://')
+  assert.deepEqual(form.connectionOptions().headers, [])
+  form.resetCreate()
+  assert.equal(form.connection.name, '')
+  assert.equal(form.connection.protocol, '')
+  assert.throws(() => form.connectionOptions(), /请选择协议/)
+})
 
 test('connections/points requests carry server search and pagination parameters', () => {
   assert.equal(connectionsQuery(), `/connections?page=1&pageSize=${CONNECTIONS_PAGE_SIZE}`)

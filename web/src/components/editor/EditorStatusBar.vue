@@ -12,6 +12,7 @@ defineProps<{
   statusMessage: string
   objectCount: number
   bindingCount: number
+  actionCount: number
   unboundCount: number
   warningCount: number
 }>()
@@ -27,6 +28,7 @@ const emit = defineEmits<{ 'open-diagnostics': [] }>()
     <span class="status-sep" aria-hidden="true"></span>
     <span class="status-item" title="画面图元总数">图元 {{objectCount}}</span>
     <span class="status-item" title="已绑定测点的图元数">绑定 {{bindingCount}}</span>
+    <span v-if="actionCount" class="status-item" title="配置了交互动作的图元数">动作 {{actionCount}}</span>
     <span class="status-item" title="未绑定测点的可绑定图元数">未绑定 {{unboundCount}}</span>
     <button type="button" class="status-item status-warn-button" title="展开诊断抽屉（占位图元与导入诊断）" @click="emit('open-diagnostics')">警告 {{warningCount}}</button>
     <span class="status-sep" aria-hidden="true"></span>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import WorkbenchPager from '../../../components/ui/WorkbenchPager.vue'
 import {connectionStateLabel,connectionReasonLabel} from '../../../shared/presentation/connectionStateLabels'
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Close, Plus, RefreshRight, Search } from '@element-plus/icons-vue'
 import { ElEmpty } from 'element-plus/es/components/empty/index'
 import 'element-plus/es/components/empty/style/css'
-import { request, type Connection, type Page, type Point, type Sample } from '../../../shared/api/client'
+import { request, type Connection, type Page, type Point } from '../../../shared/api/client'
 import RecordEditor from '../../points/components/RecordEditor.vue'
 import ConnectionTemplateImport from '../ConnectionTemplateImport.vue'
 import { formatInZone } from '../../../shared/time/time'
@@ -16,9 +17,11 @@ import AppModal from '../../../components/ui/AppModal.vue'
 import {
   CONNECTIONS_PAGE_SIZE, POINTS_PAGE_SIZE, DEFAULT_POLL_INTERVAL_MS, DEFAULT_VALUE_TIMEOUT_MS,
   connectionsQuery, connectionPointsQuery, validateSearchTerm, parseRoutePage, pageInfo,
-  createRequestGate, isAbortError, ownedSamples, markSamplesStale, samePointIds, routeParam,
+  createRequestGate, isAbortError, routeParam,
 } from '../connectionsView'
 
+import { useConnectionOptions } from '../composables/useConnectionOptions'
+import { useConnectionSamples } from '../composables/useConnectionSamples'
 import {channelQuery,channelTab,channelReturnLink,readChannelGroups,writeChannelGroups,type ChannelReturn,type ChannelTab} from '../connectionWorkspace'
 
 const props = defineProps<{ id?: string; pollIntervalMs?: number; valueTimeoutMs?: number; statusIntervalMs?: number }>()
@@ -88,16 +91,12 @@ const knownPointPage = computed(() => !pointsLoading.value && !pointsFailed.valu
 const visiblePoints = computed(() => knownPointPage.value ? detailPoints.value : [])
 const detailLoading = computed(() => statusLoading.value || pointsLoading.value)
 const pointsInfo = computed(() => pageInfo(pointsTotal.value, pointsPage.value, pointsPageSize))
-const detailSamples = ref<Record<string, Sample & { connectionState?: string }>>({})
-const samplesLoaded = ref(false)
-const hasAnySample = computed(() => Object.keys(detailSamples.value).length > 0)
-const live = reactive({ state: 'idle' as 'idle' | 'loading' | 'ok' | 'failed', lastSuccessMs: 0, lastAttemptMs: 0, failures: 0, error: '' })
-const valuesInFlight = ref(false)
-const inactiveStates = new Set(['disabled', 'disconnected', 'connecting', 'reconnecting', 'error'])
-const channelOffline = computed(() => {
-  const connection = selected.value
-  return !!connection && (!connection.enabled || inactiveStates.has(connection.state || ''))
-})
+const pollIntervalMs = computed(() => Number(props.pollIntervalMs) > 0 ? Number(props.pollIntervalMs) : DEFAULT_POLL_INTERVAL_MS)
+const valueTimeoutMs = computed(() => Number(props.valueTimeoutMs) > 0 ? Number(props.valueTimeoutMs) : DEFAULT_VALUE_TIMEOUT_MS)
+const {
+  detailSamples, displayQuality, hasAnySample, live, valuesInFlight, channelOffline,
+  resetSamples, loadValues, startPolling, stopPolling,
+} = useConnectionSamples({ status, selectedId, selected, tab, detailPoints, pollIntervalMs, valueTimeoutMs })
 const logs = ref<Array<{ id: string; timeMs: number; state: string; reason: string }>>([])
 const logsNext = ref<string | null>(null)
 const logsLoading = ref(false)
@@ -144,7 +143,6 @@ const removingId = ref('')
 
 const statusGate = createRequestGate()
 const pointsGate = createRequestGate()
-const valuesGate = createRequestGate()
 const logsGate = createRequestGate()
 
 const quality: Record<string, string> = { good: '正常', bad: '无效', uncertain: '不确定', stale: '过期', unknown: '未知' }
@@ -156,9 +154,6 @@ function stateTag(c: Conn) { return !c.enabled ? 'tag' : c.state === 'connected'
 // 接收/最后有效/状态变化时间均为 UTC 瞬间；按系统配置时区显示。
 function formatTime(stamp?: number | string) { return stamp ? formatInZone(stamp, configuredTimeZone.value) : '—' }
 function msg(e: unknown) { error.value = e instanceof Error ? e.message : '请求失败' }
-
-const pollIntervalMs = computed(() => Number(props.pollIntervalMs) > 0 ? Number(props.pollIntervalMs) : DEFAULT_POLL_INTERVAL_MS)
-const valueTimeoutMs = computed(() => Number(props.valueTimeoutMs) > 0 ? Number(props.valueTimeoutMs) : DEFAULT_VALUE_TIMEOUT_MS)
 
 function routeQueryValue(key: string) { return routeParam((route.query as Record<string, unknown>)[key]) }
 
@@ -227,21 +222,11 @@ function changeTreePage(delta: number) {
 }
 
 // ---- 选中连接：路由变化时先清空旧详情，再按选中 ID 加载 ----
-function resetSamples() {
-  detailSamples.value = {}
-  samplesLoaded.value = false
-  live.state = 'idle'
-  live.lastSuccessMs = 0
-  live.lastAttemptMs = 0
-  live.failures = 0
-  live.error = ''
-}
 function clearDetail() {
   stopPolling()
   stopStatusPolling()
   statusGate.cancel()
   pointsGate.cancel()
-  valuesGate.cancel()
   logsGate.cancel()
   status.value = null
   detached.value = null
@@ -379,55 +364,6 @@ function applyPointsSearch() {
   void loadPoints()
 }
 
-// ---- 实时值：失败/超时立即降级为过期，恢复后重新拉取并校验归属 ----
-async function loadValues() {
-  if (tab.value !== 'realtime' || valuesInFlight.value) return
-  const id = selectedId.value
-  const ids = detailPoints.value.map(p => p.id)
-  if (!id || !ids.length) return
-  valuesInFlight.value = true
-  const ticket = valuesGate.begin()
-  live.lastAttemptMs = Date.now()
-  if (!samplesLoaded.value) live.state = 'loading'
-  const controller = new AbortController()
-  let timedOut = false
-  const relay = () => controller.abort()
-  ticket.signal.addEventListener('abort', relay, { once: true })
-  const timer = setTimeout(() => { timedOut = true; controller.abort() }, valueTimeoutMs.value)
-  try {
-    const result = await request<{ items: Array<Sample & { connectionState?: string }> }>('/values/latest', 'POST', { pointIds: ids }, controller.signal)
-    if (!ticket.current() || selectedId.value !== id) return
-    if (!samePointIds(ids, detailPoints.value.map(p => p.id))) return
-    const { samples } = ownedSamples(result.items, ids)
-    // An unavailable point can return an unknown/null placeholder instead of
-    // an old value. Keep an already seen reading, but never label it current.
-    const retained: typeof detailSamples.value = {}
-    for (const pointId of ids) {
-      const next = samples[pointId]
-      const previous = detailSamples.value[pointId]
-      if (previous?.value != null && (!next || (next.value == null && (channelOffline.value || next.quality === 'unknown' || inactiveStates.has(next.connectionState || ''))))) {
-        retained[pointId] = previous
-      }
-    }
-    detailSamples.value = { ...samples, ...markSamplesStale(retained) }
-    samplesLoaded.value = true
-    live.state = 'ok'
-    live.lastSuccessMs = Date.now()
-    live.failures = 0
-    live.error = ''
-  } catch (e) {
-    if (!ticket.current() || selectedId.value !== id) return
-    if (isAbortError(e) && !timedOut) return
-    live.state = 'failed'
-    live.failures += 1
-    live.error = timedOut ? '请求超时' : (e instanceof Error ? e.message : '请求失败')
-    detailSamples.value = markSamplesStale(detailSamples.value)
-  } finally {
-    if (ticket.current()) valuesInFlight.value = false
-    clearTimeout(timer)
-    ticket.signal.removeEventListener('abort', relay)
-  }
-}
 const liveStatusText = computed(() => {
   const seconds = Math.max(1, Math.round(pollIntervalMs.value / 1000))
   if (live.state === 'failed') {
@@ -439,19 +375,6 @@ const liveStatusText = computed(() => {
 function refreshLive() {
   if (!statusLoading.value) void loadStatus()
   void loadValues()
-}
-let poll: ReturnType<typeof setInterval> | undefined
-function startPolling() {
-  stopPolling()
-  if (tab.value !== 'realtime' || !selectedId.value || !detailPoints.value.length) return
-  void loadValues()
-  poll = setInterval(() => { if (tab.value === 'realtime') void loadValues() }, pollIntervalMs.value)
-}
-function stopPolling() {
-  if (poll !== undefined) clearInterval(poll)
-  poll = undefined
-  valuesGate.cancel()
-  valuesInFlight.value = false
 }
 let statusPoll: ReturnType<typeof setInterval> | undefined
 function stopStatusPolling() {
@@ -528,14 +451,6 @@ function sampleValueText(point: Point) {
   const sample = sampleOf(point.id)
   if (!sample || sample.value == null || sample.value === '') return '—'
   return String(sample.value) + ' ' + point.unit
-}
-function displayQuality(pointId: string) {
-  const sample = sampleOf(pointId)
-  if (!sample) return 'unknown'
-  const connectedAt = status.value?.lastTransition
-  const receivedAt = sample.receivedTime ? Date.parse(sample.receivedTime) : NaN
-  const beforeConnection = connectedAt?.state === 'connected' && Number.isFinite(receivedAt) && receivedAt < connectedAt.timeMs
-  return sample.value != null && (channelOffline.value || beforeConnection || inactiveStates.has(sample.connectionState || '')) ? 'stale' : sample.quality
 }
 function sampleQualityText(pointId: string) { return quality[displayQuality(pointId) || 'unknown'] || '未知' }
 function sampleQualityTag(pointId: string) {
@@ -616,73 +531,8 @@ async function remove(c: Conn) {
 }
 
 // ---- 新建连接弹窗 ----
-const defaultNetwork = () => ({ host: '127.0.0.1', port: 502, timeoutMs: 3000, endpoint: 'opc.tcp://127.0.0.1:4840', allowInsecure: false, sampleMode: 'poll' })
-const defaultRTU = () => ({ serialPort: '', baudRate: 9600, dataBits: 8, parity: 'none', stopBits: 1, timeoutMs: 1000, frameDelayMs: 0 })
-const defaultHTTP = () => ({ url: 'https://', method: 'GET', body: '', timeoutMs: 3000, allowInsecure: false, caPem: '' })
-const defaultMQTT = () => ({ broker: 'tcp://127.0.0.1:1883', timeoutMs: 3000, qos: 0, maxPoints: 1000, maxMessagesPerSecond: 1000, allowInsecure: false, caPem: '', clientId: '', keepaliveSec: 60, cleanSession: true })
-const defaultOPCUASecurity = () => ({ mode: 'none', auth:'none', policy:'Basic256Sha256', username:'',password:'',clientKey:'',plain:false, fingerprint: '', clientCertPem: '', serverCrlPem: '', serverCaCertPem: '' })
-const connection = reactive({ name: '', groupName: '', description: '', protocol: '', options: defaultNetwork() })
-const rtuOptions = reactive(defaultRTU())
-const httpOptions = reactive(defaultHTTP())
-const httpHeaders = ref('')
-const httpCidrs = ref('127.0.0.1/32')
-const mqttOptions = reactive(defaultMQTT())
-const opcuaSecurity = reactive(defaultOPCUASecurity())
-watch(()=>opcuaSecurity.auth,(auth)=>{
-  if(auth!=='username'){opcuaSecurity.username='';opcuaSecurity.password=''}
-  if(auth!=='none' && opcuaSecurity.mode==='none')opcuaSecurity.mode='signAndEncrypt'
-  opcuaSecurity.plain=false
-})
-watch(()=>opcuaSecurity.mode,(mode)=>{
-  opcuaSecurity.plain=false
-  connection.options.allowInsecure=false
-  if(mode==='none')opcuaSecurity.clientKey=''
-})
 const connectionForm = ref<HTMLFormElement|null>(null)
-function clearProtocolOptions() {
-  Object.assign(connection.options, defaultNetwork())
-  Object.assign(rtuOptions, defaultRTU())
-  Object.assign(httpOptions, defaultHTTP())
-  Object.assign(mqttOptions, defaultMQTT())
-  Object.assign(opcuaSecurity, defaultOPCUASecurity())
-  httpHeaders.value = ''; httpCidrs.value = '127.0.0.1/32'
-}
-watch(() => connection.protocol, clearProtocolOptions, { flush: 'sync' })
-// 与后端保密的头名分类保持一致（大小写不敏感）；敏感头的值只写不读，
-// 由主密钥加密保存在连接 secret 列，创建/修改时仅 HTTPS 允许。
-const sensitiveHeaderNames = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'api-key', 'apikey', 'x-auth-token', 'x-access-token'])
-const sensitiveHeaderFragments = ['token', 'secret', 'password', 'passwd', 'apikey', 'api-key', 'access-key', 'accesskey', 'private-key', 'privatekey', 'credential', 'auth']
-function isSensitiveHeaderName(name: string) {
-  const lower = String(name || '').trim().toLowerCase()
-  if (!lower) return false
-  if (sensitiveHeaderNames.has(lower)) return true
-  return sensitiveHeaderFragments.some(fragment => lower.includes(fragment))
-}
-function parsedHTTPHeaders(): Array<{ name: string; value: string; secret?: boolean }> {
-  const value = httpHeaders.value.trim()
-  if (!value) return []
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (!Array.isArray(parsed) || parsed.some(x => !x || typeof x !== 'object')) throw new Error('bad')
-    return parsed.map(raw => {
-      const item = raw as { name?: unknown; value?: unknown; secret?: unknown }
-      const name = String(item.name ?? '').trim()
-      if (!name) throw new Error('bad')
-      return { name, value: item.value === undefined ? '' : String(item.value), secret: item.secret === true }
-    })
-  } catch { throw new Error('自定义请求头必须是 JSON 数组，例如 [{"name":"X-ProjectID","value":"iotopo"}]；凭据类头（X-API-KEY、token、secret 等）会加密保存且值不会回显') }
-}
-function validateHTTPHeaders(headers: Array<{ name: string; value?: string; secret?: boolean }>, url: string) {
-  const sensitive = headers.filter(h => h.secret || isSensitiveHeaderName(h.name))
-  if (sensitive.length && !url.trim().toLowerCase().startsWith('https://')) {
-    throw new Error('敏感请求头（' + sensitive.map(h => h.name).join('、') + '）仅允许 HTTPS 连接；请改用 https:// 地址')
-  }
-  return headers
-}
-function resetCreate(groupName = '') {
-  connection.name = ''; connection.groupName = groupName; connection.description = ''; connection.protocol = ''
-  clearProtocolOptions()
-}
+const { connection, rtuOptions, httpOptions, httpHeaders, httpCidrs, mqttOptions, opcuaSecurity, resetCreate, connectionOptions } = useConnectionOptions()
 function openCreate() {
   if (busy.value) return
   resetCreate(selected.value?.groupName ?? '')
@@ -694,47 +544,6 @@ function closeCreate() {
   createOpen.value = false
   resetCreate()
   error.value = ''
-}
-function connectionOptions() {
-  switch (connection.protocol) {
-    case 'simulator': return {}
-    case 'modbus_tcp': {
-      const {host, port, timeoutMs} = connection.options
-      return {host, port, timeoutMs}
-    }
-    case 'modbus_rtu': return {...rtuOptions}
-    case 'mqtt': {
-      const {allowInsecure, caPem, ...visible} = mqttOptions
-      return {
-        ...visible, clientId: visible.clientId.trim(),
-        keepaliveSec: Math.max(1, Math.min(3600, Number(visible.keepaliveSec) || 60)),
-        ...(visible.broker.startsWith('tcp://') ? {allowInsecure} : {}),
-        ...(visible.broker.startsWith('ssl://') && caPem ? {caPem} : {}),
-      }
-    }
-    case 'http': {
-      const {allowInsecure, caPem, body, ...visible} = httpOptions
-      const secure = visible.url.trim().toLowerCase().startsWith('https://')
-      return {
-        ...visible, headers: validateHTTPHeaders(parsedHTTPHeaders(), visible.url),
-        allowedCidrs: httpCidrs.value.split(',').map(x => x.trim()).filter(Boolean),
-        ...(visible.method === 'POST' ? {body} : {}),
-        ...(secure && caPem ? {caPem} : {}),
-        ...(!secure ? {allowInsecure} : {}),
-      }
-    }
-    case 'opcua': {
-      const {endpoint, timeoutMs, sampleMode, allowInsecure} = connection.options
-      const o=opcuaSecurity
-      const visible = {endpoint,timeoutMs,sampleMode,...(o.auth!=='none'?{authMode:o.auth}:{}),
-        ...(o.auth==='username'&&o.mode!=='signAndEncrypt'?{allowUnencryptedPassword:o.plain}:{})}
-      if(o.mode==='none')return {...visible,allowInsecure:o.auth==='username'?o.plain:allowInsecure}
-      return {...visible,allowInsecure:false,securityMode:o.mode,securityPolicy:o.policy,
-        serverCertFingerprint:o.fingerprint.trim().toLowerCase(),clientCertPem:o.clientCertPem,
-        serverCrlPem:o.serverCrlPem,serverCaCertPem:o.serverCaCertPem}
-    }
-    default: throw new Error('请选择协议')
-  }
 }
 async function createConnection() {
   if (busy.value || !connection.protocol || !connection.name || connectionForm.value?.reportValidity?.() === false) return
@@ -810,7 +619,6 @@ onMounted(async () => {
   if (initialId && selectedId.value === initialId) openSelection()
 })
 onUnmounted(() => {
-  stopPolling()
   stopStatusPolling()
   if (treeSearchTimer) clearTimeout(treeSearchTimer)
   treeGate.cancel()
@@ -859,11 +667,10 @@ onUnmounted(() => {
             </button>
           </details>
         </div>
-        <div v-if="!loading && !connectionsError && (treeInfo.pageCount > 1 || treePage > 1)" class="pager">
-          <span>第 {{ treeInfo.page }} / {{ treeInfo.pageCount }} 页 · 共 {{ connectionsTotal }} 个</span>
-          <button class="outline" :disabled="loading || !treeInfo.hasPrev" @click="changeTreePage(-1)">上一页</button>
-          <button class="outline" :disabled="loading || !treeInfo.hasNext" @click="changeTreePage(1)">下一页</button>
-        </div>
+        <WorkbenchPager v-if="!loading && !connectionsError && (treeInfo.pageCount > 1 || treePage > 1)" label="通道列表分页" :disabled="loading"
+          :has-prev="treeInfo.hasPrev" :has-next="treeInfo.hasNext" @change="changeTreePage">
+          <span role="status">第 {{ treeInfo.page }} / {{ treeInfo.pageCount }} 页 · 共 {{ connectionsTotal }} 个</span>
+        </WorkbenchPager>
       </aside>
       <button type="button" class="iot-fold" :aria-expanded="treeOpen" aria-controls="channel-tree" :aria-label="treeOpen ? '收起通道列表' : '展开通道列表'" @click="treeOpen = !treeOpen"></button>
       <div class="pane-main">
@@ -902,7 +709,7 @@ onUnmounted(() => {
                 {{ statusError }}<template v-if="status">；状态栏仍显示上次成功读取的状态。</template>
                 <button type="button" class="text-button" :disabled="statusLoading" @click="loadStatus">重试连接状态</button>
               </div>
-              <div v-if="pointsError && (tab === 'points' || tab === 'realtime')" class="alert error" role="alert">
+              <div v-if="pointsError && (tab === 'points' || tab === 'realtime' || (tab === 'basic' && pointsFailed))" class="alert error" role="alert">
                 {{ pointsError }}<button v-if="pointsFailed" type="button" class="text-button" :disabled="pointsLoading" @click="loadPoints">重试读取点位</button>
               </div>
               <template v-if="tab === 'basic'">
@@ -933,11 +740,10 @@ onUnmounted(() => {
                     </tbody>
                   </table>
                 </div>
-                <div class="pager" style="justify-content: flex-start">
-                  <span v-if="knownPointPage">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
-                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页点位</button>
-                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页点位</button>
-                </div>
+                <WorkbenchPager class="pager-start" label="通道点位分页" suffix="点位" :disabled="!knownPointPage"
+                  :has-prev="pointsInfo.hasPrev" :has-next="pointsInfo.hasNext" @change="changePointsPage">
+                  <span role="status" v-if="knownPointPage">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
+                </WorkbenchPager>
               </template>
               <template v-else-if="tab === 'realtime'">
                 <div class="toolbar" style="margin-bottom: 10px">
@@ -970,11 +776,10 @@ onUnmounted(() => {
                 </div>
                 <div v-if="live.state === 'failed'" class="alert warning" role="status">{{ liveStatusText }}</div>
                 <p v-else-if="liveStatusText" class="sub">{{ liveStatusText }}</p>
-                <div class="pager" style="justify-content: flex-start">
-                  <span v-if="knownPointPage">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
-                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页点位</button>
-                  <button class="outline" :disabled="!knownPointPage || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页点位</button>
-                </div>
+                <WorkbenchPager class="pager-start" label="通道点位分页" suffix="点位" :disabled="!knownPointPage"
+                  :has-prev="pointsInfo.hasPrev" :has-next="pointsInfo.hasNext" @change="changePointsPage">
+                  <span role="status" v-if="knownPointPage">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个点位</span>
+                </WorkbenchPager>
               </template>
               <template v-else-if="eventTab(tab)">
                 <dl v-if="tab === 'status'" class="kv">

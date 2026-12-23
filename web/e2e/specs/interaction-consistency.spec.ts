@@ -150,6 +150,7 @@ test('十种外观组合覆盖真实分页、停靠文档标签与键盘焦点',
  await hash(page,'/screens/'+a.id+'/edit')
  const resources=page.getByRole('complementary',{name:'资源面板'})
  await resources.getByRole('tab',{name:'图纸',exact:true}).click()
+ await resources.getByPlaceholder('搜索画面名称').fill(b.name)
  await resources.getByRole('button',{name:'打开画面：'+b.name,exact:true}).click()
  const docs=page.getByRole('tablist',{name:'已打开画面'})
  await expect(docs.getByRole('tab',{name:b.name,exact:true})).toHaveAttribute('aria-selected','true')

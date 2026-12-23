@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkbenchHeader from '../../../components/ui/WorkbenchHeader.vue'
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import {onBeforeRouteLeave,onBeforeRouteUpdate,useRoute} from 'vue-router'
 import PointImport from '../components/PointImport.vue'
@@ -21,16 +22,14 @@ const returnTo=computed(()=>context.value?.id?channelReturnLink(context.value):{
 
 <template>
   <div class="page">
-    <div class="page-head">
-      <div>
-        <h1>点表导入</h1>
-        <p class="sub">预检不创建测点。只有确认提交才会写入配置，不向设备写数据。</p>
-      </div>
-      <div class="page-head-actions">
+    <WorkbenchHeader>
+      <h1>点表导入</h1>
+      <p class="sub">预检不创建测点。只有确认提交才会写入配置，不向设备写数据。</p>
+      <template #actions>
         <span v-if="committing" class="sub">提交完成后可返回</span>
         <router-link v-else class="outline link-button" :to="returnTo">{{ context?.id?'返回通道点位':'返回测点管理' }}</router-link>
-      </div>
-    </div>
+      </template>
+    </WorkbenchHeader>
     <PointImport @committing="committing=$event" />
     <details class="panel">
       <summary>查看格式与安全限制</summary>

@@ -430,6 +430,37 @@ test('selected realtime tab maintains one current-page value poll and supports a
  }finally{view.close();vi.useRealTimers()}
 })
 
+test('unmount aborts the current sample request and stops future polls', async () => {
+ const p1=point('p-1','CODE-1',A)
+ let calls=0, pending, finish
+ globalThis.__connectionsRequest=(path,method,body,signal)=>{
+  if(path.startsWith('/connections?'))return Promise.resolve(page([conn(A,'连接A')]))
+  if(path==='/connections/'+A+'/status')return Promise.resolve({id:A,state:'connected'})
+  if(path.startsWith('/points?'))return Promise.resolve(page([p1]))
+  if(path==='/values/latest'){
+   calls++
+   pending=signal
+   return new Promise(resolve=>{finish=resolve})
+  }
+  throw Error('unexpected '+path)
+ }
+ vi.useFakeTimers()
+ try{
+  const view=mountView({id:A,props:{pollIntervalMs:1000}})
+  try{
+   await settle()
+   click(button(view.host,'实时数据'));await settle()
+   assert.equal(calls,1)
+   assert.equal(pending.aborted,false)
+  }finally{view.close()}
+  assert.equal(pending.aborted,true)
+  finish({items:[sample(p1.id,99)]});await settle()
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(calls,1)
+  assert.equal(vi.getTimerCount(),0)
+ }finally{vi.useRealTimers()}
+})
+
 test('successful cache reads do not make disconnected or pre-reconnect samples look live', async () => {
  const p1=point('p-1','CODE-1',A), p2=point('p-2','CODE-2',A)
  let status='connected', lastTransition=null, seenAt='2026-12-10T00:00:00Z', placeholder=false

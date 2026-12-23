@@ -140,6 +140,7 @@ function checkField(event:Event){
     <div class="form-head">
       <strong :title="objectTitle">{{objectTitle}}</strong>
       <p class="sub">{{typeLabel(selected.type)}} · 图层 {{layerName}}</p>
+      <span v-if="selected.actions?.length" class="mono object-id" :title="selected.id">ID {{selected.id}}</span>
     </div>
     <section class="form-section">
       <h4 :class="{folded:!filtering&&collapsed.has('控制')}"><button class="section-toggle" type="button" :disabled="pending||filtering" :aria-expanded="filtering||!collapsed.has('控制')" @click="toggleSection('控制')">控制</button></h4>
@@ -221,6 +222,7 @@ function checkField(event:Event){
     <div class="form-head">
       <strong :title="objectTitle">{{objectTitle}}</strong>
       <p class="sub">{{selectedGroupBox?'组合对象':'只读图元'}} · 图层 {{layerName}}</p>
+      <span v-if="selected.actions?.length" class="mono object-id" :title="selected.id">ID {{selected.id}}</span>
     </div>
     <section class="binding-fields" v-if="available.length">
       <template v-for="key in available" :key="key">
@@ -314,6 +316,7 @@ button:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
 .form-head{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;padding:2px 4px}
 .form-head strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .form-head p{margin:0;font-size:12px}
+.form-head .object-id{grid-column:1/-1;font-size:12px;color:var(--c-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
 .identity-detail{grid-column:1/-1;display:flex}
 .identity-detail summary{float:left;margin-right:8px;cursor:pointer}
 .form-section{gap:2px}

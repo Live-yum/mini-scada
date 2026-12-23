@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import WorkbenchHeader from '../../../components/ui/WorkbenchHeader.vue'
+import WorkbenchPager from '../../../components/ui/WorkbenchPager.vue'
 // 设备视图：按测点 device_label 聚合出的只读设备列表 + 设备下测点。
 // 不新增独立设备实体；标签维护入口在测点管理（新建/编辑抽屉与批量工具栏）。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -199,17 +201,15 @@ onUnmounted(() => {
 
 <template>
   <div class="page page-fixed devices-page">
-    <div class="page-head">
-      <div class="device-title">
-        <h1>设备视图</h1>
-        <router-link class="text-button" :to="returnToChannel">通道视图</router-link>
-      </div>
-      <div class="page-head-actions">
+    <WorkbenchHeader title-class="device-title">
+      <h1>设备视图</h1>
+      <router-link class="text-button" :to="returnToChannel">通道视图</router-link>
+      <template #actions>
         <button class="outline" :disabled="busy || devicesLoading" @click="refresh">{{ busy || devicesLoading ? '读取中…' : '刷新' }}</button>
         <button class="outline" :aria-expanded="explainOpen" @click="explainOpen = !explainOpen">设备标签说明</button>
         <router-link class="outline link-button" to="/points">在测点管理中维护标签</router-link>
-      </div>
-    </div>
+      </template>
+    </WorkbenchHeader>
     <div v-if="error" class="alert error" role="alert">{{ error }}<button class="text-button" @click="error = ''">关闭</button></div>
     <div v-if="explainOpen" class="alert warning" role="note">
       设备标签说明：设备不是独立实体，而是按未归档测点的 device_label 聚合出的只读视图；右侧测点仍存放在“测点管理”。
@@ -273,11 +273,10 @@ onUnmounted(() => {
               </tbody>
             </table>
           </div>
-          <div class="pager" style="padding: 8px 16px; border-top: 1px solid var(--c-line)">
-            <span v-if="pointsLoaded">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个测点</span>
-            <button class="outline" :disabled="pointsLoading || !!pointsError || !pointsLoaded || !pointsInfo.hasPrev" @click="changePointsPage(-1)">上一页测点</button>
-            <button class="outline" :disabled="pointsLoading || !!pointsError || !pointsLoaded || !pointsInfo.hasNext" @click="changePointsPage(1)">下一页测点</button>
-          </div>
+          <WorkbenchPager class="pager-bordered" label="设备测点分页" suffix="测点" :disabled="pointsLoading || !!pointsError || !pointsLoaded"
+            :has-prev="pointsInfo.hasPrev" :has-next="pointsInfo.hasNext" @change="changePointsPage">
+            <span role="status" v-if="pointsLoaded">第 {{ pointsInfo.page }} / {{ pointsInfo.pageCount }} 页 · 共 {{ pointsTotal }} 个测点</span>
+          </WorkbenchPager>
         </section>
         <section v-else class="panel">
           <div class="panel-head"><div><h2>设备详情</h2><p class="sub">左侧选择设备查看其测点；按相同设备标签聚合，不是独立设备台账。</p></div></div>

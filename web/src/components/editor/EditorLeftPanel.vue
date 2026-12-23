@@ -210,6 +210,15 @@ const catalogGroups = computed(()=>catalogIndex.map(category=>({
 })).filter(category=>category.items.length))
 const catalogCount=computed(()=>catalogGroups.value.reduce((count,group)=>count+group.items.length,0))
 const screenLimit=ref(browser.folder===folder.value?browser.limit:60)
+// Keep the active drawing reachable even when its name sorts beyond the first page.
+const visibleScreens = computed(() => {
+  const matches = filteredScreens.value
+  const limit = screenLimit.value
+  const first = matches.slice(0, limit)
+  if (matches.length <= limit || first.some(item => item.id === props.screenId)) return first
+  const current = matches.find(item => item.id === props.screenId)
+  return current ? [current, ...first.slice(0, limit - 1)] : first
+})
 onBeforeUnmount(()=>{
   if(!thumbnails.value || search.value)return
   browser.folder=folder.value
@@ -342,7 +351,7 @@ async function importFlatSVG(event:Event){
             <svg viewBox="0 0 64 48" width="58" height="44" aria-hidden="true"><path d="M4 8h20l5 6h30v29H4z" fill="var(--c-primary)"/><path d="M8 18h47v21H8z" fill="var(--c-panel)" stroke="var(--c-line-strong)"/></svg>
             <span>{{item.name}}</span>
           </button>
-          <button v-for="item in filteredScreens.slice(0,screenLimit)" :key="item.id" type="button" class="blueprint-thumbnail tree-row-button" :class="{active:item.id===screenId}" :aria-label="'打开画面：'+item.name" :title="item.name" @click="openScreen(item.id)">
+          <button v-for="item in visibleScreens" :key="item.id" type="button" class="blueprint-thumbnail tree-row-button" :class="{active:item.id===screenId}" :aria-label="'打开画面：'+item.name" :title="item.name" @click="openScreen(item.id)">
             <div class="thumbnail-frame">
               <SceneMinimap v-if="item.id===screenId && scene" :scene="previewScene??scene" thumbnail label="当前画面缩略图"/>
               <img v-else-if="item.draftVersionId && failedThumbnails[item.id]!==item.draftVersionId" :src="thumbnail(item)" alt="" loading="lazy" decoding="async" @error="failedThumbnails[item.id]=item.draftVersionId||''">

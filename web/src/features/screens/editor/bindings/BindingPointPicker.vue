@@ -2,6 +2,7 @@
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {request,type Point,type Page} from '../../../../shared/api/client'
 import AppModal from '../../../../components/ui/AppModal.vue'
+import BindingPointContext from './BindingPointContext.vue'
 
 interface Device {group:string;id:string;name:string;label:string}
 const props=defineProps<{initial?:Point}>()
@@ -89,6 +90,9 @@ onBeforeUnmount(()=>{directory?.abort();read?.abort()})
       </div>
      </section>
     </div>
+    <div>
+     <BindingPointContext v-if="selected && device" :point="selected" :connection="device.name" />
+    </div>
     <footer><span :title="selected?.name">{{error||[device&&'已选设备：'+name(device)+'('+code(device)+')',selected&&'已选点位：'+selected.name+'('+selected.code+')'].filter(Boolean).join('　')}}</span>
      <button @click="emit('cancel')">取消</button><button class="primary" :disabled="!selected||!device" @click="selected&&emit('choose',selected)">确定</button>
     </footer>
@@ -97,7 +101,7 @@ onBeforeUnmount(()=>{directory?.abort();read?.abort()})
  </Teleport>
 </template>
 <style scoped>
-.chooser{background:var(--c-panel);color:var(--c-text-2);font:14px/1.5 "Microsoft YaHei",sans-serif;width:min(900px,100%);height:min(670px,100%);display:grid;grid-template-rows:56px minmax(0,1fr) 64px;padding:0 16px;border-radius:2px;box-shadow:0 12px 32px #0002;text-align:left}
+.chooser{background:var(--c-panel);color:var(--c-text-2);font:14px/1.5 var(--font);width:min(900px,100%);height:min(670px,100%);display:grid;grid-template-rows:56px minmax(0,1fr) auto 64px;padding:0 16px;border-radius:var(--radius);box-shadow:var(--shadow);text-align:left}
 header,h3,footer,.rows button{display:flex;align-items:center;justify-content:space-between}
 header{font-size:18px;color:var(--c-text)}
 .chooser > :is(header,footer){padding:0}
