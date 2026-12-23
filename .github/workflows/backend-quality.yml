@@ -44,6 +44,19 @@ jobs:
         run: python3 -m unittest discover -s scripts -p test_license_report.py
       - name: Test all Go packages
         run: go test -count=1 -p 3 ./...
+      - name: Check MGP acceptance isolation with synthetic inputs
+        run: |
+          python3 -m unittest discover -s scripts -p test_verify_mgp_matrix.py
+          go test -race -count=1 ./tools/acceptance/mgpaccept
+      - name: Verify 3000-point loopback stream and initial snapshot quality
+        env:
+          MINISCADA_RUNTIME_STREAM_SMOKE: "1"
+          MINISCADA_RUNTIME_STREAM_DURATION: 12s
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -count=1 -v -timeout=3m ./internal/transport -run '^TestRuntime3000StreamSmoke$' | tee "$RUNNER_TEMP/stream.log"
+          grep -q '^--- PASS: TestRuntime3000StreamSmoke ' "$RUNNER_TEMP/stream.log"
       - name: Check alarm queue saturation and timing races
         run: |
           go test -race -count=1 -v ./internal/alarm -run '^Test(DispatcherStorm|DispatchTiming)'

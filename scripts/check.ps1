@@ -7,7 +7,8 @@
 # 规则：任一步骤失败立即退出并返回非零，不掩盖失败。
 param(
   [switch]$Fast,
-  [switch]$Race
+  [switch]$Race,
+  [switch]$Bench
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +35,10 @@ Write-Host ("Go：" + (& go version))
 Write-Host ("Node：" + (& node --version))
 
 Invoke-Step 'gofmt（改动文件）' {
-  $changed = git diff --name-only --diff-filter=ACMR -- '*.go'
+  $changed = @(git -c core.quotePath=false diff HEAD --name-only --diff-filter=ACMR -- '*.go')
+  Assert-LastExit '读取已跟踪文件'
+  $changed += @(git -c core.quotePath=false ls-files --others --exclude-standard -- '*.go')
+  Assert-LastExit '读取新增文件'
   if ($changed) {
     $unformatted = & gofmt -l $changed
     if ($unformatted) {
@@ -47,6 +51,29 @@ Invoke-Step 'gofmt（改动文件）' {
   }
 }
 Assert-LastExit 'gofmt'
+
+# Go embeds web/dist. Build it once, before any Go command reads embedded files.
+Push-Location (Join-Path $root 'web')
+try {
+  if (-not (Test-Path 'node_modules')) {
+    Invoke-Step 'npm ci' { & npm.cmd ci }
+  }
+  Invoke-Step '前端依赖边界' { & npm.cmd run boundaries }
+  if ($Fast) {
+    Invoke-Step 'Vitest（运行态和工作台）' {
+      & npm.cmd test -- tests/runtimePolling.test.mjs tests/realtimeStreamSafety.test.mjs tests/runtimeSceneScope.test.mjs tests/connectionsViewUI.test.mjs
+    }
+  } else {
+    Invoke-Step 'Vitest（全量）' { & npm.cmd test }
+  }
+  Invoke-Step '类型检查和生产构建' { & npm.cmd run build:prod }
+  if ($Bench) {
+    Invoke-Step '编辑器查找基线' { & node scripts/bench-editor-lookup.mjs }
+    Invoke-Step '场景模型基线' { & node scripts/bench-scene-model.mjs }
+  }
+} finally {
+  Pop-Location
+}
 
 Invoke-Step 'go vet' { & go vet ./... }
 Assert-LastExit 'go vet'
@@ -67,27 +94,10 @@ if ($Race) {
   Assert-LastExit 'go test -race'
 }
 
-# 前端：依赖缺失时先安装（CI 与干净环境均适用）。
-Set-Location (Join-Path $root 'web')
-if (-not (Test-Path 'node_modules')) {
-  Invoke-Step 'npm ci' { & npm ci }
-  Assert-LastExit 'npm ci'
+if ($Bench) {
+  Invoke-Step '采集缓存基线' { & go test -run '^$' -bench '^BenchmarkLatest(1000|5000)$' -benchmem ./internal/collector }
+  Invoke-Step '运行帧编码基线' { & go test -run '^$' -bench '^BenchmarkPublishedRuntimeSampleWire$' -benchmem ./internal/transport }
 }
-
-Invoke-Step 'npm run typecheck' { & npm run typecheck }
-Assert-LastExit 'npm run typecheck'
-
-if ($Fast) {
-  Invoke-Step 'node --test（运行态相关）' {
-    & node --test tests/runtimePolling.test.mjs tests/realtimeStreamSafety.test.mjs
-  }
-} else {
-  Invoke-Step 'vitest（全量）' { & npm test }
-}
-Assert-LastExit 'vitest'
-
-Invoke-Step 'npm run build:prod' { & npm run build:prod }
-Assert-LastExit 'npm run build:prod'
 
 Write-Host ""
 Write-Host '全部检查通过。' -ForegroundColor Green
