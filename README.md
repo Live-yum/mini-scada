@@ -4,6 +4,10 @@ Mini SCADA 是一套面向本机部署的只读工业监控平台。用浏览器
 
 [使用手册](docs/user-guide.md) · [API 定义](api/openapi.yaml) · [离线构建](docs/offline-build.md) · [部署边界](docs/deployment-boundary.md) · [MIT 许可](LICENSE)
 
+开发入口见 [项目规则](AGENTS.md)、[界面基线](DESIGN.md)、[现行规格](openspec/specs) 和 [验收台账](docs/verification/feature_list.json)。在 web 目录运行 `npm run verify:connections` 验证连接管理，或运行 `npm run verify:workbench` 验证管理端、组态和运行页的主要流程。
+
+本地复验见[工作台与预览包](docs/verification/workbench-20261221/README.md)、[图纸导入与恢复](docs/verification/mgp-corpus.md)及 [Windows 长期演练手册](docs/verification/Windows-长期演练.md)。
+
 ## 功能
 
 | 模块 | 能力 |

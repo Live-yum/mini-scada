@@ -1,0 +1,213 @@
+{
+  "runId": "8280263c-13a5-41f0-aa2f-fa058457aafc",
+  "scope": "isolated-chromium-check",
+  "checkpoints": 3,
+  "stableWindowTrend": null,
+  "windowSeconds": 30,
+  "configuredSeconds": 90,
+  "measuredMs": 90270,
+  "clients": 10,
+  "perClient": 300,
+  "totalPoints": 3000,
+  "cadenceMs": 1000,
+  "browser": "160.0.8195.19",
+  "painted": 270000,
+  "pointCoverage": 3000,
+  "good": 279237,
+  "bad": 0,
+  "repeated": 9000,
+  "unexpected": 0,
+  "invalidClock": 0,
+  "superseded": 0,
+  "pendingAtEnd": 237,
+  "overflow": 0,
+  "collectorToPixelP95UpperMs": 137,
+  "collectorToPixelP99UpperMs": 143,
+  "collectorToPixelMaxUpperMs": 150,
+  "stopToPlaceholdersMs": 164,
+  "restartToPixelsMs": 160,
+  "browserOfflineToPlaceholdersMs": 63,
+  "browserOnlineToPixelsMs": 163,
+  "perClientMetrics": [
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 127
+    },
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 127
+    },
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 127
+    },
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 139
+    },
+    {
+      "good": 27922,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 22,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 143
+    },
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 111
+    },
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 143
+    },
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 139
+    },
+    {
+      "good": 27900,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 0,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 127
+    },
+    {
+      "good": 28115,
+      "bad": 0,
+      "repeated": 900,
+      "unexpected": 0,
+      "invalidClock": 0,
+      "overwritten": 0,
+      "painted": 27000,
+      "overflow": 0,
+      "pointsPainted": 300,
+      "pending": 215,
+      "raster": [
+        420,
+        330
+      ],
+      "dpr": 1,
+      "p95UpperMs": 134
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+schema: spec-driven
+
+context: |
+  Language: zh-CN
+  All artifacts must be written in zh-CN.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Mini SCADA 采用 Go、Vue 3、SQLite 和可选 IoTDB，本地部署，只读采集。
+  先查 AGENTS.md，界面变更查 DESIGN.md。规格仅覆盖已登记能力。
+
+rules:
+  proposal:
+    - 写清影响模块、兼容性及不在本次范围的行为。
+  tasks:
+    - 把实现、针对性测试和验收记录列为独立任务。
+    - 涉及采样时覆盖断线、过期和恢复，使用隔离仿真环境。
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

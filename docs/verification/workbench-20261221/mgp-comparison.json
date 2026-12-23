@@ -1,0 +1,31 @@
+{
+  "serverSha256": "9fbc46191b48a5fe7e7c1e913cdbf1abd9d5d97c240b3de2325cc858f24bf6a1",
+  "drawings": 120,
+  "comparisons": 360,
+  "queueP95Ms": 9317,
+  "stageP95Ms": {
+    "serial": 4640,
+    "parallel": 3517
+  },
+  "severity": {
+    "info": 1114,
+    "warning": 321657
+  },
+  "browserWorkflows": 360,
+  "serial": {
+    "passedModes": 360,
+    "failedModes": 0,
+    "negativePassed": true
+  },
+  "directBurst": {
+    "passedModes": 4,
+    "failedModes": 356,
+    "negativePassed": true,
+    "busy429": 356
+  },
+  "queued": {
+    "passedModes": 360,
+    "failedModes": 0,
+    "negativePassed": true
+  }
+}

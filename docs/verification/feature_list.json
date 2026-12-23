@@ -1,0 +1,183 @@
+{
+  "scope": "verified 表示所列本地检查通过。设备接入、原系统视觉保真、长稳和发布签署分别验收。",
+  "features": [
+    {
+      "id": "SHORT-RUNTIME-001",
+      "spec": "openspec/changes/verify-short-runtime/specs/short-runtime/spec.md",
+      "priority": "P1",
+      "acceptance": [
+        "轮询和订阅故障隔离、积压恢复、报警风暴和异常退出通过短测",
+        "恢复内容一致，歧义来源不标注，隐藏目标不能确认"
+      ],
+      "tests": ["scripts/verify_short_runtime.py", "web/e2e/specs/candidate-mapping.spec.ts"],
+      "status": "verified",
+      "evidence": ["docs/verification/short-runtime-20261224.md"]
+    },
+    {
+      "id": "CONN-RT-001",
+      "spec": "openspec/specs/connection-samples/spec.md",
+      "priority": "P0",
+      "acceptance": [
+        "仅轮询当前页，迟到响应不能覆盖当前选择",
+        "离开实时页或卸载后停止采样",
+        "读取失败、离线和重连前缓存不显示为正常"
+      ],
+      "tests": [
+        "web/tests/connectionsViewUI.test.mjs",
+        "web/e2e/specs/workbench-channel-realtime.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/connection-samples-20261221.md"
+      ]
+    },
+    {
+      "id": "CONN-UX-001",
+      "priority": "P1",
+      "acceptance": [
+        "360px 和 390px 下表单焦点、键盘切换与深链可用"
+      ],
+      "tests": [
+        "web/e2e/specs/connections-narrow-focus.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/connection-samples-20261221.md"
+      ]
+    },
+    {
+      "id": "ADMIN-UI-001",
+      "priority": "P1",
+      "spec": "openspec/specs/admin-workbench/spec.md",
+      "acceptance": [
+        "管理端共用标题、操作区和具名分页",
+        "360px 和桌面下可访问测点筛选、分页和当前导航"
+      ],
+      "tests": [
+        "web/e2e/specs/workbench-layout.spec.ts",
+        "web/e2e/specs/workbench-points-workspace.spec.ts",
+        "web/e2e/specs/workbench-settings.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/workbench-20261221/README.md"
+      ]
+    },
+    {
+      "id": "CONN-OPT-001",
+      "priority": "P0",
+      "spec": "openspec/specs/connection-options/spec.md",
+      "acceptance": [
+        "切换协议时清除专用参数，保留通用标识"
+      ],
+      "tests": [
+        "web/e2e/specs/workbench-channel-create.spec.ts",
+        "web/tests/connectionsViewUI.test.mjs"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/workbench-20261221/README.md"
+      ]
+    },
+    {
+      "id": "EDITOR-PAN-001",
+      "priority": "P0",
+      "spec": "openspec/specs/editor-gestures/spec.md",
+      "acceptance": [
+        "拖过可编辑图元时仅平移，取消或结束后不再拖动"
+      ],
+      "tests": [
+        "web/e2e/specs/editor-pan-isolation.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/workbench-20261221/README.md"
+      ]
+    },
+    {
+      "id": "RUNTIME-SCOPE-001",
+      "priority": "P0",
+      "spec": "openspec/specs/runtime-scope/spec.md",
+      "acceptance": [
+        "按发布快照去重订阅，拒绝非法和超限范围"
+      ],
+      "tests": [
+        "web/tests/runtimeSceneScope.test.mjs",
+        "web/e2e/specs/runtime-clean.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/workbench-20261221/README.md"
+      ]
+    },
+    {
+      "id": "EDITOR-BIND-001",
+      "priority": "P0",
+      "spec": "openspec/specs/binding-context/spec.md",
+      "acceptance": [
+        "从 5000 个仿真点查找目标，核对来源和质量快照",
+        "读取失败可重试，清除和撤销不破坏其他属性"
+      ],
+      "tests": [
+        "web/e2e/specs/editor-property-link.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/workbench-20261221/README.md"
+      ]
+    },
+    {
+      "id": "EDITOR-VER-001",
+      "priority": "P0",
+      "acceptance": [
+        "十个请求竞争同一草稿，只有一次写入成功，恢复后发布版与共享图片不变"
+      ],
+      "tests": [
+        "web/e2e/specs/editor-concurrent-publish.spec.ts",
+        "web/e2e/specs/editor-preview-canvas-background.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/workbench-20261221/README.md"
+      ]
+    },
+    {
+      "id": "MGP-IMPORT-001",
+      "spec": "openspec/specs/mgp-corpus/spec.md",
+      "priority": "P0",
+      "acceptance": [
+        "120 张图三种模式，串行与四任务单上传排队结果一致",
+        "浏览器发布、刷新、草稿恢复和已发布快照互不覆盖"
+      ],
+      "tests": [
+        "scripts/test_verify_mgp_matrix.py",
+        "tools/acceptance/mgpinventory/main_test.go",
+        "tools/acceptance/mgpaccept/concurrency_test.go",
+        "web/e2e/specs/mgp-manifest-workflow.spec.ts"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/mgp-corpus.md",
+        "docs/verification/workbench-20261221/mgp-comparison.json"
+      ]
+    },
+    {
+      "id": "RUNTIME-CHECK-001",
+      "priority": "P0",
+      "acceptance": [
+        "10 页 3000 仿真点连续 90 秒，逐窗验证并完成四步恢复",
+        "运行页 12 组基线均完成"
+      ],
+      "tests": [
+        "web/e2e/specs/runtime-engineering-baseline.spec.ts",
+        "web/e2e/specs/runtime-3000-browser-rehearsal.spec.ts",
+        "scripts/test_runtime_endurance.py"
+      ],
+      "status": "verified",
+      "evidence": [
+        "docs/verification/workbench-20261221/runtime-check.json",
+        "docs/verification/workbench-20261221/runtime-samples.json"
+      ]
+    }
+  ]
+}

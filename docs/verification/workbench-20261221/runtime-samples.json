@@ -1,0 +1,235 @@
+{
+  "serverSha256": "9fbc46191b48a5fe7e7c1e913cdbf1abd9d5d97c240b3de2325cc858f24bf6a1",
+  "baseCommit": "0c6edd658b058921fb7fad36c22c339b4a077751",
+  "browser": "160.0.8195.19",
+  "scenarios": [
+    {
+      "scenario": {
+        "objects": 1000,
+        "points": 200,
+        "cadence": 500
+      },
+      "sampleCount": 10,
+      "startupMs": 656,
+      "sampleAgeMs": {
+        "p50": 113.3,
+        "p95": 115.6
+      },
+      "receiveToPixelMs": {
+        "p50": 48.3,
+        "p95": 50.3
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 1000,
+        "points": 200,
+        "cadence": 1000
+      },
+      "sampleCount": 10,
+      "startupMs": 377,
+      "sampleAgeMs": {
+        "p50": 62.3,
+        "p95": 90.4
+      },
+      "receiveToPixelMs": {
+        "p50": 38.9,
+        "p95": 48.7
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 1000,
+        "points": 500,
+        "cadence": 500
+      },
+      "sampleCount": 10,
+      "startupMs": 589,
+      "sampleAgeMs": {
+        "p50": 118.7,
+        "p95": 125.1
+      },
+      "receiveToPixelMs": {
+        "p50": 46.5,
+        "p95": 48.8
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 1000,
+        "points": 500,
+        "cadence": 1000
+      },
+      "sampleCount": 10,
+      "startupMs": 376,
+      "sampleAgeMs": {
+        "p50": 96.4,
+        "p95": 99.7
+      },
+      "receiveToPixelMs": {
+        "p50": 48.2,
+        "p95": 50
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 3000,
+        "points": 200,
+        "cadence": 500
+      },
+      "sampleCount": 10,
+      "startupMs": 418,
+      "sampleAgeMs": {
+        "p50": 95.5,
+        "p95": 98.8
+      },
+      "receiveToPixelMs": {
+        "p50": 46.3,
+        "p95": 47.7
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 3000,
+        "points": 200,
+        "cadence": 1000
+      },
+      "sampleCount": 10,
+      "startupMs": 357,
+      "sampleAgeMs": {
+        "p50": 133.1,
+        "p95": 134.9
+      },
+      "receiveToPixelMs": {
+        "p50": 41.8,
+        "p95": 43
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 3000,
+        "points": 500,
+        "cadence": 500
+      },
+      "sampleCount": 10,
+      "startupMs": 450,
+      "sampleAgeMs": {
+        "p50": 88.6,
+        "p95": 89.8
+      },
+      "receiveToPixelMs": {
+        "p50": 42.7,
+        "p95": 44.1
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 3000,
+        "points": 500,
+        "cadence": 1000
+      },
+      "sampleCount": 10,
+      "startupMs": 366,
+      "sampleAgeMs": {
+        "p50": 107.1,
+        "p95": 108.6
+      },
+      "receiveToPixelMs": {
+        "p50": 39.1,
+        "p95": 41.3
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 5000,
+        "points": 200,
+        "cadence": 500
+      },
+      "sampleCount": 10,
+      "startupMs": 581,
+      "sampleAgeMs": {
+        "p50": 68,
+        "p95": 69.5
+      },
+      "receiveToPixelMs": {
+        "p50": 47.6,
+        "p95": 48.3
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 5000,
+        "points": 200,
+        "cadence": 1000
+      },
+      "sampleCount": 10,
+      "startupMs": 499,
+      "sampleAgeMs": {
+        "p50": 74.7,
+        "p95": 77.4
+      },
+      "receiveToPixelMs": {
+        "p50": 40.1,
+        "p95": 41
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 5000,
+        "points": 500,
+        "cadence": 500
+      },
+      "sampleCount": 10,
+      "startupMs": 428,
+      "sampleAgeMs": {
+        "p50": 90.5,
+        "p95": 106.4
+      },
+      "receiveToPixelMs": {
+        "p50": 34.1,
+        "p95": 49.7
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    },
+    {
+      "scenario": {
+        "objects": 5000,
+        "points": 500,
+        "cadence": 1000
+      },
+      "sampleCount": 10,
+      "startupMs": 510,
+      "sampleAgeMs": {
+        "p50": 83.5,
+        "p95": 85.2
+      },
+      "receiveToPixelMs": {
+        "p50": 47.1,
+        "p95": 48.2
+      },
+      "invalidClockSamples": 0,
+      "pendingSuperseded": 0
+    }
+  ]
+}
