@@ -29,6 +29,8 @@ func execute() int {
 	var mergeName string
 	flag.StringVar(&opts.server, "server", "", "被测 Mini SCADA 服务可执行文件路径")
 	flag.Var(&mgps, "mgp", "真实 MGP 文件路径（可重复指定）")
+	flag.IntVar(&opts.workers, "workers", 1, "并发处理的图纸数（1 至 4，同一图纸的三种模式始终串行）")
+	flag.BoolVar(&opts.burst, "burst", false, "不排队直接并发暂存，用于观察 IMPORT_BUSY，任何拒绝仍计失败")
 	flag.StringVar(&opts.outDir, "out", "", "JSON/Markdown 输出目录")
 	flag.StringVar(&opts.workDir, "work", "", "临时工作目录的父目录（默认系统临时目录；受限环境请指向可写目录）")
 	flag.StringVar(&opts.commit, "commit", "", "记录的代码提交（如 git rev-parse --short HEAD）")

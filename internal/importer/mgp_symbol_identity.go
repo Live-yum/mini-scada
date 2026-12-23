@@ -34,6 +34,7 @@ func (edit *mgpSceneEdit) applySymbolIdentity(inventory json.RawMessage, diagnos
 		return err
 	}
 	targets := map[string]map[string]bool{}
+	sourceByTarget := map[string]string{}
 	bounds := map[string]map[string]json.RawMessage{}
 	for _, diagnostic := range diagnostics {
 		if diagnostic.Code != "MODEL_WARNING" || len(diagnostic.Details) == 0 {
@@ -48,13 +49,20 @@ func (edit *mgpSceneEdit) applySymbolIdentity(inventory json.RawMessage, diagnos
 		if err := json.Unmarshal(diagnostic.Details, &details); err != nil {
 			return err
 		}
-		if details.SourcePath == "" || !mgpExactNumber(details.SourceType, 33) || len(details.Targets) != 1 || details.Targets[0] == "" {
+		if details.SourcePath == "" || !mgpExactNumber(details.SourceType, 33) || len(details.Targets) == 0 {
 			continue
 		}
 		if targets[details.SourcePath] == nil {
 			targets[details.SourcePath] = map[string]bool{}
 		}
-		targets[details.SourcePath][details.Targets[0]] = true
+		for _, id := range details.Targets {
+			targets[details.SourcePath][id] = true
+			if previous, seen := sourceByTarget[id]; seen && previous != details.SourcePath {
+				sourceByTarget[id] = "" // ambiguous, including later repetitions
+			} else {
+				sourceByTarget[id] = details.SourcePath
+			}
+		}
 		if len(details.Bounds) > 0 && string(details.Bounds) != "null" {
 			if bounds[details.SourcePath] == nil {
 				bounds[details.SourcePath] = map[string]json.RawMessage{}
@@ -84,6 +92,9 @@ func (edit *mgpSceneEdit) applySymbolIdentity(inventory json.RawMessage, diagnos
 		var id string
 		for candidate := range targets[item.Path] {
 			id = candidate
+		}
+		if id == "" || sourceByTarget[id] != item.Path {
+			continue
 		}
 		object := edit.byID[id]
 		if stringField(object, "type") != "group" {

@@ -10,6 +10,10 @@ func renderServerMarkdown(builder *strings.Builder, record *Record, heading stri
 	fmt.Fprintf(builder, "%s 被测服务\n\n", heading)
 	builder.WriteString("| 项 | 值 |\n|---|---|\n")
 	fmt.Fprintf(builder, "| 可执行文件 | %s |\n", server.Executable)
+	if record.Workers > 0 {
+		fmt.Fprintf(builder, "| 图纸并发上限 | %d |\n", record.Workers)
+		fmt.Fprintf(builder, "| 直接暂存并发上限 | %d |\n", record.StageSlots)
+	}
 	fmt.Fprintf(builder, "| SHA-256 / 大小 | %s / %d 字节 |\n", server.SHA256, server.SizeBytes)
 	fmt.Fprintf(builder, "| PID / 就绪耗时 | %d / %s |\n", server.PID, msText(server.ReadyMs))
 	fmt.Fprintf(builder, "| /health/live | %s |\n", statusText(server.HealthStatus))

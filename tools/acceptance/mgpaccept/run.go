@@ -13,12 +13,16 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
 const acceptPassword = "synthetic-mgp-accept-2026-12"
 
 type options struct {
+	burst        bool
+	stageSlots   chan struct{}
+	workers      int
 	server       string
 	mgps         []string
 	outDir       string
@@ -33,6 +37,9 @@ type options struct {
 
 // runAcceptance 在干净目标环境下启动被测服务并跑完整的 MGP 导入/发布/运行态矩阵。
 func runAcceptance(opts options) (*Record, error) {
+	if opts.workers < 1 || opts.workers > 4 {
+		return nil, errors.New("--workers 必须在 1 至 4 之间")
+	}
 	if opts.server == "" {
 		return nil, errors.New("缺少 --server 被测服务可执行文件")
 	}
@@ -96,7 +103,16 @@ func runAcceptance(opts options) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The isolated server admits one /imports/stage upload. Queue only that
+	// step, leaving reports, commits, publishes and runtime reads concurrent.
+	slots := 1
+	if opts.burst {
+		slots = opts.workers
+	}
+	opts.stageSlots = make(chan struct{}, slots)
 	rec := &Record{
+		StageSlots:    slots,
+		Workers:       opts.workers,
 		SchemaVersion: 1,
 		Tool:          toolName,
 		Label:         label,
@@ -198,16 +214,14 @@ func runAcceptance(opts options) (*Record, error) {
 			code, message := settings.errorInfo()
 			rec.Server.SettingsError = fmt.Sprintf("HTTP %d %s %s", settings.Status, code, message)
 		}
-		modeIndex := 0
-		for sampleIndex, path := range opts.mgps {
+		rec.Samples = collectSamples(opts.mgps, opts.workers, func(sampleIndex int, path string) Sample {
 			sourcePath, absErr := filepath.Abs(path)
 			if absErr != nil {
 				sourcePath = path
 			}
 			data, readErr := os.ReadFile(sourcePath)
 			if readErr != nil {
-				rec.Samples = append(rec.Samples, Sample{File: filepath.Base(path), SourcePath: sourcePath, Modes: []ModeResult{{Mode: "read", Error: readErr.Error()}}})
-				continue
+				return Sample{File: filepath.Base(path), SourcePath: sourcePath, Modes: []ModeResult{{Mode: "read", Error: readErr.Error()}}}
 			}
 			sample := Sample{
 				File:       filepath.Base(sourcePath),
@@ -215,12 +229,14 @@ func runAcceptance(opts options) (*Record, error) {
 				SHA256:     sha256Hex(data),
 				Bytes:      int64(len(data)),
 			}
-			for _, mode := range []string{"editable", "appearance", "hybrid"} {
-				modeIndex++
+			modes := [...]string{"editable", "appearance", "hybrid"}
+			for index, mode := range modes {
+				modeIndex := sampleIndex*len(modes) + index + 1
 				sample.Modes = append(sample.Modes, runMode(ctx, client, opts, sample, data, mode, modeIndex, sampleIndex))
 			}
-			rec.Samples = append(rec.Samples, sample)
-		}
+			fmt.Fprintf(os.Stderr, "sample=%d/%d modes=%d\n", sampleIndex+1, len(opts.mgps), len(sample.Modes))
+			return sample
+		})
 		if !opts.skipNegative {
 			rec.Negative = runNegativeCase(ctx, client, opts, workRoot)
 		}
@@ -332,9 +348,41 @@ func stopServer(command *exec.Cmd, watcher *processWatcher, rec *Record) {
 	setExit(watcher.err)
 }
 
+// Each worker owns one result slot at a time. File reads happen inside the
+// worker so the in-memory source bytes are bounded by concurrency.
+func collectSamples(paths []string, workers int, work func(int, string) Sample) []Sample {
+	results := make([]Sample, len(paths))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range min(workers, len(paths)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				results[i] = work(i, paths[i])
+			}
+		}()
+	}
+	for i := range paths {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	return results
+}
+
 func runMode(ctx context.Context, client *apiClient, opts options, sample Sample, source []byte, mode string, modeIndex, sampleIndex int) ModeResult {
 	result := ModeResult{Mode: mode}
+	waitStart := time.Now()
+	select {
+	case opts.stageSlots <- struct{}{}:
+		result.StageWaitMs = time.Since(waitStart).Milliseconds()
+	case <-ctx.Done():
+		result.Error = ctx.Err().Error()
+		return result
+	}
 	stage := client.upload(ctx, "/imports/stage", sample.File, source, map[string]string{"mode": mode}, opts.timeout)
+	<-opts.stageSlots
 	result.StageStatus = stage.Status
 	result.StageElapsedMs = stage.Elapsed.Milliseconds()
 	if stage.Err != nil {

@@ -28,6 +28,8 @@ for(const sample of all){
  hashes.add(sample.sha256)
 }
 const evidence=process.env.MGP_VERIFY_EVIDENCE
+const mode=process.env.MGP_VERIFY_MODE || 'editable'
+if(!['editable','appearance','hybrid'].includes(mode))throw Error('Invalid MGP_VERIFY_MODE')
 
 for(const [index,sample] of all.entries()) {
  test(`MGP · ${sample.name} · ${sample.sha256.slice(0,8)}`, async({page})=>{
@@ -67,7 +69,11 @@ for(const [index,sample] of all.entries()) {
    await expect(importButton).toBeEnabled({timeout:25_000})
    const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:25_000}),importButton.click({timeout:25_000})])
    await chooser.setFiles(sample.path)
-   await page.getByRole('dialog',{name:'导入图纸'}).getByRole('button',{name:'新建图纸',exact:true}).click()
+   const dialog=page.getByRole('dialog',{name:'导入图纸'})
+   const select=dialog.getByLabel('导入模式')
+   await expect(select).toHaveValue('editable')
+   await select.selectOption(mode)
+   await dialog.getByRole('button',{name:'新建图纸',exact:true}).click()
    // Wait for a definite terminal state, so parser failures retain their actual error text.
    const success=page.locator('.editor-status .status-message').filter({hasText:'已导入「'+filename+'」'})
    const failure=page.locator('.alert.error')
@@ -80,6 +86,7 @@ for(const [index,sample] of all.entries()) {
    result.importNotice=(await success.innerText()).trim()
    result.importCount=imported.scene.objects.length
    result.importMode=imported.scene.mode
+   expect(result.importMode).toBe(mode)
    result.originalPublished=Boolean((await api(route)).publishedVersionId)
    expect(result.originalPublished).toBe(false)
    setStage('edit')
@@ -113,6 +120,20 @@ for(const [index,sample] of all.entries()) {
    setStage('runtime')
    await page.goto(base+'/view/'+head.slug)
    await expect(page.getByRole('img',{name:/^(组态画面|只读运行画面)$/}).locator('canvas').first()).toBeVisible({timeout:20_000})
+   setStage('reload')
+   await page.reload()
+   await expect(page.getByRole('img',{name:/^(组态画面|只读运行画面)$/}).locator('canvas').first()).toBeVisible({timeout:20_000})
+   setStage('restore')
+   const restored=await api(route+'/versions/'+imported.versionId+'/restore','POST',{expectedVersion:head.version})
+   expect(restored.screenVersion).toBe(head.version+1)
+   const draft=await api(route+'/draft')
+   expect(draft.versionId).toBe(restored.versionId)
+   expect(draft.versionId).not.toBe(imported.versionId)
+   expect(draft.scene).toEqual(imported.scene)
+   const live=await capture('/runtime/'+head.slug+'/scene')
+   expect(live.headers.get('X-Scene-Version')).toBe(persisted.versionId)
+   expect(live.data.objects.find((o:any)=>o.id===object.id)?.geometry?.text).toBe(marker)
+   result.restoreVerified=true
    expect(errors).toEqual([])
    setStage('done')
   }catch(error){

@@ -20,6 +20,8 @@ const toolName = "cmd/mgpaccept"
 
 // Record 是一次环境验收的完整记录。--merge 时多个 Record 汇总到 Combined。
 type Record struct {
+	Workers       int           `json:"workers,omitempty"`
+	StageSlots    int           `json:"stageSlots,omitempty"`
 	SchemaVersion int           `json:"schemaVersion"`
 	Tool          string        `json:"tool"`
 	Label         string        `json:"label"`
@@ -149,6 +151,7 @@ type ModeResult struct {
 	Mode                   string         `json:"mode"`
 	StageStatus            int            `json:"stageStatus"`
 	StageElapsedMs         int64          `json:"stageElapsedMs"`
+	StageWaitMs            int64          `json:"stageWaitMs"`
 	BatchID                string         `json:"batchId,omitempty"`
 	BatchVersion           int            `json:"batchVersion"`
 	CandidateCount         int            `json:"candidateCount"`
