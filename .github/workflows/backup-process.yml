@@ -50,8 +50,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest discover -s scripts -p test_backup_restore_drill.py 2>&1 | tee unit-results.log
-          grep -q '^Ran 12 tests in ' unit-results.log
+          python -m unittest discover -v -s scripts -p test_backup_restore_drill.py 2>&1 | tee unit-results.log
+          awk '/^Ran [0-9]+ tests in / { count = $2 } END { exit (count < 13) }' unit-results.log
+          grep -Eq '^test_http_success_requires_matching_content .* ok[[:space:]]*$' unit-results.log
       - name: Identify the tested revision and tools
         run: |
           git rev-parse HEAD
