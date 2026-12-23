@@ -97,7 +97,7 @@ class RecoveryReceipt(unittest.TestCase):
                 "tampered": {"verifyRejected": True, **{k: {"refused": True, "partialConfigDb": False}
                     for k in ("dbByteFlip", "missingConfigDb", "truncatedArchive")}},
                 "restored": {"integrity": "ok", "points": 1, "publishedScreens": 1},
-                "after_restore": {"login": True, "points": 1, "published": 1, "runtimeScene": 200},
+                "after_restore": {"login": True, "points": 1, "published": 1, "runtimeScene": 200, "contentMatched": True},
             },
         }
 
@@ -112,6 +112,11 @@ class RecoveryReceipt(unittest.TestCase):
     def test_status_alone_is_not_a_receipt(self):
         self.sample["steps"].pop(1)
         with self.assertRaisesRegex(RuntimeError, "stage"):
+            receipt(self.sample)
+
+    def test_http_success_requires_matching_content(self):
+        self.sample["checks"]["after_restore"]["contentMatched"] = False
+        with self.assertRaisesRegex(RuntimeError, "runtime"):
             receipt(self.sample)
 
     def test_both_exits_required(self):

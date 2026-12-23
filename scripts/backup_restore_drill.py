@@ -257,6 +257,18 @@ def main(build_program=build):
         status, payload = client.call("/screens/%s/publish" % screen_id, {"expectedVersion": version + 1, "confirmWarnings": True})
         if status != 200:
             raise RuntimeError("publish failed: %s %s" % (status, payload))
+        status, payload = client.call("/points?page=1&pageSize=20")
+        if status != 200 or len(payload["data"]["items"]) != 1:
+            raise RuntimeError("missing reference point")
+        reference_point = payload["data"]["items"][0]
+        status, payload = client.call("/screens")
+        if status != 200 or len(payload["data"]["items"]) != 1:
+            raise RuntimeError("missing reference screen")
+        reference_version = payload["data"]["items"][0]["publishedVersionId"]
+        status, payload = client.call("/runtime/drill-screen/scene")
+        if status != 200 or not payload["data"]["objects"]:
+            raise RuntimeError("missing reference scene")
+        reference_scene = payload["data"]
         results["checks"]["before_backup"] = {"connection": bool(connection), "point": True, "published": True,
                                               "asset": image["hash"], "assetSize": image["size"]}
         step("prepared", port=port, screen=screen_id)
@@ -368,14 +380,22 @@ def main(build_program=build):
         status, payload = client.call("/points?page=1&pageSize=20")
         if status != 200 or payload["data"]["total"] != 1:
             raise RuntimeError("points after restore: %s %s" % (status, payload))
+        if payload["data"]["items"] != [reference_point]:
+            raise RuntimeError("restored point differs")
         status, payload = client.call("/screens")
         published = [s for s in payload["data"]["items"] if s.get("publishedVersionId")]
         if status != 200 or len(published) != 1:
             raise RuntimeError("screens after restore: %s %s" % (status, payload))
+        if (published[0]["id"], published[0]["slug"], published[0]["publishedVersionId"]) != (
+                screen_id, "drill-screen", reference_version):
+            raise RuntimeError("restored screen identity or version differs")
         status, payload = client.call("/runtime/%s/scene" % published[0]["slug"])
         if status != 200:
             raise RuntimeError("runtime scene after restore: %s %s" % (status, payload))
-        results["checks"]["after_restore"] = {"login": True, "points": 1, "published": 1, "runtimeScene": status}
+        if payload["data"] != reference_scene:
+            raise RuntimeError("restored runtime scene differs")
+        results["checks"]["after_restore"] = {"login": True, "points": 1, "published": 1, "runtimeScene": status,
+                                              "contentMatched": True}
     results["status"] = "passed"
     step("verified", port=port2)
     return results

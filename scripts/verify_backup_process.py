@@ -30,7 +30,7 @@ def receipt(outcome):
     restored = checks["restored"]
     require((restored["integrity"], restored["points"], restored["publishedScreens"]) == ("ok", 1, 1),
             "database integrity or coverage")
-    require(checks["after_restore"] == {"login": True, "points": 1, "published": 1, "runtimeScene": 200},
+    require(checks["after_restore"] == {"login": True, "points": 1, "published": 1, "runtimeScene": 200, "contentMatched": True},
             "login and runtime")
     suffix = ".exe" if os.name == "nt" else ""
     binaries = {name: drill.sha256_file(Path(drill.bin_dir) / (name + suffix))

@@ -25,11 +25,14 @@ func (w Worker) Run(ctx context.Context) error {
 		return ErrInvalidWorker
 	}
 	delay := w.FlushInterval
+	backoff := w.FlushInterval
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(delay):
+		case <-timer.C:
 		}
 		n, err := w.Queue.Flush(ctx, w.Sink, w.BatchSize)
 		if err != nil {
@@ -39,12 +42,16 @@ func (w Worker) Run(ctx context.Context) error {
 			if w.OnError != nil {
 				w.OnError(err)
 			}
-			delay *= 2
-			if delay > w.MaxBackoff || delay <= 0 {
-				delay = w.MaxBackoff
+			// A fast drain must never become the base for failure retries.
+			if backoff > w.MaxBackoff/2 {
+				backoff = w.MaxBackoff
+			} else {
+				backoff *= 2
 			}
+			timer.Reset(backoff)
 			continue
 		}
+		backoff = w.FlushInterval
 		if n > 0 {
 			// 本次有实际进展（写入 sink 或转入死信表）：立即继续，尽快清空队列；
 			// 空队列或瞬间无进展时回到正常刷新周期，避免空转。
@@ -52,5 +59,6 @@ func (w Worker) Run(ctx context.Context) error {
 		} else {
 			delay = w.FlushInterval
 		}
+		timer.Reset(delay)
 	}
 }

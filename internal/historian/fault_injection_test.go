@@ -200,3 +200,38 @@ func TestC2ChildEnqueueAndHang(t *testing.T) {
 	}
 	select {}
 }
+
+type interruptedDrain struct {
+	times  []time.Time
+	cancel context.CancelFunc
+}
+
+func (s *interruptedDrain) Write(_ context.Context, _ []Record) error {
+	s.times = append(s.times, time.Now())
+	switch len(s.times) {
+	case 2:
+		return errors.New("offline again")
+	case 3:
+		s.cancel()
+	}
+	return nil
+}
+
+func TestBackoffAfterDrain(t *testing.T) {
+	q := Queue{DB: faultTestDB(t), MaxRows: 1000, MaxBytes: 1 << 20}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	for i := int64(1); i <= 2; i++ {
+		if err := q.Enqueue(ctx, Sample{PointID: "a", TimeMS: i, ReceivedMS: i, Value: float64(i), Quality: "good"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &interruptedDrain{cancel: cancel}
+	w := Worker{Queue: q, Sink: s, BatchSize: 1, FlushInterval: 50 * time.Millisecond, MaxBackoff: time.Second}
+	if err := w.Run(ctx); !errors.Is(err, context.Canceled) || len(s.times) != 3 {
+		t.Fatalf("attempts=%d err=%v", len(s.times), err)
+	}
+	if elapsed := s.times[2].Sub(s.times[1]); elapsed < 90*time.Millisecond {
+		t.Fatalf("retry too early: %v", elapsed)
+	}
+}

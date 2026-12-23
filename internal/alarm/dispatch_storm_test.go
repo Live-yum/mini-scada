@@ -6,8 +6,35 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+func TestDispatcherBackoffResetsPerObservation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &Dispatcher{}
+		for range 2 {
+			start := time.Now()
+			want := []int64{0, 100, 300, 700, 1100}
+			err := d.persist(t.Context(), func(context.Context) error {
+				if elapsed := time.Since(start).Milliseconds(); elapsed != want[0] {
+					t.Fatalf("attempt after %dms, want %dms", elapsed, want[0])
+				}
+				want = want[1:]
+				if len(want) == 0 {
+					return nil
+				}
+				return errors.New("offline")
+			})
+			if err != nil || len(want) != 0 {
+				t.Fatal("retry sequence incomplete")
+			}
+		}
+		if d.Stats().WriteFailures != 8 {
+			t.Fatal("missing retry failures")
+		}
+	})
+}
 
 // Signal after the real SQLite transaction returns, never on a fixed sleep.
 type stormLedger struct {

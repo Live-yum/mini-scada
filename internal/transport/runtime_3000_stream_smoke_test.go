@@ -155,6 +155,10 @@ func TestRuntime3000StreamSmoke(t *testing.T) {
 						return
 					}
 					if s.Quality != "good" {
+						if msg.Op != "snapshot" || seq != 1 {
+							result.err = fmt.Errorf("unexpected quality %q after initial snapshot, seq=%d", s.Quality, seq)
+							return
+						}
 						result.nonGood++
 						continue
 					}

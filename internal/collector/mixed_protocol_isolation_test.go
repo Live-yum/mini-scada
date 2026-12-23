@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -285,7 +284,7 @@ func TestMixedProtocolIsolation(t *testing.T) {
 		}
 		ratio := float64(during[i].p95) / float64(baseline[i].p95)
 		t.Logf("%s fault/control p95=%.3f worst gap=%v", ordered[i].id, ratio, during[i].worst)
-		if mode == "full" && (ratio > 1.2 || during[i].worst >= 3*mixedScan) {
+		if (mode == "full" && ratio > 1.2) || during[i].worst >= 3*mixedScan {
 			t.Errorf("%s outside provisional isolation gate", ordered[i].id)
 		}
 	}
@@ -309,7 +308,51 @@ type mixedPoint struct {
 	good, bad   int
 	first, last time.Time
 	worst       time.Duration
-	gaps        []time.Duration // representative point only
+	gaps        *mixedGaps
+}
+
+// One bounded histogram per link. The final bucket reports the actual
+// maximum as an upper bound, even for a multi-second outage.
+type mixedGaps struct {
+	bins    [2001]int
+	n       int
+	maximum time.Duration
+}
+
+func (g *mixedGaps) add(delta time.Duration) {
+	ms := (max(delta, 0) + time.Millisecond - 1) / time.Millisecond
+	g.bins[min(int(ms), len(g.bins)-1)]++
+	g.n++
+	g.maximum = max(g.maximum, delta)
+}
+
+func TestMixedGapUpperBounds(t *testing.T) {
+	var g mixedGaps
+	if g.percentile(95) != 0 {
+		t.Fatal("empty window")
+	}
+	for range 19 {
+		g.add(250*time.Millisecond + time.Nanosecond)
+	}
+	g.add(4 * time.Second)
+	if g.percentile(95) != 251*time.Millisecond || g.percentile(100) != 4*time.Second {
+		t.Fatal("incorrect rank, rounding or overflow")
+	}
+	g.add(3 * time.Second)
+	if g.percentile(95) != 4*time.Second {
+		t.Fatal("overflow must use the observed upper bound")
+	}
+}
+
+func (g *mixedGaps) percentile(percent int) time.Duration {
+	rank := (g.n*percent + 99) / 100
+	for i, n := range g.bins[:len(g.bins)-1] {
+		rank -= n
+		if rank <= 0 {
+			return time.Duration(i) * time.Millisecond
+		}
+	}
+	return g.maximum
 }
 
 func (p *mixedPoint) record(s Sample) {
@@ -324,7 +367,7 @@ func (p *mixedPoint) record(s Sample) {
 		delta := s.ReceivedTime.Sub(p.last)
 		p.worst = max(p.worst, delta)
 		if p.gaps != nil {
-			p.gaps = append(p.gaps, delta)
+			p.gaps.add(delta)
 		}
 	}
 	p.last = s.ReceivedTime
@@ -332,6 +375,7 @@ func (p *mixedPoint) record(s Sample) {
 
 type mixedStats struct {
 	points                                   []mixedPoint
+	gaps                                     mixedGaps
 	coverage, good, bad, minGood             int
 	p95, worst                               time.Duration
 	requests, drops, transitions, reconnects int64
@@ -340,7 +384,9 @@ type mixedStats struct {
 func (s *mixedStats) begin(c *mixedLink, n int) {
 	s.points = make([]mixedPoint, n)
 	s.minGood = int(^uint(0) >> 1)
-	s.points[0].gaps = make([]time.Duration, 0, 32)
+	for i := range s.points {
+		s.points[i].gaps = &s.gaps
+	}
 	s.requests = c.requests.Load()
 	s.drops = c.suppressed.Load()
 	s.transitions = c.transitions.Load()
@@ -362,14 +408,9 @@ func (s *mixedStats) finish(t *testing.T, c *mixedLink, name string, start, end 
 	s.drops = c.suppressed.Load() - s.drops
 	s.transitions = c.transitions.Load() - s.transitions
 	s.reconnects = c.reconnects.Load() - s.reconnects
-	gaps := s.points[0].gaps
-	sort.Slice(gaps, func(i, j int) bool { return gaps[i] < gaps[j] })
-	var p50 time.Duration
-	if n := len(gaps); n > 0 {
-		p50 = gaps[(n-1)/2]
-		s.p95 = gaps[(95*n+99)/100-1]
-	}
-	t.Logf("%s %s/%s good=%d bad=%d coverage=%d first-point gaps=%d p50=%v p95=%v all-point max silence=%v requests=%d withheld=%d transitions=%d reconnecting=%d", name, c.id, c.protocol, s.good, s.bad, s.coverage, len(gaps), p50, s.p95, s.worst, s.requests, s.drops, s.transitions, s.reconnects)
+	p50 := s.gaps.percentile(50)
+	s.p95 = s.gaps.percentile(95)
+	t.Logf("%s %s/%s good=%d bad=%d coverage=%d all-point gaps=%d p50Upper=%v p95Upper=%v all-point max silence=%v requests=%d withheld=%d transitions=%d reconnecting=%d", name, c.id, c.protocol, s.good, s.bad, s.coverage, s.gaps.n, p50, s.p95, s.worst, s.requests, s.drops, s.transitions, s.reconnects)
 }
 
 func mixedResources(t *testing.T, phase string) {

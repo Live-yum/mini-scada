@@ -137,7 +137,7 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 }
 
 func (d *Dispatcher) persist(ctx context.Context, operation func(context.Context) error) error {
-	const retry = 100 * time.Millisecond
+	retry := 100 * time.Millisecond
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -155,6 +155,8 @@ func (d *Dispatcher) persist(ctx context.Context, operation func(context.Context
 			timer.Stop()
 			return ctx.Err()
 		case <-timer.C:
+			// Limit repeated failed writes while keeping the first retry fast.
+			retry = min(2*retry, 400*time.Millisecond)
 		}
 	}
 }
