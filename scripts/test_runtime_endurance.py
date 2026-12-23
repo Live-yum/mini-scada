@@ -1,7 +1,10 @@
 import unittest
 import uuid
 
-from verify_runtime_endurance import DURATIONS, RECOVERY, verify
+import json
+import tempfile
+from pathlib import Path
+from verify_runtime_endurance import DURATIONS, RECOVERY, verify, partial
 
 
 def example(mode):
@@ -29,6 +32,23 @@ def example(mode):
 
 
 class VerifyRuntimeEndurance(unittest.TestCase):
+    def test_interrupted_prefix_is_never_passed(self):
+        report, rows = example("check")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "progress"
+            self.assertEqual(partial("check", path)["validWindows"], 0)
+            for last in ('{"number":', json.dumps(dict(rows[2], live=0)),
+                         json.dumps(dict(rows[2], clockShiftMs=-1)), json.dumps(rows[0])):
+                path.write_text("".join(json.dumps(w)+"\n" for w in rows[:2])+last)
+                result = partial("check", path)
+                self.assertEqual(result["validWindows"], 2)
+                self.assertEqual(result["painted"], rows[1]["painted"])
+                self.assertEqual(result["firstInvalid"]["window"], 3)
+            path.write_text("\n".join(map(json.dumps, rows)))
+            self.assertEqual(partial("check", path)["status"], "INCOMPLETE")
+            rows[1]["clockShiftMs"] = 1109
+            self.assertEqual(verify("check", report, rows)["clockReviewWindows"], [2])
+
     def test_all_supported_modes_and_tail(self):
         for mode in DURATIONS:
             result, rows = example(mode)
@@ -44,6 +64,7 @@ class VerifyRuntimeEndurance(unittest.TestCase):
     def test_bad_window_or_mismatched_summary_is_not_a_pass(self):
         for mutate in (
             lambda r, w: w[2].update(coverage=2999),
+            lambda r, w: w[2].update(heapBytesByPage=[100] * 10),
             lambda r, w: w[3]["latency"].update(p95UpperMs=999),
             lambda r, w: w[4].update(painted=1),
             lambda r, w: w[5].update(overflow=1),

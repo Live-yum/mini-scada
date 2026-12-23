@@ -44,7 +44,9 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
  await page.addInitScript(({slug,points,colors,centers,w,h,windows})=>{
   const Base=window.WebSocket
   const index=new Map(points.map((id,i)=>[id,i]))
-  const epoch=()=>performance.timeOrigin+performance.now()
+  // Convert server wall timestamps to the browser's monotonic timeline at
+  // frame arrival. Later wall corrections must not move in-flight samples.
+  let wallOffset=Date.now()-performance.now(),clockShiftMs=0
   const bucket=new Uint32Array(10_001), seen=new Uint8Array(points.length)
   const windowSeen=new Uint8Array(points.length)
   // Only the optional endurance probe stores a previous histogram. No extra work per pixel.
@@ -67,17 +69,20 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
      let frame:{op?:string;samples?:Array<{pointId:string;quality:string;value:unknown;receivedTime?:string}>}
      try{frame=JSON.parse(event.data)}catch{return}
      if((frame.op!=='snapshot'&&frame.op!=='delta')||!Array.isArray(frame.samples))return
+     const wall=Date.now(),offset=wall-performance.now()
+     clockShiftMs=Math.max(clockShiftMs,Math.round(Math.abs(offset-wallOffset)))
+     wallOffset=offset
      for(const s of frame.samples){
       const i=index.get(s.pointId)
       if(i===undefined){counts.unexpected++;continue}
       if(s.quality!=='good'){counts.bad++;if(pending.delete(i))counts.overwritten++;lastValue[i]=0;continue}
       counts.good++
       const value=s.value,received=Date.parse(s.receivedTime??'')
-      if(typeof value!=='number'||!Number.isInteger(value)||!colors[value-1]||!Number.isFinite(received)||received>epoch()+5){counts.invalidClock++;continue}
+      if(typeof value!=='number'||!Number.isInteger(value)||!colors[value-1]||!Number.isFinite(received)||received>wall+5){counts.invalidClock++;continue}
       if(lastValue[i]===value){counts.repeated++;continue}
       lastValue[i]=value
       if(pending.has(i))counts.overwritten++
-      pending.set(i,{value,received})
+      pending.set(i,{value,received:received-offset})
      }
     })
    }
@@ -89,7 +94,7 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
     if(!canvas?.isConnected){canvas=document.querySelector('.viewer .canvas canvas');ctx=canvas?.getContext('2d')??null}
     if(canvas&&ctx&&canvas.width===w&&canvas.height===h){
      // One readback per animation frame, not a per-point canvas readback.
-     const pixels=ctx.getImageData(0,0,w,h).data, paintedAt=epoch()
+     const pixels=ctx.getImageData(0,0,w,h).data, paintedAt=performance.now()
      for(const [i,s] of pending){
       const cell=centers[i],p=(cell.y*w+cell.x)*4,rgb=colors[s.value-1]
       if(pixels[p+3]!==255||rgb.some((v,c)=>pixels[p+c]!==v))continue
@@ -105,6 +110,8 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
   ;(window as any).__scadaSoak={
    begin(){if(!collecting){collecting=true;handle=requestAnimationFrame(observe)}},
    checkpoint(){
+    const shift=clockShiftMs
+    clockShiftMs=0
     const coverage=windowSeen.reduce((n,x)=>n+x,0)
     windowSeen.fill(0)
     const delta:BucketCounts=[]
@@ -115,7 +122,7 @@ async function tapCanvas(page:Page,slug:string,points:string[]){
      }
      previous.set(bucket)
     }
-    return {...counts,delta,coverage,sockets,pending:pending.size,canvases:document.querySelectorAll('canvas').length,
+    return {...counts,delta,clockShiftMs:shift,coverage,sockets,pending:pending.size,canvases:document.querySelectorAll('canvas').length,
      connected:document.querySelector('.runtime')?.getAttribute('data-connection')==='live'}
    },
    stop():Capture{
@@ -143,6 +150,7 @@ async function refreshFixtureAdmin(rt:E2ERuntime){
 }
 
 interface WindowProbe {
+ clockShiftMs:number
  delta:BucketCounts
  coverage:number;sockets:number;pending:number;canvases:number;connected:boolean;painted:number
  unexpected:number;invalidClock:number;overflow:number;bad:number;overwritten:number
@@ -166,9 +174,9 @@ async function measureSoak(tabs:Page[],start:number,output:string,pageErrors:()=
    }))
    const sum=(value:(r:typeof rows[number])=>number)=>rows.reduce((n,r)=>n+value(r),0)
    const latency=windowLatency(rows.map(row=>row.delta))
-   const item={runId,number,latency,elapsedMs:Math.round(performance.now()-start),coverage:sum(r=>r.coverage),
+   const item={runId,number,latency,clockShiftMs:Math.max(...rows.map(r=>r.clockShiftMs)),elapsedMs:Math.round(performance.now()-start),coverage:sum(r=>r.coverage),
     live:rows.filter(r=>r.connected&&r.sockets===1).length,canvases:sum(r=>r.canvases),
-    heapBytes:sum(r=>r.heapBytes),domNodes:sum(r=>r.domNodes),listeners:sum(r=>r.listeners),
+    heapBytes:sum(r=>r.heapBytes),heapBytesByPage:rows.map(r=>r.heapBytes),domNodes:sum(r=>r.domNodes),listeners:sum(r=>r.listeners),
     painted:sum(r=>r.painted),pending:sum(r=>r.pending),bad:sum(r=>r.bad),superseded:sum(r=>r.overwritten),
     unexpected:sum(r=>r.unexpected),overflow:sum(r=>r.overflow),invalidClock:sum(r=>r.invalidClock),pageErrors:pageErrors()}
    const line=JSON.stringify(item)+'\n'
@@ -226,6 +234,7 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
  expect(new Set(points.map(x=>x.id)).size).toBe(clients*perClient)
  const tabs:Page[]=[]
  let pageErrors=0
+ let failed=false
  const contexts:Awaited<ReturnType<typeof browser.newContext>>[]=[]
  try{
   for(let i=0;i<clients;i++){
@@ -320,8 +329,15 @@ test('MS-015 short real Chromium 3,000-point and collection recovery rehearsal',
    perClientMetrics:result.map(({buckets,...r},i)=>({...r,raster:coverage[i].raster,dpr:coverage[i].dpr,p95UpperMs:latencyUpperMs(buckets,r.painted)}))}
   writeFileSync(evidence,JSON.stringify(summary,null,2)+'\n',{flag:'wx'})
   console.log('[ms015-browser-rehearsal]',JSON.stringify(summary))
+ }catch(error){
+  failed=true
+  throw error
  }finally{
   await Promise.allSettled(contexts.map(c=>c.close()))
-  await api(rt,conn+'/stop','POST',{})
+  try{await api(rt,conn+'/stop','POST',{})}
+  catch(error){
+   if(!failed)throw error
+   console.warn('Fixture cleanup failed after the original rehearsal error.')
+  }
  }
 })
